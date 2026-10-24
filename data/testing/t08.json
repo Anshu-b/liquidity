@@ -1,0 +1,118 @@
+{
+  "schemaVersion": "2026-10-24.1",
+  "asOfDate": "2026-10-24",
+  "holdings": [
+    {
+      "id": "t08-holding-btc",
+      "accountId": "t08-crypto",
+      "assetKind": "crypto",
+      "symbol": "BTC",
+      "units": "1.00000000",
+      "unitPriceCents": 2000000,
+      "estimatedMarketValueCents": 2000000,
+      "lots": [
+        {
+          "id": "t08-lot-btc",
+          "acquiredOn": "2022-02-01",
+          "quantity": "1.00000000",
+          "remainingCostBasisCents": 2000000,
+          "eligibleForSpecificIdentification": false
+        }
+      ],
+      "collateralPledged": false,
+      "observation": {
+        "origin": "scenario",
+        "observedAt": "2026-10-24T00:00:00.000Z",
+        "verification": "estimated"
+      }
+    }
+  ],
+  "properties": [],
+  "inflows": [],
+  "transactions": [],
+  "hypotheticalFacilities": [],
+  "id": "t08",
+  "displayName": "T08 Crypto stress",
+  "scenarioLabel": "T08",
+  "summary": "Crypto worth $20,000 is the only market asset. A line collateralized only by that crypto account must not be drawn. Callers pass a 30% stress. Crypto is not cash.",
+  "accounts": [
+    {
+      "id": "t08-checking",
+      "personaId": "t08",
+      "kind": "checking",
+      "name": "Checking",
+      "institution": "Fictional Community Bank",
+      "observation": {
+        "origin": "scenario",
+        "observedAt": "2026-10-24T00:00:00.000Z",
+        "verification": "confirmed"
+      },
+      "includedInForecast": true,
+      "fundingEligible": true,
+      "executionEnabled": false,
+      "balanceCents": 100000
+    },
+    {
+      "id": "t08-crypto",
+      "personaId": "t08",
+      "kind": "crypto",
+      "name": "Crypto",
+      "marketValueCents": 2000000,
+      "institution": "Fictional Crypto Wallet",
+      "observation": {
+        "origin": "scenario",
+        "observedAt": "2026-10-24T00:00:00.000Z",
+        "verification": "estimated"
+      },
+      "includedInForecast": true,
+      "fundingEligible": true,
+      "executionEnabled": false
+    },
+    {
+      "id": "t08-line",
+      "personaId": "t08",
+      "kind": "line_of_credit",
+      "name": "Crypto-backed line",
+      "creditLimitCents": 5000000,
+      "availableCreditCents": 5000000,
+      "outstandingBalanceCents": 0,
+      "apr": 0.095,
+      "creditFacility": "sbloc",
+      "creditTerms": {
+        "rateVariability": "variable",
+        "maxLtv": 0.5,
+        "collateralAccountIds": ["t08-crypto"]
+      },
+      "institution": "Fictional Brokerage Credit",
+      "observation": {
+        "origin": "scenario",
+        "observedAt": "2026-10-24T00:00:00.000Z",
+        "verification": "estimated"
+      },
+      "includedInForecast": true,
+      "fundingEligible": true,
+      "executionEnabled": false
+    }
+  ],
+  "obligations": [
+    {
+      "id": "t08-purchase",
+      "type": "purchase",
+      "title": "Purchase",
+      "amountCents": 1000000,
+      "dueDate": "2026-12-23",
+      "status": "upcoming",
+      "verified": true
+    }
+  ],
+  "policy": {
+    "checkingFloorCents": 50000,
+    "savingsFloorCents": 0,
+    "requireApprovalForEveryTransfer": true,
+    "allowSales": true,
+    "allowBorrowing": true,
+    "protectRetirementAccounts": true,
+    "paymentBufferDays": 2,
+    "notifyThresholdCents": 0
+  }
+}

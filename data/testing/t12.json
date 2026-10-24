@@ -1,0 +1,69 @@
+{
+  "schemaVersion": "2026-10-24.1",
+  "asOfDate": "2026-10-24",
+  "holdings": [],
+  "properties": [],
+  "inflows": [],
+  "transactions": [],
+  "hypotheticalFacilities": [],
+  "id": "t12",
+  "displayName": "T12 Deterministic plan",
+  "scenarioLabel": "T12",
+  "summary": "A simple cash persona. Two identical optimizeFunding calls must return the same plan id and forecast hash. Execution idempotency belongs to the gateway; the engine only guarantees a stable identity.",
+  "accounts": [
+    {
+      "id": "t12-checking",
+      "personaId": "t12",
+      "kind": "checking",
+      "name": "Checking",
+      "institution": "Fictional Community Bank",
+      "observation": {
+        "origin": "scenario",
+        "observedAt": "2026-10-24T00:00:00.000Z",
+        "verification": "confirmed"
+      },
+      "includedInForecast": true,
+      "fundingEligible": true,
+      "executionEnabled": false,
+      "balanceCents": 1000000
+    },
+    {
+      "id": "t12-savings",
+      "personaId": "t12",
+      "kind": "savings",
+      "name": "Savings",
+      "balanceCents": 500000,
+      "institution": "Fictional Community Bank",
+      "observation": {
+        "origin": "scenario",
+        "observedAt": "2026-10-24T00:00:00.000Z",
+        "verification": "confirmed"
+      },
+      "includedInForecast": true,
+      "fundingEligible": true,
+      "executionEnabled": false,
+      "apy": 0.01
+    }
+  ],
+  "obligations": [
+    {
+      "id": "t12-rent",
+      "type": "rent",
+      "title": "Rent",
+      "amountCents": 100000,
+      "dueDate": "2026-11-02",
+      "status": "upcoming",
+      "verified": true
+    }
+  ],
+  "policy": {
+    "checkingFloorCents": 100000,
+    "savingsFloorCents": 50000,
+    "requireApprovalForEveryTransfer": true,
+    "allowSales": false,
+    "allowBorrowing": false,
+    "protectRetirementAccounts": true,
+    "paymentBufferDays": 2,
+    "notifyThresholdCents": 0
+  }
+}

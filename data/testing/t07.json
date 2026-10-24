@@ -1,0 +1,117 @@
+{
+  "schemaVersion": "2026-10-24.1",
+  "asOfDate": "2026-10-24",
+  "holdings": [
+    {
+      "id": "t07-holding-loss",
+      "accountId": "t07-brokerage",
+      "assetKind": "stock",
+      "symbol": "SCN-LOSS",
+      "units": "100",
+      "unitPriceCents": 10000,
+      "estimatedMarketValueCents": 1000000,
+      "lots": [
+        {
+          "id": "t07-lot-loss",
+          "acquiredOn": "2021-04-12",
+          "quantity": "100",
+          "remainingCostBasisCents": 1500000,
+          "eligibleForSpecificIdentification": true
+        }
+      ],
+      "collateralPledged": false,
+      "observation": {
+        "origin": "scenario",
+        "observedAt": "2026-10-24T00:00:00.000Z",
+        "verification": "estimated"
+      }
+    },
+    {
+      "id": "t07-holding-gain",
+      "accountId": "t07-brokerage",
+      "assetKind": "stock",
+      "symbol": "SCN-GAIN",
+      "units": "100",
+      "unitPriceCents": 10000,
+      "estimatedMarketValueCents": 1000000,
+      "lots": [
+        {
+          "id": "t07-lot-gain",
+          "acquiredOn": "2021-04-12",
+          "quantity": "100",
+          "remainingCostBasisCents": 800000,
+          "eligibleForSpecificIdentification": true
+        }
+      ],
+      "collateralPledged": false,
+      "observation": {
+        "origin": "scenario",
+        "observedAt": "2026-10-24T00:00:00.000Z",
+        "verification": "estimated"
+      }
+    }
+  ],
+  "properties": [],
+  "inflows": [],
+  "transactions": [],
+  "hypotheticalFacilities": [],
+  "id": "t07",
+  "displayName": "T07 Loss lot",
+  "scenarioLabel": "T07",
+  "summary": "A $8,000 purchase on 2026-12-23. One lot is below basis ($10,000 market, $15,000 basis) and one is above ($10,000 market, $8,000 basis). The loss reduces tax to zero and does not create a refund.",
+  "accounts": [
+    {
+      "id": "t07-checking",
+      "personaId": "t07",
+      "kind": "checking",
+      "name": "Checking",
+      "institution": "Fictional Community Bank",
+      "observation": {
+        "origin": "scenario",
+        "observedAt": "2026-10-24T00:00:00.000Z",
+        "verification": "confirmed"
+      },
+      "includedInForecast": true,
+      "fundingEligible": true,
+      "executionEnabled": false,
+      "balanceCents": 100000
+    },
+    {
+      "id": "t07-brokerage",
+      "personaId": "t07",
+      "kind": "brokerage",
+      "name": "Brokerage",
+      "marketValueCents": 2000000,
+      "institution": "Fictional Brokerage",
+      "observation": {
+        "origin": "scenario",
+        "observedAt": "2026-10-24T00:00:00.000Z",
+        "verification": "estimated"
+      },
+      "includedInForecast": true,
+      "fundingEligible": true,
+      "executionEnabled": false
+    }
+  ],
+  "obligations": [
+    {
+      "id": "t07-purchase",
+      "type": "purchase",
+      "title": "Purchase",
+      "amountCents": 800000,
+      "dueDate": "2026-12-23",
+      "status": "upcoming",
+      "verified": true
+    }
+  ],
+  "policy": {
+    "checkingFloorCents": 50000,
+    "savingsFloorCents": 0,
+    "requireApprovalForEveryTransfer": true,
+    "allowSales": true,
+    "allowBorrowing": false,
+    "protectRetirementAccounts": true,
+    "paymentBufferDays": 2,
+    "notifyThresholdCents": 0
+  }
+}
