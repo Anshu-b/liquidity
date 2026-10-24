@@ -185,3 +185,53 @@ is recorded here. Later agents should follow these unless a contract pull reques
     `tsconfig.json` and matches Next's writer byte for byte on the current file. Do not remove it,
     and do not hand-collapse those arrays. `docs/PLAN.md` stays in `.prettierignore` so the uploaded
     plan stays verbatim.
+
+## Finance engine assumptions (Agent A)
+
+These choices are not in the seeds. The UI should display the cents they produce. The worked
+arithmetic is in `lib/finance/README.md`. No contract type was added.
+
+37. **Illustrative capital-gains rates are 15% long-term and 22% short-term.** The seeds do not name
+    a tax rate. A lot is long-term when the trade date is more than 365 calendar days after
+    `acquiredOn`. The buckets do not offset each other. A negative bucket contributes $0 and is not
+    a cash refund. Assumption ids: `illustrative-ltcg-15pct`, `illustrative-stcg-22pct`,
+    `capital-loss-does-not-create-a-refund`. Basis is allocated in proportion to quantity, half away
+    from zero. A full sale returns the entire remaining basis.
+
+38. **Day count is actual/365. Rounding is half away from zero, once, at the cent.** Simple interest
+    uses integer parts per million (`0.095` → `95000`) and bigint division. Forgone savings yield
+    uses one floating-point power, then the same rounding, and it is pre-tax. A savings account with
+    no APY does not get an invented 3.75%. Checked values: $40,000 × 9.5% × 180/365 = 187,397 cents;
+    $35,000 → 163,973 cents; $38,000 → 178,027 cents.
+
+39. **Loan interest uses `repaymentMonths × 30` days, default 6 × 30 = 180.** That is the Capital
+    Studio comparison window, not the 60-day forecast. A zero-month repayment is flagged
+    `no_repayment_source` and is not a usable draw.
+
+40. **Every secured line is stressed at `max(0.25, stressMarketDrop)`.** Capacity is
+    `floor(maxLtv × stressed eligible collateral)`. Collateral is the holding market value minus the
+    unstressed value sold in that same candidate, then haircut. Lines that name the same collateral
+    accounts share one pool. Crypto is never eligible collateral. Property equity is never spendable
+    cash. A hypothetical HELOC stays excluded and is quoted with its disclosure string unchanged.
+
+41. **Jordan's computed costs, with no cost oracle.** Chosen unstressed plan: cash $2,000 + savings
+    $3,000 + crypto $18,000 + $17,000 of lot B, illustrative tax **$170.00**. Securities-only lot B:
+    **$350.00**. Hybrid half-sale / half-draw: **$994.86** (interest $819.86 + tax $175.00). Cash +
+    $35,000 line: **$1,639.73**. Line for the external $38,000: **$1,780.27**. Highest-tax lot A:
+    **$1,875.00**. A 25% sale haircut makes the lot B sale a modeled loss, so that candidate's tax
+    is $0 and it ranks ahead of crypto on risk. The $38,000 line still passes the 25% covenant. Safe
+    to spend on Jordan's protected cash is $0.
+
+42. **Alex safe to spend is computed, not oracled.** Confirmed savings above the floor are $4,000.
+    The protected lane needs $3,709. The binary search returns **$291.00**. The on-time plan stays
+    **$1,519** of savings with a **$625** top-up settling on 2026-10-28. The eight-day delay stays
+    **$3,709**, with horizon checking $1,000 and savings $2,291.
+
+43. **Ranking does not claim a global optimum.** Feasible full coverage, then lowest modeled cash
+    cost, then lower risk category, then fewer actions, then lexical plan id, capped at 25
+    candidates. Risk is a tie-break after cost, so a cheaper crypto sale can outrank a calmer
+    securities sale. The securities-only candidate is still returned.
+
+44. **Shared savings floors apply to the sum of savings balances.** Multiple checking accounts use
+    the lowest id with `includedInForecast`. Collateral sets that only partially overlap are
+    separate pools.
