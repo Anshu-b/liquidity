@@ -13,8 +13,13 @@ import {
   createSessionResponseSchema,
   injectScenarioRequestSchema,
   injectScenarioResponseSchema,
+  assetPolicyDraftResponseSchema,
+  assetPolicyMutationResponseSchema,
   assistantRequestSchema,
   assistantResponseSchema,
+  confirmAssetPolicyRequestSchema,
+  createAssetPolicyDraftRequestSchema,
+  deleteAssetPolicyRequestSchema,
   providerStatusResponseSchema,
   workActionRequestSchema,
   workActionResponseSchema,
@@ -25,7 +30,10 @@ import {
   type DemoPersonaId,
   type InjectScenarioRequest,
   type InjectScenarioResponse,
+  type AssetPolicyDraftResponse,
+  type AssetPolicyMutationResponse,
   type AssistantResponse,
+  type CreateAssetPolicyDraftRequest,
   type ProviderStatusResponse,
   type WorkActionRequest,
   type WorkActionResponse,
@@ -179,6 +187,66 @@ export function postWorkAction(
  * @throws ApiClientError.
  * Side effects: `POST /api/assistant`.
  */
+/**
+ * Confirms a restriction draft.
+ *
+ * @param input - Draft id and the snapshot counter the screen last saw.
+ * @returns The saved policy and the new counter. Money is not moved.
+ * @throws ApiClientError `409` when the snapshot changed.
+ * Side effects: `POST /api/policies`.
+ */
+export function confirmPolicy(input: {
+  draftId: string;
+  expectedSnapshotVersion: number;
+}): Promise<AssetPolicyMutationResponse> {
+  const body = confirmAssetPolicyRequestSchema.parse(input);
+  return requestJson(
+    "/api/policies",
+    { method: "POST", body: JSON.stringify(body) },
+    assetPolicyMutationResponseSchema,
+  ).then((result) => result.body);
+}
+
+/**
+ * Creates a restriction draft from a holding or a sentence.
+ *
+ * @param input - Structured fields plus the sentence shown on the card.
+ * @returns The draft. The policy is not saved.
+ * @throws ApiClientError when the holding does not resolve.
+ * Side effects: `POST /api/policies/drafts`.
+ */
+export function createPolicyDraft(
+  input: CreateAssetPolicyDraftRequest,
+): Promise<AssetPolicyDraftResponse> {
+  const body = createAssetPolicyDraftRequestSchema.parse(input);
+  return requestJson(
+    "/api/policies/drafts",
+    { method: "POST", body: JSON.stringify(body) },
+    assetPolicyDraftResponseSchema,
+  ).then((result) => result.body);
+}
+
+/**
+ * Soft-deletes a restriction after the person confirms removal.
+ *
+ * @param policyId - Policy id from the snapshot.
+ * @param input - Counter and the required confirmation flag.
+ * @returns The disabled policy and the new counter.
+ * @throws ApiClientError when the counter is stale.
+ * Side effects: `DELETE /api/policies/:policyId`.
+ */
+export function deletePolicy(
+  policyId: string,
+  input: { expectedSnapshotVersion: number; confirmRemoval: true },
+): Promise<AssetPolicyMutationResponse> {
+  const body = deleteAssetPolicyRequestSchema.parse(input);
+  return requestJson(
+    `/api/policies/${encodeURIComponent(policyId)}`,
+    { method: "DELETE", body: JSON.stringify(body) },
+    assetPolicyMutationResponseSchema,
+  ).then((result) => result.body);
+}
+
 export function askAssistant(input: {
   message: string;
   planId?: string;

@@ -15,6 +15,7 @@ import { verifyAuditChain, type LinkedAuditEvent } from "./lib/auditChain";
 import { collectByIndex, database } from "./lib/db";
 import { deriveProviderStatus, PRIMARY_PROVIDERS, type RunStatus } from "./lib/providerRun";
 import { num, optStr, str, type Doc } from "./lib/values";
+import { mapAssetPolicyRows } from "./assetPolicies";
 import {
   mapAccount,
   mapAudit,
@@ -65,6 +66,7 @@ export const getWorkspaceSnapshot = queryGeneric({
       auditRows,
       scenarioRows,
       runs,
+      assetPolicyRows,
     ] = await Promise.all([
       collectByIndex(db, "personas", "by_session", { sessionId }),
       collectByIndex(db, "accounts", "by_session_and_persona", { sessionId }),
@@ -80,6 +82,7 @@ export const getWorkspaceSnapshot = queryGeneric({
       collectByIndex(db, "auditEvents", "by_session_and_timestamp", { sessionId }),
       collectByIndex(db, "scenarioEvents", "by_session", { sessionId }),
       collectByIndex(db, "providerRuns", "by_session_and_provider", { sessionId }),
+      collectByIndex(db, "assetPolicies", "by_session", { sessionId }),
     ]);
     const persona = personas[0];
     const policy = policies[0];
@@ -116,6 +119,7 @@ export const getWorkspaceSnapshot = queryGeneric({
         insertedAt: str(row, "insertedAt"),
       })),
       snapshotVersion: auth.session.snapshotVersion,
+      assetPolicies: mapAssetPolicyRows(assetPolicyRows),
       providerStatuses: PRIMARY_PROVIDERS.map((provider) =>
         deriveProviderStatus(
           provider,

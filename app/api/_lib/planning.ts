@@ -24,6 +24,7 @@ import {
 } from "@/lib/finance";
 import type { ConvexGateway, GatewaySession, GatewayWorkspace } from "@/lib/api/gateway";
 import { GatewayCallError } from "@/lib/api/gateway";
+import { assetPoliciesEnabled } from "@/lib/policies/feature";
 import { applyScenarioEvents, EMERGENCY_OBLIGATION_ID } from "@/app/api/_lib/applyEvents";
 
 /** A plan response without the HTTP request id. Money is integer cents. */
@@ -120,6 +121,7 @@ function compute(
     policy: snapshot.policies,
     transactions: snapshot.transactions,
     holdings: snapshot.holdings,
+    assetPolicies: assetPoliciesEnabled() ? (snapshot.assetPolicies ?? []) : [],
     properties: snapshot.properties,
     hypotheticalFacilities: snapshot.hypotheticalFacilities,
     obligationIds,

@@ -50,3 +50,19 @@ export { buildBaseline } from "@/lib/finance/baselines";
 export { assessSafeToSpend } from "@/lib/finance/safeSpend";
 export type { SafeToSpendAssessment } from "@/lib/finance/safeSpend";
 export { assertProjectable } from "@/lib/finance/snapshot";
+export {
+  applyHoldingCaps,
+  ASSET_RULE_PRECEDENCE,
+  canonicalInstrumentKey,
+  getEffectiveAssetRestrictions,
+  saleLegsFromActions,
+  validateSaleLegs,
+} from "@/lib/finance/assetPolicyRules";
+export type {
+  AssetRestrictionSnapshot,
+  CappableLot,
+  SaleLegInput,
+  SaleLegValidation,
+  SaleLegViolation,
+  SaleLegWarning,
+} from "@/lib/finance/assetPolicyRules";

@@ -14,8 +14,11 @@ import type { DemoPersonaId, FundingAction, ProviderHealth, ProviderName } from 
 import {
   ApiClientError,
   askAssistant,
+  confirmPolicy,
   createDemoSession,
   createPlan,
+  createPolicyDraft,
+  deletePolicy,
   fetchProviderStatus,
   fetchWorkspace,
   injectScenario,
@@ -219,6 +222,29 @@ export function useLiveDemo(options?: { initialPresenter?: boolean }) {
       if (action.type === "ask") {
         patchChrome({ askPromptId: action.promptId, section: "ask" });
         void enqueue(() => askLive(action.promptId));
+        return;
+      }
+      if (action.type === "guardrail-ask") {
+        void enqueue(() => draftFromText(action.message));
+        return;
+      }
+      if (action.type === "guardrail-holding") {
+        void enqueue(() => draftHolding(action.holdingId, action.rule));
+        return;
+      }
+      if (action.type === "guardrail-save") {
+        void enqueue(() => saveGuardrail());
+        return;
+      }
+      if (action.type === "guardrail-discard") {
+        patchChrome({
+          guardrailDraft: null,
+          guardrailNotice: "Draft discarded. No restriction changed.",
+        });
+        return;
+      }
+      if (action.type === "guardrail-remove") {
+        void enqueue(() => removeGuardrail(action.policyId));
         return;
       }
       if (action.type === "edit-jordan") {
@@ -663,6 +689,163 @@ export function useLiveDemo(options?: { initialPresenter?: boolean }) {
         jordan: { ...state.chrome.jordan, inputsDirty: false },
       },
     }));
+  }
+
+  function activeBundle(): PersonaBundle | null {
+    const chrome = dataRef.current.chrome;
+    return chrome.personaId === "jordan" ? dataRef.current.jordan : dataRef.current.alex;
+  }
+
+  function rememberDraft(
+    draft: {
+      draftId: string;
+      proposedPolicy: { instrumentKey: string; rule: string };
+      exactUserText: string;
+    },
+    personaId?: DemoPersonaId,
+  ) {
+    const ruleLabel =
+      draft.proposedPolicy.rule === "never_sell"
+        ? "Never sell"
+        : draft.proposedPolicy.rule === "avoid_selling"
+          ? "Avoid selling"
+          : draft.proposedPolicy.rule === "approval_required"
+            ? "Approval required"
+            : "Minimum units";
+    patchChrome({
+      ...(personaId ? { personaId, section: "capital" as const } : {}),
+      guardrailDraft: {
+        draftId: draft.draftId,
+        summary: `${draft.exactUserText} This is a draft until you save it.`,
+        instrumentKey: draft.proposedPolicy.instrumentKey,
+        ruleLabel,
+      },
+      guardrailNotice: "Draft only. Choose Save restriction to keep it.",
+    });
+  }
+
+  async function reloadActive(notice: string) {
+    const chrome = dataRef.current.chrome;
+    const bundle = await loadPersona(chrome.personaId, chrome);
+    setData((state) => ({
+      ...state,
+      [chrome.personaId]: bundle,
+      chrome: {
+        ...state.chrome,
+        guardrailDraft: null,
+        guardrailNotice: notice,
+        statusNote: null,
+      },
+    }));
+  }
+
+  async function draftHolding(holdingId: string, rule: "never_sell" | "avoid_selling") {
+    try {
+      await createDemoSession("jordan");
+      const chrome = dataRef.current.chrome;
+      const bundle = dataRef.current.jordan ?? (await loadPersona("jordan", chrome));
+      const holding = bundle.snapshot.holdings.find((row) => row.id === holdingId);
+      if (!holding) {
+        patchChrome({ guardrailNotice: "That holding is not in this session." });
+        return;
+      }
+      const draft = await createPolicyDraft({
+        expectedSnapshotVersion: bundle.snapshot.snapshotVersion,
+        intent: "create",
+        exactUserText:
+          rule === "never_sell" ? `Protect ${holding.symbol}` : `Avoid selling ${holding.symbol}`,
+        holdingId: holding.id,
+        symbol: holding.symbol,
+        instrumentKind: holding.assetKind,
+        rule,
+        scope: "holding",
+        collateralDisposition: rule === "never_sell" ? "exclude" : "separate_approval_required",
+      });
+      rememberDraft(draft, "jordan");
+    } catch (error) {
+      const message =
+        error instanceof ApiClientError ? error.message : "The draft was not created.";
+      patchChrome({ guardrailNotice: message });
+    }
+  }
+
+  async function draftFromText(message: string) {
+    const chrome = dataRef.current.chrome;
+    const bundle = activeBundle();
+    if (!bundle) return;
+    try {
+      await createDemoSession(chrome.personaId);
+      const answer = await askAssistant({
+        message,
+        planId: bundle.plan.plan.id,
+        expectedSnapshotVersion: bundle.snapshot.snapshotVersion,
+      });
+      setData((state) => ({
+        ...state,
+        chrome: {
+          ...state.chrome,
+          section: "ask",
+          assistant: {
+            promptId: "guardrail",
+            provenance: answer.provenance === "live" ? "live" : "fixture",
+            modelStatus: answer.modelStatus,
+            answer: answer.answer,
+            evidence: answer.evidenceRefs,
+            ...(answer.fallbackReason ? { fallbackReason: answer.fallbackReason } : {}),
+          },
+          guardrailNotice: answer.policyDraft
+            ? "Draft only. Choose Save restriction to keep it."
+            : answer.answer,
+          guardrailDraft: answer.policyDraft
+            ? {
+                draftId: answer.policyDraft.draftId,
+                summary: answer.answer,
+                instrumentKey: answer.policyDraft.proposedPolicy.instrumentKey,
+                ruleLabel: answer.policyDraft.proposedPolicy.rule.replaceAll("_", " "),
+              }
+            : (state.chrome.guardrailDraft ?? null),
+        },
+      }));
+    } catch (error) {
+      const message =
+        error instanceof ApiClientError ? error.message : "The assistant request failed.";
+      patchChrome({ guardrailNotice: message });
+    }
+  }
+
+  async function saveGuardrail() {
+    const draft = dataRef.current.chrome.guardrailDraft;
+    const bundle = activeBundle();
+    if (!draft || !bundle) return;
+    try {
+      await createDemoSession(dataRef.current.chrome.personaId);
+      await confirmPolicy({
+        draftId: draft.draftId,
+        expectedSnapshotVersion: bundle.snapshot.snapshotVersion,
+      });
+      await reloadActive("Restriction saved. The plan was recomputed. No trade was placed.");
+    } catch (error) {
+      const message =
+        error instanceof ApiClientError ? error.message : "The restriction was not saved.";
+      patchChrome({ guardrailNotice: message });
+    }
+  }
+
+  async function removeGuardrail(policyId: string) {
+    const bundle = dataRef.current.jordan ?? activeBundle();
+    if (!bundle) return;
+    try {
+      await createDemoSession("jordan");
+      await deletePolicy(policyId, {
+        expectedSnapshotVersion: bundle.snapshot.snapshotVersion,
+        confirmRemoval: true,
+      });
+      await reloadActive("Restriction removed. The plan was recomputed.");
+    } catch (error) {
+      const message =
+        error instanceof ApiClientError ? error.message : "The restriction was not removed.";
+      patchChrome({ guardrailNotice: message });
+    }
   }
 
   async function askLive(promptId: string) {

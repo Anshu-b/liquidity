@@ -510,6 +510,12 @@ function fillSales(
       if (lot.kind === "sell_crypto") {
         riskFlags.push("crypto_volatility");
       }
+      if (lot.avoidSelling && !riskFlags.includes("asset_policy_avoided")) {
+        riskFlags.push("asset_policy_avoided");
+        notes.push(
+          `Preference not satisfied: ${lot.symbol} is marked avoid selling. It is still proposed because no harder rule blocked it.`,
+        );
+      }
       gap.remainingCents -= sale.proceedsCents;
       budget -= sale.proceedsCents;
     }

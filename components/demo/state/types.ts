@@ -88,7 +88,12 @@ export type DemoAction =
         Pick<JordanDemoState, "amountCents" | "horizonDays" | "repaymentMonths" | "keepFloors">
       >;
     }
-  | { type: "ask"; promptId: string };
+  | { type: "ask"; promptId: string }
+  | { type: "guardrail-ask"; message: string }
+  | { type: "guardrail-holding"; holdingId: string; rule: "never_sell" | "avoid_selling" }
+  | { type: "guardrail-save" }
+  | { type: "guardrail-discard" }
+  | { type: "guardrail-remove"; policyId: string };
 
 /**
  * UI flags for the wired demo.
@@ -113,6 +118,18 @@ export interface LiveChrome {
   askPromptId: string | null;
   /** True once `market_drop_25pct` has been recorded. The control can still turn off. */
   marketDropRecorded: boolean;
+  /**
+   * Unconfirmed restriction. Null after discard or save.
+   * Absent on screens that have not opened the guardrail editor.
+   */
+  guardrailDraft?: {
+    draftId: string;
+    summary: string;
+    instrumentKey: string;
+    ruleLabel: string;
+  } | null;
+  /** One line after a save, a refusal, or a discard. Absent when nothing happened. */
+  guardrailNotice?: string | null;
   /** Last assistant reply. Provenance is `fixture` or `live`. The answer is not a plan. */
   assistant: {
     promptId: string;

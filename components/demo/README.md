@@ -151,6 +151,13 @@ Ignored while an input, textarea, or select is focused. Also ignored with a modi
 
 Removing a section is the same list in reverse. Leave the oracle files alone.
 
+## Portfolio guardrails
+
+`PortfolioGuardrails` renders inside Capital Studio when the live screen model includes
+`capital.guardrails`. The fixture fallback omits that field, so the offline oracle screen does not
+grow a fourth page or a second persona. Protect and Avoid selling create a draft. Save restriction
+is the only control that confirms it. The panel does not say that assets were sold.
+
 ## Must not import
 
 `convex`, `lib/finance`, `lib/providers`, `lib/agents`, `lib/auth`. Do not add `app/api` routes from

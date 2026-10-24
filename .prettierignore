@@ -6,3 +6,4 @@ playwright-report
 test-results
 tsconfig.tsbuildinfo
 docs/PLAN.md
+docs/ADDENDUM_GUARDRAILS.md

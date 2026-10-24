@@ -188,6 +188,43 @@ export interface CapitalModel {
   valuation: { method: string; date: string } | null;
   stress: StressModel;
   askPromptId: string;
+  /** Present on the live Capital Studio. The fixture fallback omits it. */
+  guardrails?: GuardrailModel;
+}
+
+/** One confirmed restriction, already scoped to this session. */
+export interface GuardrailPolicyModel {
+  id: string;
+  instrumentKey: string;
+  ruleLabel: string;
+  scopeLabel: string;
+  detail: string;
+}
+
+/** A holding the person can protect. The symbol comes from the snapshot. */
+export interface GuardrailHoldingModel {
+  holdingId: string;
+  symbol: string;
+  instrumentKey: string;
+  units: string;
+  accountName: string;
+  restrictionLabel: string;
+}
+
+/** A draft that is not saved until Save restriction. */
+export interface GuardrailDraftModel {
+  draftId: string;
+  summary: string;
+  instrumentKey: string;
+  ruleLabel: string;
+}
+
+/** Portfolio guardrail panel. Dollars are not stored here. */
+export interface GuardrailModel {
+  policies: GuardrailPolicyModel[];
+  holdings: GuardrailHoldingModel[];
+  draft: GuardrailDraftModel | null;
+  notice: string | null;
 }
 
 export interface AuditRowModel {
@@ -232,6 +269,9 @@ export interface AskModel {
   answerBody: string | null;
   evidence: string[];
   disclaimer: string;
+  /** Draft from the assistant. Absent when the sentence was not a restriction. */
+  policyDraft?: GuardrailDraftModel | null;
+  notice?: string | null;
 }
 
 export interface ApprovalCheckModel {
