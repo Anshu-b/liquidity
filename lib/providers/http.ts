@@ -29,8 +29,7 @@ export interface RequestPolicy {
   retryNetwork: boolean;
   /**
    * Status codes that may be tried once more.
-   * A money-moving call leaves this empty. CREAO may list 503 because that
-   * status means the run was not dispatched.
+   * A money-moving call leaves this empty. A CREAO start retries 429 only.
    */
   retryStatuses?: readonly number[];
   fetchImpl?: FetchLike;

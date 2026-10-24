@@ -13,7 +13,7 @@ label every result `live` or `fixture`. A fixture is not a sponsor response.
 | `lib/providers/http.ts`                        | 8 second budget, one retry, errors that omit the URL and the body.    |
 | `lib/providers/mode.ts`                        | `LIQUIDITY_PROVIDER_MODE` plus the presence of a key.                 |
 | `lib/providers/nessie/`                        | Capital One Nessie sandbox. Read accounts, purchases, and deposits.   |
-| `lib/providers/creao/`                         | CREAO Recovery Investigator on `/v2` only.                            |
+| `lib/providers/creao/`                         | CREAO Recovery Investigator on the agent.creao.ai app API.            |
 | `lib/providers/crs/`, `marketPrices/`, `fhfa/` | Cut. They report `not_configured` and throw.                          |
 | `lib/agents/explainer/`                        | Claude explainer. Facts in, citation-checked prose out.               |
 | `lib/agents/recovery.ts`                       | `buildIncidentPacket`. It does not invent summaries.                  |
@@ -65,11 +65,11 @@ One operation has a wall-clock budget of 8 seconds, including a single retry. Ne
 ceiling stays 6 seconds (`NESSIE_ATTEMPT_TIMEOUT_MS`). Claude's contract ceiling is 12 seconds; this
 adapter stops at 8.
 
-| Call                                        | Retry                                                                                                                       |
-| ------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
-| Claude `explain`, Nessie reads, CREAO `GET` | Once, on a dropped connection, a timeout that still has budget, or 429/502/503 (Claude also 500 and 529).                   |
-| Nessie `POST /transfers`                    | Never. A lost response is `status: "unknown"`. The write is not sent again.                                                 |
-| CREAO `POST /v2/runs`                       | Once on 429 or 503 only. The 503 page says the run was not dispatched. A timeout is not repeated, and `/v1` is never tried. |
+| Call                                        | Retry                                                                                                     |
+| ------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
+| Claude `explain`, Nessie reads, CREAO `GET` | Once, on a dropped connection, a timeout that still has budget, or 429/502/503 (Claude also 500 and 529). |
+| Nessie `POST /transfers`                    | Never. A lost response is `status: "unknown"`. The write is not sent again.                               |
+| CREAO `POST /runs`                          | Once on 429 only. A timeout is not repeated. `developer.creao.ai` is not called.                          |
 
 When a read or an explanation fails, the method logs one redacted line and returns the fixture with
 `provenance: "fixture"`. `listAccounts` then serves the Alex and Jordan catalog. `getAccount` does
@@ -106,66 +106,122 @@ process, then `connected` and `liveCallVerified: true`.
 
 ## CREAO Recovery Investigator
 
-Public docs used on 2026-10-24: [Developer Platform](https://developer.creao.ai/docs),
-[quickstart](https://developer.creao.ai/docs/get-started/quickstart),
-[authentication](https://developer.creao.ai/docs/get-started/authentication),
-[hosted agents](https://developer.creao.ai/docs/hosted-agents),
-[webhooks](https://developer.creao.ai/docs/operate/webhooks),
-[errors](https://developer.creao.ai/docs/operate/errors).
+The owner's key is an app-scoped API Trigger key (`capi_`). A live probe on 2026-10-24 returned 401
+for every `developer.creao.ai` `/v1` and `/v2` call. The working surface is the app API. Decision 48
+described the `/v2` client. Decision 58 replaces it. The adapter does not call `developer.creao.ai`.
 
-| Item     | Value                                                                                                        |
-| -------- | ------------------------------------------------------------------------------------------------------------ |
-| Base URL | `https://developer.creao.ai` (`CREAO_API_BASE_URL` may replace the origin; a path such as `/v1` is stripped) |
-| Auth     | `Authorization: Bearer`. The key is not a query parameter.                                                   |
-| Agent    | `CREAO_AGENT_ID`, or `dddee649-9517-4da1-9f1b-86acefb366b3` when that variable is empty                      |
-| Probe    | `GET /v2/me` → `{ projectId, keyId }`                                                                        |
-| Start    | `POST /v2/runs` with `{ agent_id, input }`. Documented success is HTTP 202 and `run_id`.                     |
-| Poll     | `GET /v2/runs/{run_id}`                                                                                      |
+| Item   | Value                                                                                                                                                                          |
+| ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Base   | `https://agent.creao.ai/api/v1/apps/{CREAO_AGENT_ID}`                                                                                                                          |
+| Auth   | `Authorization: Bearer`. The key is not a query parameter.                                                                                                                     |
+| Agent  | `CREAO_AGENT_ID` is required. There is no baked-in id. The previous id may change when the agent is rebuilt.                                                                   |
+| Health | `GET /runs` → 200 `{ runs, limit, offset }`. An empty `runs` array still proves the key. There is no `/me`.                                                                    |
+| Start  | `POST /runs` with `{ "inputs": { "incident": "<json string>" } }`. `inputs` must be an object. HTTP 202 `{ id, status: "pending", appId, appName }`. The run id field is `id`. |
+| Poll   | `GET /runs/{id}`. Status moves `pending` → `running` → a terminal status. Terminal values are `completed`, `failed`, and `cancelled`.                                          |
 
-`input` is the incident packet plus a fixed `task` sentence that says not to move money.
-`buildIncidentPacket` checks for credential-shaped text and does not add bank ids.
+`GET` of the app, `/schema`, and `/inputs` returned 403 `API_KEY_SCOPE_RESTRICTED`. The trigger key
+cannot read the input schema. The body above is the one that returned 202.
+
+`result.text` on a finished run is a JSON string `{"response":"..."}`. Parse the HTTP body, parse
+`result.text`, then parse `response` when it is itself JSON. `result.chatText` is plain text and is
+not accepted as the proposal. `cancelled` is stored as `failed`.
+
+`completed` does not mean the text is a recovery. The hosted agent that answered the probe was a
+market-analysis agent and said the input did not match its form. The adapter validates `response`
+against the output contract below. A mismatch returns `providerStatus: "failed"`,
+`provenance: "fixture"`, and `fallbackReason`
+`degraded: CREAO completed without a Recovery Investigator proposal`. The external run id is kept.
+That handle is not a finished sponsor recovery. `proposedCandidateId` is copied only when it is one
+of `approvedCandidateIds`.
+
+`buildIncidentPacket` checks for credential-shaped text and does not add bank ids. The POST body
+flattens the packet into strings inside `inputs.incident`:
+
+```json
+{
+  "inputs": {
+    "incident": "{\"workItemId\":\"work-alex-1\",\"snapshotVersion\":\"4\",\"beforePlanSummary\":\"...\",\"afterPlanSummary\":\"...\",\"infeasibilityReasons\":\"payroll-delayed\",\"approvedCandidateIds\":\"cand-1\",\"allowedActions\":\"recompute\"}"
+  }
+}
+```
+
+Every value inside that JSON is a string. Arrays are joined with newlines.
+
+The output contract, which `response` must be when parsed as JSON:
+
+```json
+{
+  "failureCause": "one sentence",
+  "comparison": "one sentence comparing the allowed actions",
+  "proposal": "one sentence that does not claim money moved",
+  "evidence": ["short strings from the incident"],
+  "nextQuestion": "one question for the user",
+  "proposedCandidateId": "an id from approvedCandidateIds, or null"
+}
+```
+
+Extra keys are rejected. `evidence` needs at least one string. A candidate id outside
+`approvedCandidateIds` rejects the whole proposal.
 
 The adapter stores runs in memory for the process. `getRecovery` polls once. It does not loop for 45
 seconds. Agent E should wait `CREAO_POLL_CAP_MS` between polls and stop at
 `CREAO_BACKGROUND_BUDGET_MS`, without blocking the UI.
 
-`cancelled` from CREAO is stored as `failed`. `completed` is returned only when the live body parsed
-and `provenance` is `live`. The adapter does not read a candidate id out of the prose. Agent E
-recomputes any plan with the finance engine.
-
 A start that fails before a run id exists returns the fixture note: `providerStatus: "failed"`,
-`provenance: "fixture"`, analysis that quotes the packet. That is not a completed CREAO run. A poll
-timeout after a run id exists stays `provenance: "live"` and `providerStatus: "timed_out"` so the
-external reference is not thrown away.
+`provenance: "fixture"`, analysis that quotes the packet. A poll timeout after a run id exists stays
+`provenance: "live"` and `providerStatus: "timed_out"`.
 
-### Verified from public docs, not from a live call
+### Verified with a live `capi_` key on 2026-10-24
 
-This environment had no `CREAO_API_KEY`. Nothing here was confirmed against the owner's project.
+- `developer.creao.ai` `/v1` and `/v2` return 401 for this key.
+- `GET /runs` returns 200 `{ runs: [], limit, offset }`.
+- `GET` app, `/schema`, and `/inputs` return 403 `API_KEY_SCOPE_RESTRICTED`.
+- `POST /runs` with `{"inputs":{"incident":"<text>"}}` returns 202
+  `{ id, status: "pending", appId, appName }`. A string `inputs` returns 400 `INVALID_INPUT`.
+- `GET /runs/{id}` moves `pending` → `running` → `completed` in about 12 seconds.
+- A completed body is
+  `{ id, status, threadId, result: { text, chatText, artifacts? }, errorCode, startedAt, completedAt, createdAt }`.
+- `result.text` is the JSON string `{"response":"..."}`. `result.chatText` is plain text.
+- The current hosted agent completed with a market-analysis refusal, which this adapter treats as
+  fixture.
 
-Verified from the docs pages above:
+Not verified:
 
-- Origin, Bearer auth, `GET /v2/me` body (`projectId`, `keyId`).
-- `POST /v2/runs` returns 202 with `run_id` and `conversation_id` for a general-agent example.
-- Hosted agents are started by passing `agent_id` on that same route.
-- `GET /v2/runs/{run_id}` is the poll.
-- The run object is described as snake_case. The webhook example is camelCase and shows
-  `result.text`.
-- Error envelope `{ error: "CODE" }` and the published codes, including 503 "not dispatched".
-- `/v1` keys and routes do not authenticate `/v2`.
+- A completed run whose `response` is the Recovery Investigator JSON. The agent still has to be
+  rebuilt with the prompt below.
+- A share URL.
 
-Not verified with a credential:
+### System prompt for the rebuilt agent
 
-- That agent `dddee649-9517-4da1-9f1b-86acefb366b3` belongs to the owner's `/v2` project. A hosted
-  id from `agent.creao.ai` is `AGENT_NOT_FOUND` on `/v2` unless it was created in that project. The
-  docs also say a hosted id opened in `agent.creao.ai` is not found.
-- The exact `GET /v2/runs/{run_id}` JSON, including whether `result.text` is present there. The
-  client accepts snake_case and the camelCase aliases `runId` and `chatText`.
-- Whether the Recovery Investigator's saved input schema uses these packet keys or different ones.
-- A completed run, a share URL, and `webhook_url`.
-- `GET /v2/agents/{agent_id}` body shape. The smoke probe only checks HTTP 200 and a JSON object.
+Create the agent at [agent.creao.ai](https://agent.creao.ai). Give it one string input named
+`incident`. Paste this system prompt:
 
-If `/v2` rejects the call, the fixture path still returns. The client does not try
-`developer.creao.ai/v1` or `agent.creao.ai/api/v1`.
+```text
+You are the Liquidity Recovery Investigator. You run only after a funding plan becomes invalid
+(delayed payroll, a new bill, or a denied transfer). You do not move money, approve a plan, or
+invent a balance.
+
+The user message is a JSON object in the input field "incident". Every value is a string:
+workItemId, snapshotVersion, beforePlanSummary, afterPlanSummary, infeasibilityReasons,
+approvedCandidateIds, and allowedActions. Reasons, candidate ids, and actions are separated by
+newlines.
+
+Return only a JSON object, with no markdown, using exactly these keys:
+failureCause (string), comparison (string), proposal (string), evidence (array of strings),
+nextQuestion (string), proposedCandidateId (string or null).
+
+failureCause names why the plan no longer works, using the incident text.
+comparison compares the allowed actions and does not add an action that is not listed.
+proposal is the recovery to consider. It must not say a transfer posted.
+evidence quotes short phrases that appear in the incident. At least one item.
+nextQuestion is the one question to ask the user.
+proposedCandidateId is one id from approvedCandidateIds, or null. Never invent an id.
+
+Do not include dollar amounts that are not already written in the incident.
+```
+
+Set `CREAO_AGENT_ID` to the new app id. `pnpm smoke:providers` calls `GET /runs` and does not start
+a recovery run.
 
 ## Nessie
 
@@ -174,14 +230,14 @@ Docs UI: [nessieisreal.com/docs](https://nessieisreal.com/docs) and
 2026-10-24 is `https://api.nessieisreal.com`. Override with `NESSIE_BASE_URL`. The key is the `key`
 query parameter. Enterprise routes are not called.
 
-| Method | Path                                      | Use                                         |
-| ------ | ----------------------------------------- | ------------------------------------------- |
-| GET    | `/accounts` or `/customers/{id}/accounts` | `listAccounts`, `readFinancialAccounts`     |
-| GET    | `/accounts/{id}`                          | `getAccount` and transfer read-back         |
-| GET    | `/accounts/{id}/purchases`                | `readActivity`                              |
-| GET    | `/accounts/{id}/deposits`                 | `readActivity`                              |
-| GET    | `/accounts/{id}/transfers`                | Find `[idempotencyKey]` before a write      |
-| POST   | `/accounts/{id}/transfers`                | Sandbox transfer. Not used in fixture mode. |
+| Method | Path                                           | Use                                                              |
+| ------ | ---------------------------------------------- | ---------------------------------------------------------------- |
+| GET    | `/customers/{id}/accounts` or `/accounts/{id}` | `listAccounts`, `readFinancialAccounts`, when a seeded id is set |
+| GET    | `/accounts/{id}`                               | `getAccount` and transfer read-back                              |
+| GET    | `/accounts/{id}/purchases`                     | `readActivity`                                                   |
+| GET    | `/accounts/{id}/deposits`                      | `readActivity`                                                   |
+| GET    | `/accounts/{id}/transfers`                     | Find `[idempotencyKey]` before a write                           |
+| POST   | `/accounts/{id}/transfers`                     | Sandbox transfer. Not used in fixture mode.                      |
 
 `NESSIE_TEST_CUSTOMER_ID` switches the list and the health probe to that customer. Without it, list
 uses `/accounts`.
@@ -210,20 +266,23 @@ Fixture catalog (scenario dollars, fixture ids, not sandbox ids):
 Checking fixtures also expose one $12 purchase and one $20 deposit so the mapper can be tested.
 Those amounts are not payroll and not an obligation.
 
-### Verified without a valid key, on 2026-10-24
+### Verified on 2026-10-24
 
-- `https://api.nessieisreal.com/customers?key=invalid` and `/accounts?key=invalid` returned HTTP 200
-  and `[]`.
-- `GET /accounts/does-not-exist?key=invalid` returned HTTP 404 with an empty body.
-- The same paths without `key` returned HTTP 502 and `{"message":"Internal server error"}`.
+- `GET /customers` and `GET /accounts` return HTTP 200 `[]` for a real key and for a fake key. The
+  collection cannot prove the key and cannot find Alex or Jordan.
+- `GET /accounts/does-not-exist` returned HTTP 404 with an empty body when the key was invalid.
+- A missing `key` returned HTTP 502 and `{"message":"Internal server error"}`.
 - Account objects in the published model use `_id`, `type` (`Checking`, `Savings`, `Credit Card`),
   `nickname`, `rewards`, `balance`, `account_number`, and `customer_id`.
 
-Not verified with a valid key:
+When no seeded id is configured, `healthCheck` is `degraded`, `liveCallVerified` is false, and
+`fallbackReason` is `degraded: empty sandbox`. `listAccounts`, `readFinancialAccounts`,
+`readActivity`, `getAccount`, and `transfer` then use the fixture and do not call the collection. A
+configured id is read with `GET /customers/{id}` or `GET /accounts/{id}`. That probe sets
+`connected` only when the body has `_id`.
 
-- Whether a real key returns 401 or another empty list. Because an invalid key returned `[]`, health
-  stays `degraded` and `liveCallVerified: false` when the customer list is empty. A non-empty list,
-  or `GET /customers/{NESSIE_TEST_CUSTOMER_ID}` with an `_id`, sets `connected`.
+Not verified with a seeded account:
+
 - Purchase, deposit, and transfer response bodies. The Zod schemas follow the published field names.
   A live body that does not match falls back (reads) or becomes `unknown` (a transfer POST that
   already returned 2xx).
@@ -231,9 +290,15 @@ Not verified with a valid key:
   `description` is still the current write shape.
 
 `pnpm nessie:seed` creates Alex Morgan and Jordan Lee, plus checking and savings at the plan's
-opening balances, when `NESSIE_API_KEY` is set. It lists customers first and skips nicknames that
-already exist. If the list call fails it does not create another copy. It prints ids and exits 1
-without a key. It does not run during `pnpm verify`.
+opening balances, when `NESSIE_API_KEY` is set. It writes `.nessie-sandbox.json` (gitignored, ids
+only) and prints the env lines. A later run GETs those ids and does not POST again. Deleting the
+file and running again creates another pair, because `GET /customers` stays empty. A failed GET of a
+stored id, other than 404, does not create a duplicate. The script prints no key and exits 1 without
+one. It does not run during `pnpm verify`.
+
+Set `NESSIE_SEED_IDS_FILE=.nessie-sandbox.json`, or the `NESSIE_ALEX_*` and `NESSIE_JORDAN_*` ids
+the script prints. `NESSIE_TEST_CUSTOMER_ID` and the two `NESSIE_TEST_*_ACCOUNT_ID` variables still
+count as seeded ids.
 
 ## Cut providers
 
@@ -244,16 +309,33 @@ CRS, market prices, and FHFA have no fixture scores, quotes, or index points. `h
 
 `pnpm smoke:providers` loads `.env` and `.env.local` without printing them.
 
-| Provider | Call                                                             | Pass                                                       | Skip                                      |
-| -------- | ---------------------------------------------------------------- | ---------------------------------------------------------- | ----------------------------------------- |
-| Claude   | One short Messages request, `max_tokens` 32, no financial prompt | HTTP 200 and a text block                                  | No `ANTHROPIC_API_KEY`, or mode `fixture` |
-| CREAO    | `GET /v2/me` and `GET /v2/agents/{id}`                           | Both succeed. A recovery run is not started.               | No `CREAO_API_KEY`, or mode `fixture`     |
-| Nessie   | `GET /customers` or the test customer                            | A non-empty customer list, or a customer object with `_id` | No `NESSIE_API_KEY`, or mode `fixture`    |
+| Provider | Call                                                                 | Pass                                                       | Skip                                      |
+| -------- | -------------------------------------------------------------------- | ---------------------------------------------------------- | ----------------------------------------- |
+| Claude   | One short Messages request, `max_tokens` 32, no financial prompt     | HTTP 200 and a text block                                  | No `ANTHROPIC_API_KEY`, or mode `fixture` |
+| CREAO    | `GET /api/v1/apps/{CREAO_AGENT_ID}/runs`                             | 200 and `{ runs, limit, offset }`. A run is not started.   | No `CREAO_API_KEY`, or mode `fixture`     |
+| Nessie   | `GET /customers/{id}` when a seeded id is set, else `GET /customers` | A customer object with `_id`. An empty list is not a pass. | No `NESSIE_API_KEY`, or mode `fixture`    |
 
-An empty Nessie customer list is a fail. It does not prove the key. Exit 0 when every row is `PASS`
-or `SKIP`. Exit 1 when any row is `FAIL`. This script is not part of `pnpm verify`.
+A missing `CREAO_AGENT_ID` with a key present fails the CREAO row and does not call the network. An
+empty Nessie customer list fails with `degraded: empty sandbox`. Exit 0 when every row is `PASS` or
+`SKIP`. Exit 1 when any row is `FAIL`. This script is not part of `pnpm verify`. Claude was verified
+live: `claude-sonnet-5-5` and `POST /v1/messages` return 200. No adapter change.
 
 ## What Agent E wires
+
+Method names and result types are unchanged: `createClaudeAdapter`, `createCreaoAdapter`,
+`createNessieAdapter`, `startRecovery`, `getRecovery`, `healthCheck`, `listAccounts`, `getAccount`,
+`transfer`, `readActivity`, and `readFinancialAccounts`. Behavior that did change:
+
+- `DEFAULT_CREAO_BASE_URL` is now `https://agent.creao.ai`. `DEFAULT_CREAO_AGENT_ID` is no longer
+  exported. A live CREAO call needs `CREAO_AGENT_ID` in the environment. An empty id stays on the
+  fixture and does not call the old default.
+- A CREAO run can be HTTP `completed` and still come back as `providerStatus: "failed"` with
+  `provenance: "fixture"` and a `fallbackReason` that starts with `degraded:`. Keep treating that
+  pair as not a finished sponsor run. `externalReference` is still the real run id.
+- `proposedCandidateId` is set only when the proposal names an id from `approvedCandidateIds`.
+- Nessie reads and `transfer` return the fixture, even in live mode, until a seeded customer or
+  account id is configured. Empty `GET /customers` is `healthCheck` status `degraded` with
+  `fallbackReason` `degraded: empty sandbox`, not `connected`.
 
 Construct adapters on the server. Do not import them from a client component.
 

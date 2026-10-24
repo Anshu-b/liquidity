@@ -1,33 +1,36 @@
 /**
  * @module
- * Zod shapes for CREAO `/v2` JSON that the public docs describe.
+ * Zod shapes for the CREAO app API at `agent.creao.ai`.
  *
- * `GET /v2/me` returns `projectId` and `keyId`. A create call returns 202 with
- * `run_id`. The run object is snake_case. The webhook example uses `result.text`.
- * Camel-case aliases are accepted because the webhook payload uses them, and
- * that casing on `GET /v2/runs/{run_id}` was not confirmed with a live call.
+ * Confirmed with a live `capi_` key on 2026-10-24: `GET /runs` returns
+ * `{ runs, limit, offset }`, `POST /runs` returns 202 `{ id, status, appId, appName }`,
+ * and a finished run uses `result.text` as a JSON string `{"response":"..."}`.
+ * `result.chatText` is plain text and is not the contract document.
  */
 import { z } from "zod";
 
-/** Identity probe documented on the quickstart page. */
-export const creaoMeSchema = z
+/** `GET /runs` health body. An empty `runs` array still proves the key. */
+export const creaoRunsListSchema = z
   .object({
-    projectId: z.string().min(1),
-    keyId: z.string().min(1),
+    runs: z.array(z.unknown()),
+    limit: z.number().finite(),
+    offset: z.number().finite(),
   })
   .passthrough();
 
-/** See `creaoMeSchema`. */
-export type CreaoMe = z.infer<typeof creaoMeSchema>;
+/** See `creaoRunsListSchema`. */
+export type CreaoRunsList = z.infer<typeof creaoRunsListSchema>;
 
 const creaoStatusSchema = z.enum(["pending", "running", "completed", "failed", "cancelled"]);
 
-/** One run object from `POST /v2/runs` or `GET /v2/runs/{run_id}`. */
+/** One run from `POST /runs` or `GET /runs/{id}`. The id field is `id`, not `run_id`. */
 export const creaoRunObjectSchema = z
   .object({
-    run_id: z.string().min(1).optional(),
-    runId: z.string().min(1).optional(),
+    id: z.string().min(1),
     status: creaoStatusSchema,
+    appId: z.string().min(1).optional(),
+    appName: z.string().min(1).optional(),
+    threadId: z.string().min(1).optional(),
     result: z
       .object({
         text: z.string().optional(),
@@ -35,42 +38,18 @@ export const creaoRunObjectSchema = z
       })
       .passthrough()
       .optional(),
-    error: z
-      .object({
-        code: z.string().optional(),
-      })
-      .passthrough()
-      .optional(),
+    errorCode: z.string().nullable().optional(),
   })
-  .passthrough()
-  .superRefine((value, context) => {
-    if (!value.run_id && !value.runId) {
-      context.addIssue({
-        code: z.ZodIssueCode.custom,
-        message: "CREAO run id is missing",
-        path: ["run_id"],
-      });
-    }
-  });
+  .passthrough();
 
 /** See `creaoRunObjectSchema`. */
 export type CreaoRunObject = z.infer<typeof creaoRunObjectSchema>;
 
 /**
  * @param run - Parsed run object.
- * @returns The provider run id.
+ * @returns The provider run id (`id`).
  * Side effects: none.
  */
 export function creaoRunId(run: CreaoRunObject): string {
-  return run.run_id ?? run.runId ?? "";
-}
-
-/**
- * @param run - Parsed run object.
- * @returns The analyst text, when the provider included it. Error prose is not copied.
- * Side effects: none.
- */
-export function creaoResultText(run: CreaoRunObject): string | undefined {
-  const text = run.result?.text?.trim() || run.result?.chatText?.trim();
-  return text ? text : undefined;
+  return run.id;
 }

@@ -10,7 +10,8 @@ import {
   transactionSchema,
 } from "@/lib/contracts";
 import { createNessieAdapter } from "@/lib/providers";
-import { seedNessieSandbox } from "@/lib/providers/nessie/seed";
+import { EMPTY_SANDBOX_REASON } from "@/lib/providers/nessie/ids";
+import { memoryNessieSeedStore, seedNessieSandbox } from "@/lib/providers/nessie/seed";
 import { dollarsToCents } from "@/lib/providers/nessie/money";
 
 const account = JSON.parse(
@@ -27,6 +28,11 @@ const transfer = JSON.parse(
 ) as unknown;
 
 const KEY = "super-secret-nessie-key";
+const LIVE_ENV = {
+  NESSIE_API_KEY: KEY,
+  LIQUIDITY_PROVIDER_MODE: "live",
+  NESSIE_ALEX_CUSTOMER_ID: "customer-alex",
+};
 
 describe("dollarsToCents", () => {
   it("converts recorded dollar amounts to integer cents", () => {
@@ -87,11 +93,11 @@ describe("live mode", () => {
       const path = new URL(String(url)).pathname;
       if (path.endsWith("/purchases")) return json([purchase]);
       if (path.endsWith("/deposits")) return json([deposit]);
-      if (path === "/accounts") return json([account]);
+      if (path.endsWith("/accounts")) return json([account]);
       return json(account);
     });
     const adapter = createNessieAdapter({
-      env: { NESSIE_API_KEY: KEY, LIQUIDITY_PROVIDER_MODE: "live" },
+      env: LIVE_ENV,
       fetchImpl,
       now: () => new Date("2026-10-24T00:00:00.000Z"),
     });
@@ -129,7 +135,7 @@ describe("live mode", () => {
       return json([account]);
     });
     const adapter = createNessieAdapter({
-      env: { NESSIE_API_KEY: KEY, LIQUIDITY_PROVIDER_MODE: "live" },
+      env: LIVE_ENV,
       fetchImpl,
       now: () => new Date("2026-10-24T00:00:00.000Z"),
     });
@@ -156,7 +162,7 @@ describe("live mode", () => {
       throw new DOMException("timeout", "TimeoutError");
     });
     const adapter = createNessieAdapter({
-      env: { NESSIE_API_KEY: KEY, LIQUIDITY_PROVIDER_MODE: "live" },
+      env: LIVE_ENV,
       fetchImpl,
       log: (line) => lines.push(line),
       createSignal: () => AbortSignal.abort(new DOMException("timeout", "TimeoutError")),
@@ -175,7 +181,7 @@ describe("live mode", () => {
       return json(account);
     });
     const adapter = createNessieAdapter({
-      env: { NESSIE_API_KEY: KEY, LIQUIDITY_PROVIDER_MODE: "live" },
+      env: LIVE_ENV,
       fetchImpl,
       now: () => new Date("2026-10-24T00:00:00.000Z"),
     });
@@ -193,6 +199,27 @@ describe("live mode", () => {
   });
 });
 
+describe("empty sandbox", () => {
+  it("reports degraded and does not treat an empty list as balances", async () => {
+    const fetchImpl = vi.fn(async () => json([]));
+    const adapter = createNessieAdapter({
+      env: { NESSIE_API_KEY: KEY, LIQUIDITY_PROVIDER_MODE: "live" },
+      fetchImpl,
+    });
+    const health = await adapter.healthCheck();
+    expect(health).toMatchObject({
+      status: "degraded",
+      liveCallVerified: false,
+      fallbackReason: EMPTY_SANDBOX_REASON,
+    });
+    const calls = fetchImpl.mock.calls.length;
+    const listed = await adapter.listAccounts();
+    expect(listed.every((row) => row.provenance === "fixture")).toBe(true);
+    expect(listed[0]?.fallbackReason).toBe(EMPTY_SANDBOX_REASON);
+    expect(fetchImpl.mock.calls.length).toBe(calls);
+  });
+});
+
 describe("seed", () => {
   it("creates a missing persona and does not print the key", async () => {
     const bodies: unknown[] = [];
@@ -200,8 +227,13 @@ describe("seed", () => {
       expect(String(url)).toContain(KEY);
       const path = new URL(String(url)).pathname;
       if (init?.method === "POST" && path === "/customers") {
-        bodies.push(JSON.parse(String(init.body)));
-        return json({ _id: "customer-alex", first_name: "Alex", last_name: "Morgan" });
+        const body = JSON.parse(String(init.body)) as { first_name: string; last_name: string };
+        bodies.push(body);
+        return json({
+          _id: `customer-${body.first_name}`,
+          first_name: body.first_name,
+          last_name: body.last_name,
+        });
       }
       if (init?.method === "POST") {
         const body = JSON.parse(String(init.body)) as { nickname: string };
@@ -215,13 +247,50 @@ describe("seed", () => {
       if (path === "/customers") return json([]);
       return json([]);
     });
+    const store = memoryNessieSeedStore();
     const report = await seedNessieSandbox(
       { NESSIE_API_KEY: KEY, LIQUIDITY_PROVIDER_MODE: "live" },
       fetchImpl,
+      store,
     );
     expect(JSON.stringify(report)).not.toContain(KEY);
     expect(report.personas.map((persona) => persona.personaId)).toEqual(["alex", "jordan"]);
     expect(bodies[0]).toMatchObject({ first_name: "Alex", last_name: "Morgan" });
+    const posts = fetchImpl.mock.calls.filter((call) => call[1]?.method === "POST").length;
+    expect(posts).toBeGreaterThan(0);
+
+    fetchImpl.mockImplementation(async (url: string, init?: RequestInit) => {
+      const path = new URL(String(url)).pathname;
+      if (init?.method === "POST") return json({ unexpected: true });
+      if (path === "/customers") return json([]);
+      if (path.endsWith("/accounts")) return json([]);
+      if (path.startsWith("/accounts/")) {
+        const id = decodeURIComponent(path.slice("/accounts/".length));
+        return json({
+          ...account,
+          _id: id,
+          nickname: id.includes("savings") ? "Alex savings" : "Alex checking",
+          type: id.includes("savings") ? "Savings" : "Checking",
+          customer_id: "customer-Alex",
+        });
+      }
+      const customerId = decodeURIComponent(path.split("/")[2] ?? "");
+      const first = customerId.toLowerCase().includes("jordan") ? "Jordan" : "Alex";
+      return json({
+        _id: customerId,
+        first_name: first,
+        last_name: first === "Alex" ? "Morgan" : "Lee",
+      });
+    });
+    const again = await seedNessieSandbox(
+      { NESSIE_API_KEY: KEY, LIQUIDITY_PROVIDER_MODE: "live" },
+      fetchImpl,
+      store,
+    );
+    const postsAfter = fetchImpl.mock.calls.filter((call) => call[1]?.method === "POST").length;
+    expect(postsAfter).toBe(posts);
+    expect(again.personas[0]?.customerId).toBe(report.personas[0]?.customerId);
+    expect(JSON.stringify(store.current())).not.toContain(KEY);
   });
 });
 

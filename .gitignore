@@ -25,6 +25,9 @@ pnpm-debug.log*
 .env
 .env.*
 !.env.example
+
+# Nessie sandbox ids from `pnpm nessie:seed`. Local to one key. Not a credential.
+.nessie-sandbox.json
 *.pem
 *.key
 *.p12

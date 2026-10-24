@@ -4,6 +4,7 @@
  * A missing key is a skip. A fixture fallback is not a pass.
  * Details never include a credential or a response body.
  */
+import { readFileSync } from "node:fs";
 import { z } from "zod";
 import {
   ANTHROPIC_MESSAGES_URL,
@@ -14,8 +15,9 @@ import { ProviderHttpError } from "@/lib/providers/errors";
 import { requestJson } from "@/lib/providers/http";
 import { selectProviderMode } from "@/lib/providers/mode";
 import { CREAO_ATTEMPT_TIMEOUT_MS, readCreaoConfig } from "@/lib/providers/creao/config";
-import { creaoMeSchema } from "@/lib/providers/creao/inbound";
+import { creaoRunsListSchema } from "@/lib/providers/creao/inbound";
 import { NESSIE_TIMEOUT_MS, nessieUrl, readNessieConfig } from "@/lib/providers/nessie/config";
+import { EMPTY_SANDBOX_REASON, loadSeededNessieIds } from "@/lib/providers/nessie/ids";
 import type { FetchLike } from "@/lib/providers/options";
 import { redactSecrets } from "@/lib/providers/redact";
 
@@ -111,8 +113,8 @@ async function probeClaude(
 /**
  * @param env - Environment map.
  * @param fetchImpl - Fetch.
- * @returns A CREAO probe. It calls `/v2/me` and `/v2/agents/{id}` and does not start a run.
- * Side effects: two GET requests when the key is set.
+ * @returns A CREAO probe. It calls `GET /runs` on the app and does not start a run.
+ * Side effects: one GET when the key and the agent id are set.
  */
 async function probeCreao(
   env: Record<string, string | undefined>,
@@ -121,31 +123,23 @@ async function probeCreao(
   const config = readCreaoConfig(env);
   const gate = gateProbe("creao", env, config.apiKey, "CREAO_API_KEY is missing");
   if (gate) return gate;
-  const headers = { accept: "application/json", authorization: `Bearer ${config.apiKey ?? ""}` };
+  if (!config.appBaseUrl || !config.agentId) {
+    return { provider: "creao", outcome: "fail", detail: "CREAO_AGENT_ID is missing" };
+  }
   try {
-    const me = await requestJson({
+    const listed = await requestJson({
       provider: "creao",
-      url: `${config.baseUrl}/v2/me`,
-      init: { headers },
+      url: `${config.appBaseUrl}/runs`,
+      init: {
+        headers: { accept: "application/json", authorization: `Bearer ${config.apiKey ?? ""}` },
+      },
       attemptTimeoutMs: CREAO_ATTEMPT_TIMEOUT_MS,
       retryNetwork: false,
       retryStatuses: [],
       fetchImpl,
     });
-    creaoMeSchema.parse(me.body);
-    const agent = await requestJson({
-      provider: "creao",
-      url: `${config.baseUrl}/v2/agents/${encodeURIComponent(config.agentId)}`,
-      init: { headers },
-      attemptTimeoutMs: CREAO_ATTEMPT_TIMEOUT_MS,
-      retryNetwork: false,
-      retryStatuses: [],
-      fetchImpl,
-    });
-    if (typeof agent.body !== "object" || agent.body === null) {
-      return { provider: "creao", outcome: "fail", detail: "agent response was not an object" };
-    }
-    return { provider: "creao", outcome: "pass", detail: "me 200; agent 200" };
+    creaoRunsListSchema.parse(listed.body);
+    return { provider: "creao", outcome: "pass", detail: "runs 200" };
   } catch (error) {
     return { provider: "creao", outcome: "fail", detail: failureDetail(error) };
   }
@@ -154,7 +148,8 @@ async function probeCreao(
 /**
  * @param env - Environment map.
  * @param fetchImpl - Fetch.
- * @returns A Nessie probe. An empty customer list fails because it does not prove the key.
+ * @returns A Nessie probe. An empty customer list is `degraded: empty sandbox`, not a pass.
+ *   A seeded customer id is read by id because the collection cannot prove the key.
  * Side effects: one GET when the key is set.
  */
 async function probeNessie(
@@ -164,9 +159,9 @@ async function probeNessie(
   const config = readNessieConfig(env);
   const gate = gateProbe("nessie", env, config.apiKey, "NESSIE_API_KEY is missing");
   if (gate) return gate;
-  const path = config.testCustomerId
-    ? `/customers/${encodeURIComponent(config.testCustomerId)}`
-    : "/customers";
+  const seeded = loadSeededNessieIds(env, (path) => readFileSync(path, "utf8"));
+  const customerId = seeded.alexCustomerId ?? seeded.jordanCustomerId ?? seeded.testCustomerId;
+  const path = customerId ? `/customers/${encodeURIComponent(customerId)}` : "/customers";
   try {
     const response = await requestJson({
       provider: "nessie",
@@ -176,7 +171,7 @@ async function probeNessie(
       retryStatuses: [],
       fetchImpl,
     });
-    if (config.testCustomerId) {
+    if (customerId) {
       const row = z
         .object({ _id: z.string().min(1) })
         .passthrough()
@@ -189,11 +184,7 @@ async function probeNessie(
       return { provider: "nessie", outcome: "fail", detail: "customers body was not an array" };
     }
     if (response.body.length === 0) {
-      return {
-        provider: "nessie",
-        outcome: "fail",
-        detail: "customers 200 empty list does not prove the key",
-      };
+      return { provider: "nessie", outcome: "fail", detail: EMPTY_SANDBOX_REASON };
     }
     return {
       provider: "nessie",

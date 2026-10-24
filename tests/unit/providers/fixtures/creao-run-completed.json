@@ -1,7 +1,13 @@
 {
-  "run_id": "11111111-1111-4111-8111-111111111111",
+  "id": "11111111-1111-4111-8111-111111111111",
   "status": "completed",
-  "agent_id": "dddee649-9517-4da1-9f1b-86acefb366b3",
-  "conversation_id": "22222222-2222-4222-8222-222222222222",
-  "result": { "text": "Payroll timing changed which obligation could be covered." }
+  "threadId": "thread-1",
+  "result": {
+    "text": "{\"response\":\"{\\\"failureCause\\\":\\\"Payroll was delayed.\\\",\\\"comparison\\\":\\\"Waiting keeps the due date missed.\\\",\\\"proposal\\\":\\\"Ask the engine to recompute the approved savings candidate.\\\",\\\"evidence\\\":[\\\"payroll-delayed\\\"],\\\"nextQuestion\\\":\\\"Should the engine recompute candidate cand-1?\\\",\\\"proposedCandidateId\\\":\\\"cand-1\\\"}\"}",
+    "chatText": "Payroll was delayed."
+  },
+  "errorCode": null,
+  "startedAt": "2026-10-24T00:00:00.000Z",
+  "completedAt": "2026-10-24T00:00:12.000Z",
+  "createdAt": "2026-10-24T00:00:00.000Z"
 }
