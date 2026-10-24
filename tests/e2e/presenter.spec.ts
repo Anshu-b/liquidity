@@ -70,9 +70,6 @@ test("presenter walks both scenarios", async ({ page }) => {
   await page.getByRole("button", { name: "Next step" }).click();
   await expect(page.getByTestId("safe-to-spend")).toContainText("$0.00");
   await expect(page.getByTestId("presenter-step")).toContainText("HELOC");
-
-  const video = page.video();
-  if (video) await video.saveAs("/opt/cursor/artifacts/demo-presenter.webm");
 });
 
 test("demo reset returns a seeded Alex session", async ({ page, request }) => {
