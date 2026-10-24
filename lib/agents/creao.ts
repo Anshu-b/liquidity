@@ -1,16 +1,6 @@
 /**
  * @module
- * CREAO adapter factory. Agent D implements the verified v2 run API.
- * The stub throws. It does not invent a run id.
+ * CREAO adapter factory. The HTTP client lives in `lib/providers/creao`.
+ * This file is the import path named in the plan.
  */
-import type { CreaoAdapter } from "@/lib/contracts";
-import { notImplemented } from "@/lib/stub";
-
-/**
- * @returns An adapter that starts and polls a recovery run.
- * @throws Always, until Agent D replaces this stub.
- * Side effects: none.
- */
-export function createCreaoAdapter(): CreaoAdapter {
-  return notImplemented("lib/agents/creao.ts");
-}
+export { createCreaoAdapter } from "@/lib/providers/creao/adapter";
