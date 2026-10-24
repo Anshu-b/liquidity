@@ -28,7 +28,14 @@ export async function POST(request: Request): Promise<Response> {
       parsed.data.event,
     );
     if (!result.ok) throw new RouteFailure(result.code, result.message);
-    const body = injectScenarioResponseSchema.parse({ ...result, requestId });
+    // The mutation also returns `ok` and `auditEventId`. The HTTP schema is strict
+    // and does not include them, so only the published fields are copied.
+    const body = injectScenarioResponseSchema.parse({
+      snapshotVersion: result.snapshotVersion,
+      insertedEventId: result.insertedEventId,
+      invalidatedPlanIds: result.invalidatedPlanIds,
+      requestId,
+    });
     return jsonOk(body, {
       sessionId: opened.session.sessionId,
       sessionToken: opened.session.sessionToken,

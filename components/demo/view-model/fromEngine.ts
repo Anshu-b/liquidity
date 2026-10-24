@@ -642,7 +642,7 @@ function workRow(
   invalidated: boolean,
 ): WorkRowModel {
   return {
-    id: action.id,
+    id: invalidated ? `superseded-${action.id}` : action.id,
     code: action.kind,
     title: actionTitle(action),
     detail: `Initiate ${formatShortDate(action.effectiveOn)} · settles ${formatShortDate(action.expectedSettlementOn)}.`,

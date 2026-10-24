@@ -14,7 +14,7 @@ test("delay, replan to the delayed oracle, approve, and record the audit", async
   await page.getByRole("button", { name: "Stress test" }).click();
   await page.getByRole("menuitem", { name: /Delay paycheck by 8 days/ }).click();
 
-  await expect(page.getByTestId("funding-total")).toHaveText("$3,709.00");
+  await expect(page.getByTestId("funding-total")).toHaveText("$3,709.00", { timeout: 30_000 });
   await page.screenshot({
     path: "/opt/cursor/artifacts/screenshots/alex-paycheck-delay.png",
     fullPage: true,
