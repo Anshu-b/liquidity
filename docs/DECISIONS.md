@@ -176,3 +176,12 @@ is recorded here. Later agents should follow these unless a contract pull reques
 35. **Convex id columns are `accountId`, `planId`, and so on, not `id`.** Convex documents already
     have `_id`. The contract's `id` is stored under the specific name so a query cannot confuse the
     two. Agent B maps them back to `id` in the API snapshot.
+
+36. **`tsconfig.json` is formatted with Prettier `printWidth: 1`.** Next.js rewrites that file
+    through `comment-json`'s `stringify(value, null, 2)` whenever it adds a compiler option or an
+    include glob. That writer expands every array. The repository print width is 100, which
+    collapses `lib`, `paths`, and `exclude`, so a Next rewrite fails `pnpm format:check` even though
+    the JSON meaning is unchanged. The override in `prettier.config.mjs` applies only to
+    `tsconfig.json` and matches Next's writer byte for byte on the current file. Do not remove it,
+    and do not hand-collapse those arrays. `docs/PLAN.md` stays in `.prettierignore` so the uploaded
+    plan stays verbatim.
