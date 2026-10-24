@@ -1,0 +1,44 @@
+{
+  "schemaVersion": "2026-10-24.1",
+  "personaId": "alex",
+  "asOfDate": "2026-10-24",
+  "obligationsTotalCents": 450900,
+  "checkingBalanceCents": 180000,
+  "savingsBalanceCents": 600000,
+  "checkingFloorCents": 100000,
+  "savingsFloorCents": 200000,
+  "onTimePayroll": {
+    "paycheckId": "alex-payroll-oct",
+    "paycheckDate": "2026-10-30",
+    "paycheckCents": 219000,
+    "checkingAfterInflowCents": 399000,
+    "netSavingsContributionCents": 151900,
+    "remainingContributionAfterPaycheckCents": 89400,
+    "earlyTopUp": {
+      "amountCents": 62500,
+      "rentObligationId": "alex-rent",
+      "rentDueDate": "2026-11-02",
+      "bufferedPaymentDate": "2026-10-29",
+      "suggestedInitiateOn": "2026-10-27",
+      "assumedTransferLagBusinessDays": 1,
+      "amountIsMinimum": true
+    }
+  },
+  "delayedPayroll": {
+    "scenarioEvent": "payroll_delayed",
+    "demoDelayDays": 8,
+    "shiftedExpectedOn": "2026-11-07",
+    "delayedBeyondObligation": "2026-11-05",
+    "checkingRemainsCents": 180000,
+    "netSavingsContributionCents": 370900,
+    "feasible": true,
+    "maxSavingsDrawCents": 400000,
+    "horizonCheckingCents": 100000,
+    "horizonSavingsCents": 229100
+  },
+  "notPartOfFundingIdentity": {
+    "laterPaycheckId": "alex-payroll-nov",
+    "laterPaycheckDate": "2026-11-13",
+    "laterPaycheckCents": 219000
+  }
+}

@@ -1,0 +1,78 @@
+{
+  "schemaVersion": "2026-10-24.1",
+  "note": "Qualitative catalog required by the plan. These ids must stay stable. Numeric balances are not specified here, so this file is not a dollar oracle. Agent A adds amounts under data/testing without reusing alex or jordan.",
+  "personas": [
+    {
+      "id": "T01",
+      "financialShape": "Reliable salary, liquid cash",
+      "mandatoryEdgeCase": "Waiting until the due date avoids unnecessary yield loss",
+      "expectedAssertion": "An earlier transfer that only reduces savings yield is not chosen when waiting still clears every obligation and floor."
+    },
+    {
+      "id": "T02",
+      "financialShape": "Irregular gig-income student",
+      "mandatoryEdgeCase": "Missing expected income must not be treated as cleared",
+      "expectedAssertion": "The protected lane excludes the unverified inflow. A plan that spends it is conditional, not ready."
+    },
+    {
+      "id": "T03",
+      "financialShape": "Cardholder already carrying revolving debt",
+      "mandatoryEdgeCase": "Earlier repayment reduces modeled accruing interest",
+      "expectedAssertion": "Interest is modeled on the revolving balance. A grace-period statement paid in full is not treated the same way."
+    },
+    {
+      "id": "T04",
+      "financialShape": "Low checking, high savings",
+      "mandatoryEdgeCase": "Transfer lag crosses the due-date buffer",
+      "expectedAssertion": "A transfer that settles after the buffered payment date does not count as funding that payment."
+    },
+    {
+      "id": "T05",
+      "financialShape": "No savings and no credit capacity",
+      "mandatoryEdgeCase": "Returns infeasible, with no fabricated financing",
+      "expectedAssertion": "Status is infeasible and the uncovered amount is stated. No hypothetical facility is promoted to available."
+    },
+    {
+      "id": "T06",
+      "financialShape": "Investment-rich, high embedded gain",
+      "mandatoryEdgeCase": "Tax-lot order changes estimated tax impact",
+      "expectedAssertion": "Specific-lot ordering prefers the lower estimated incremental tax. Basis is not reported as tax owed."
+    },
+    {
+      "id": "T07",
+      "financialShape": "Stocks with loss lots",
+      "mandatoryEdgeCase": "Losses are modeled without a false guaranteed tax benefit",
+      "expectedAssertion": "A loss lot reduces estimated gain. The plan does not promise a cash tax refund."
+    },
+    {
+      "id": "T08",
+      "financialShape": "Crypto-heavy, 30 percent drop",
+      "mandatoryEdgeCase": "Volatile marks and a forced risk warning",
+      "expectedAssertion": "Crypto is not treated as cash or as approved collateral. The drop raises a risk flag."
+    },
+    {
+      "id": "T09",
+      "financialShape": "Property-heavy, no approved credit",
+      "mandatoryEdgeCase": "Equity is not immediately spendable",
+      "expectedAssertion": "Property equity is excluded from due-date feasibility. A hypothetical HELOC stays labeled as requiring an application."
+    },
+    {
+      "id": "T10",
+      "financialShape": "Multiple credit lines and upcoming income",
+      "mandatoryEdgeCase": "No double-count of lines, collateral, or expenses",
+      "expectedAssertion": "The same collateral is not sold and still offered as full borrowing capacity. A card payment is not also an expense."
+    },
+    {
+      "id": "T11",
+      "financialShape": "Stale prices and unknown balances",
+      "mandatoryEdgeCase": "Decline a definitive recommendation and show uncertainty",
+      "expectedAssertion": "Missing or stale inputs produce an uncertainty result rather than an invented safe-to-spend figure."
+    },
+    {
+      "id": "T12",
+      "financialShape": "Concurrent approval attempts",
+      "mandatoryEdgeCase": "Idempotency prevents duplicate execution",
+      "expectedAssertion": "Two submissions with the same idempotency key produce one execution. A stale snapshot version is rejected."
+    }
+  ]
+}

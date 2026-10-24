@@ -1,0 +1,44 @@
+{
+  "schemaVersion": "2026-10-24.1",
+  "personaId": "jordan",
+  "asOfDate": "2026-10-24",
+  "needCents": 4000000,
+  "dueDate": "2026-12-23",
+  "horizonDays": 60,
+  "repaymentMonths": 6,
+  "protectedSpendableCashCents": 500000,
+  "securitiesMarketValueCents": 14500000,
+  "cryptoMarketValueCents": 1800000,
+  "propertyEstimatedValueCents": 90000000,
+  "mortgageCents": 50000000,
+  "propertyEquityCents": 40000000,
+  "sbloc": {
+    "accountId": "jordan-sbloc",
+    "limitCents": 6000000,
+    "availableCents": 6000000,
+    "apr": 0.095,
+    "maxLtv": 0.5,
+    "rateVariability": "variable",
+    "fundingKind": "existing_credit_line"
+  },
+  "lots": [
+    {
+      "id": "jordan-lot-a",
+      "marketValueCents": 7000000,
+      "costBasisCents": 4500000
+    },
+    {
+      "id": "jordan-lot-b",
+      "marketValueCents": 7500000,
+      "costBasisCents": 7000000
+    }
+  ],
+  "hypotheticalHeloc": {
+    "id": "jordan-heloc-hypothetical",
+    "eligibleForFeasibility": false,
+    "requiredLabel": "Not an existing facility—requires application"
+  },
+  "stressMarketDrop": 0.25,
+  "requiredComparisons": ["cash_and_tax_lot_sale", "existing_line", "hybrid"],
+  "costOracle": null
+}

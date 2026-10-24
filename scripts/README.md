@@ -1,0 +1,25 @@
+# `scripts`
+
+Command-line tools. Two of them run. The rest exit 2 so a stub cannot be reported as a finished
+benchmark or a finished provider check.
+
+## Owns
+
+| Script                   | Command                 | Exit                                                                                         |
+| ------------------------ | ----------------------- | -------------------------------------------------------------------------------------------- |
+| `validate-seeds.ts`      | `pnpm validate-seeds`   | 0 when the oracles match, 1 otherwise.                                                       |
+| `credentials-check.ts`   | `pnpm check:providers`  | 0. Prints `SET` or `MISSING` only. `--strict` exits 1 if a sponsor-path variable is missing. |
+| `integration-pending.ts` | `pnpm test:integration` | 2. Agent E replaces this with a real suite.                                                  |
+| `benchmark.ts`           | `pnpm benchmark`        | 2. Agent A writes real metrics.                                                              |
+| `reset-demo.ts`          | `pnpm reset-demo`       | 2. Agent B and E reset a session. This script deletes nothing.                               |
+| `evidence-report.ts`     | `pnpm evidence-report`  | 2. Nothing is written.                                                                       |
+
+## Public interface
+
+The package.json script names. `validate-seeds` imports `@/lib/demo` and calls `assertAlexOracle`
+and `assertJordanOracle`.
+
+## Must not
+
+Print environment values. Write a fake benchmark JSON. Claim a provider was called. Read a file from
+outside the repo that might be a personal export.

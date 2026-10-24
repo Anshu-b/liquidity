@@ -1,0 +1,81 @@
+/*
+ * Liquidity design tokens.
+ *
+ * The custom properties on :root are the source of truth named in the plan.
+ * The @theme block exposes those same values to Tailwind utilities
+ * (`bg-canvas`, `text-ink`, `border-line`, and the rest). Change a color here,
+ * not in a component.
+ */
+
+@import "tailwindcss";
+
+:root {
+  --canvas: #f6f7f2;
+  --ink: #112d2a;
+  --forest: #287b63;
+  --mint: #b7f0ce;
+  --copper: #cf744b;
+  --surface: #ffffff;
+  --line: #d8e0d9;
+  --muted: #697771;
+  --error: #a94442;
+
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+  --space-7: 48px;
+  --space-8: 64px;
+
+  --radius-panel: 16px;
+  --motion-fast: 180ms;
+  --motion-flow: 500ms;
+  --page-max: 1280px;
+}
+
+@theme inline {
+  --color-canvas: var(--canvas);
+  --color-ink: var(--ink);
+  --color-forest: var(--forest);
+  --color-mint: var(--mint);
+  --color-copper: var(--copper);
+  --color-surface: var(--surface);
+  --color-line: var(--line);
+  --color-muted: var(--muted);
+  --color-error: var(--error);
+  --font-sans: var(--font-dm-sans), "DM Sans", ui-sans-serif, sans-serif;
+  --font-serif: var(--font-fraunces), Fraunces, ui-serif, serif;
+  --font-mono: var(--font-plex-mono), "IBM Plex Mono", ui-monospace, monospace;
+  --radius-panel: var(--radius-panel);
+}
+
+body {
+  background: var(--canvas);
+  color: var(--ink);
+  font-family: var(--font-sans);
+  font-size: 16px;
+  line-height: 1.5;
+}
+
+::selection {
+  background: var(--mint);
+  color: var(--ink);
+}
+
+:focus-visible {
+  outline: 2px solid var(--forest);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

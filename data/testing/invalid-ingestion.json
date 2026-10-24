@@ -1,0 +1,105 @@
+{
+  "schemaVersion": "2026-10-24.1",
+  "id": "invalid-ingestion",
+  "displayName": "Invalid ingestion probe",
+  "scenarioLabel": "Hidden",
+  "asOfDate": "2026-10-24",
+  "summary": "Deliberately invalid. Duplicate transaction id, a fractional cent amount, and transfer legs that do not sum to zero. The seed loader must reject this file.",
+  "accounts": [
+    {
+      "id": "invalid-checking",
+      "personaId": "invalid-ingestion",
+      "kind": "checking",
+      "name": "Checking",
+      "balanceCents": 100000,
+      "observation": {
+        "origin": "scenario",
+        "observedAt": "2026-10-24T00:00:00.000Z",
+        "verification": "confirmed"
+      },
+      "includedInForecast": true,
+      "fundingEligible": true,
+      "executionEnabled": false
+    },
+    {
+      "id": "invalid-savings",
+      "personaId": "invalid-ingestion",
+      "kind": "savings",
+      "name": "Savings",
+      "balanceCents": 100000,
+      "observation": {
+        "origin": "scenario",
+        "observedAt": "2026-10-24T00:00:00.000Z",
+        "verification": "confirmed"
+      },
+      "includedInForecast": true,
+      "fundingEligible": true,
+      "executionEnabled": false
+    }
+  ],
+  "holdings": [],
+  "properties": [],
+  "obligations": [],
+  "inflows": [],
+  "policy": {
+    "checkingFloorCents": 0,
+    "savingsFloorCents": 0,
+    "requireApprovalForEveryTransfer": true,
+    "allowSales": false,
+    "allowBorrowing": false,
+    "protectRetirementAccounts": true,
+    "paymentBufferDays": 2,
+    "notifyThresholdCents": 0
+  },
+  "transactions": [
+    {
+      "id": "invalid-transfer",
+      "personaId": "invalid-ingestion",
+      "bookedOn": "2026-10-01",
+      "eventPriority": 0,
+      "description": "Duplicate of the transfer below",
+      "kind": "transfer",
+      "legs": [
+        {
+          "id": "invalid-leg-a",
+          "accountId": "invalid-checking",
+          "amountCents": -10000,
+          "memo": "Out of checking"
+        },
+        {
+          "id": "invalid-leg-b",
+          "accountId": "invalid-savings",
+          "amountCents": -10000,
+          "memo": "Also out of savings, so the legs do not sum to zero"
+        }
+      ],
+      "observation": {
+        "origin": "scenario",
+        "observedAt": "2026-10-24T00:00:00.000Z",
+        "verification": "confirmed"
+      }
+    },
+    {
+      "id": "invalid-transfer",
+      "personaId": "invalid-ingestion",
+      "bookedOn": "2026-10-01",
+      "eventPriority": 1,
+      "description": "Same id as the previous transaction, with a fractional cent",
+      "kind": "expense",
+      "legs": [
+        {
+          "id": "invalid-leg-c",
+          "accountId": "invalid-checking",
+          "amountCents": 10.5,
+          "memo": "Not an integer cent"
+        }
+      ],
+      "observation": {
+        "origin": "scenario",
+        "observedAt": "2026-10-24T00:00:00.000Z",
+        "verification": "confirmed"
+      }
+    }
+  ],
+  "hypotheticalFacilities": []
+}

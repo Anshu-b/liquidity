@@ -1,0 +1,55 @@
+# Dependencies and build output
+node_modules/
+.pnpm-store/
+.next/
+out/
+dist/
+coverage/
+*.tsbuildinfo
+
+# Logs and local tool caches
+*.log
+npm-debug.log*
+pnpm-debug.log*
+.DS_Store
+.vercel/
+.convex/
+
+# Playwright artifacts. The dependency is installed; CI does not run it.
+/test-results/
+/playwright-report/
+/blob-report/
+/playwright/.cache/
+
+# Secrets. `.env.example` is the only env file that may be committed.
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+
+# Session dumps and provider response captures
+*session-cookie*
+*cookie-dump*
+*provider-response*
+
+# Bank exports and personal financial files.
+# Patterns are specific on purpose: a broad "*transaction*" rule would also
+# ignore source files such as lib/contracts/transactions.ts.
+*.csv
+*.ofx
+*.qfx
+*.qif
+*.qbo
+transaction_download*
+*transaction-download*
+*transaction_download*
+*bank-export*
+*bank_export*
+*account-statement*
+*account_statement*
+*statement*.pdf
+*Chase*
+*chase-export*
