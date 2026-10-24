@@ -36,6 +36,7 @@ import {
 import { workItemSchema } from "@/lib/contracts/work";
 import { auditEventSchema } from "@/lib/contracts/audit";
 import { providerHealthSchema } from "@/lib/contracts/providers";
+import { assetPolicyDraftResponseSchema, assetPolicySchema } from "@/lib/contracts/assetPolicies";
 
 const requestIdSchema = z.string().min(8).max(200);
 const snapshotVersionSchema = z.number().int().nonnegative();
@@ -118,6 +119,11 @@ export const workspaceSnapshotSchema = z
     auditEvents: z.array(auditEventSchema),
     snapshotVersion: snapshotVersionSchema,
     providerStatuses: z.array(providerHealthSchema),
+    /**
+     * Confirmed asset restrictions for this session. Omitted by handlers that
+     * predate guardrails. An empty array means no restrictions are saved.
+     */
+    assetPolicies: z.array(assetPolicySchema).optional(),
     requestId: requestIdSchema,
   })
   .strict();
@@ -253,6 +259,11 @@ export const assistantResponseSchema = z
     /** Copied from the adapter. Absent only on a handler that has not been wired yet. */
     provenance: responseProvenanceSchema.optional(),
     fallbackReason: z.string().min(1).optional(),
+    /**
+     * Present only when the message proposed a restriction. Nothing is saved
+     * until `POST /api/policies` confirms `draftId`.
+     */
+    policyDraft: assetPolicyDraftResponseSchema.optional(),
   })
   .strict();
 

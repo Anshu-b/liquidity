@@ -74,6 +74,25 @@ export {
 } from "@/lib/contracts/providers";
 export { apiErrorCodeSchema, apiErrorBodySchema } from "@/lib/contracts/errors";
 export {
+  assetRuleSchema,
+  policyScopeSchema,
+  assetInstrumentKindSchema,
+  collateralDispositionSchema,
+  instrumentKeySchema,
+  assetPolicyProposalSchema,
+  assetPolicySchema,
+  assetPolicyDraftSchema,
+  effectiveAssetRestrictionsSchema,
+  holdingSaleRestrictionSchema,
+  createAssetPolicyDraftRequestSchema,
+  assetPolicyDraftResponseSchema,
+  confirmAssetPolicyRequestSchema,
+  assetPolicyMutationResponseSchema,
+  listAssetPoliciesResponseSchema,
+  patchAssetPolicyRequestSchema,
+  deleteAssetPolicyRequestSchema,
+} from "@/lib/contracts/assetPolicies";
+export {
   personaSummarySchema,
   createSessionRequestSchema,
   createSessionResponseSchema,

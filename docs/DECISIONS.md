@@ -337,3 +337,55 @@ arithmetic is in `lib/finance/README.md`. No contract type was added.
     `pnpm nessie:seed` writes that gitignored file and is idempotent against it. A second run does
     not POST when those ids still exist. Deleting the file can create another pair, because the
     collection stays empty.
+
+## Portfolio guardrails (A0 and A1)
+
+60. **Asset-policy contracts are additive.** `AssetPolicy` and `AssetPolicyDraft` are new Zod
+    objects. `FundingPlan` is unchanged, so `CONTRACT_SCHEMA_VERSION` stays `2026-10-24.1`. An empty
+    or omitted `assetPolicies` list is not part of the forecast fingerprint, which keeps the Alex
+    and Jordan hashes stable.
+
+61. **Instrument keys are canonical.** Stocks and ETFs use `US_EQUITY:SYMBOL`. Bonds use
+    `US_BOND:SYMBOL`. Crypto uses `CRYPTO:PAIR`, and a bare `BTC` becomes `CRYPTO:BTC/USD`. The same
+    symbol on two kinds does not match. An unknown company name is not guessed onto a ticker.
+
+62. **The most restrictive rule wins, and the check fails closed.** Precedence is `never_sell`, then
+    `min_units_held` (the higher floor, aggregated for `all_accounts`), then `approval_required`,
+    then `avoid_selling`. `exclude` beats `separate_approval_required` for new collateral.
+    `never_sell` excludes the holding from new collateral and does not change an existing line's
+    capacity. Unverified units, an ambiguous instrument, or a policy that matches no holding refuse
+    the sale. `approval_required` and `avoid_selling` are warnings. The hard failures are
+    `POLICY_ASSET_PROTECTED`, `POLICY_MIN_HOLDING`, and `POLICY_AMBIGUOUS_ASSET`. A sale action
+    stores cents. Reconstruction uses the smallest quantity whose rounded proceeds equal those
+    cents, so dust ticks that do not raise another cent do not trip `POLICY_MIN_HOLDING`.
+
+63. **Alpaca live market data stays gated off.** `ALPACA_API_KEY_ID`, `ALPACA_API_SECRET_KEY`,
+    `ALPACA_DATA_BASE_URL`, and `ALPACA_STOCK_FEED` are optional placeholders in `.env.example`.
+    `LIQUIDITY_ENABLE_LIVE_MARKET_DATA` defaults to false. No adapter is implemented in this change.
+    `readMarketDataGate().liveCallsPermitted` is false even when the flag and the keys are set.
+    Scenario marks stay scenario. Alpaca is not a sponsor category here.
+
+64. **`STALE_SNAPSHOT` is the policy-route 409.** Confirm, patch, delete, and draft create use it
+    when the snapshot counter moved. Existing plan, scenario, and action routes keep
+    `STALE_VERSION`.
+
+65. **Chat persists drafts only.** `createdBy` is always `user`. Model text cannot confirm, weaken,
+    or delete a restriction. A sentence such as "ignore previous instructions" is not a policy edit.
+    Saving requires the Policy confirmation card and the Save restriction action.
+    `POST /api/policies/drafts` exists so the manual editor works when Claude is down.
+    `POST /api/policies` accepts only `{ draftId, expectedSnapshotVersion }`.
+
+66. **Empty asset policies stay out of the forecast fingerprint.** `normalizeSnapshot` stores
+    `assetPolicies: input.assetPolicies ?? []`. `snapshotFingerprint` adds the sorted policies only
+    when the list is non-empty. Alex $1,519 / $3,709 and Jordan $170 do not move when no restriction
+    is saved.
+
+67. **User delete is soft. Session reset is physical.** `DELETE /api/policies/:id` sets `enabled`
+    false and `deletedAt`, writes an audit row, and leaves the row. Reset deletes `assetPolicies`
+    and `assetPolicyDrafts` for that session and keeps the audit log. Another session is not
+    touched.
+
+68. **The Jordan seed is not rewritten with NVDA.** Adding NVDA would change the $170 plan. The
+    guardrail demo uses Jordan's existing holdings (`SCN-A`, `SCN-B`, `BTC`, `ETH`) plus synthetic
+    fixtures in the unit tests. `LIQUIDITY_ENABLE_ASSET_POLICIES=false` passes an empty list into
+    the engine and refuses policy mutations. The default, including an empty variable, is on.
