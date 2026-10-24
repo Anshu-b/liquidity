@@ -56,7 +56,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
           Skip to content
         </a>
         <Nav />
-        <main id="content" className="mx-auto w-full max-w-[1280px] px-4 py-10 sm:px-6">
+        <main id="content" className="w-full">
           {children}
         </main>
         <footer className="border-t border-line px-4 py-6 text-sm text-muted sm:px-6">

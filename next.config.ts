@@ -10,6 +10,11 @@ import type { NextConfig } from "next";
 const nextConfig: NextConfig = {
   reactStrictMode: true,
   poweredByHeader: false,
+  // `next dev` allows localhost and blocks 127.0.0.1 as a cross-origin
+  // dev host. The README and Playwright use 127.0.0.1. Without this
+  // entry the document renders, the client bundle never hydrates, and
+  // every demo button is inert. Production ignores the list.
+  allowedDevOrigins: ["127.0.0.1"],
 };
 
 export default nextConfig;
