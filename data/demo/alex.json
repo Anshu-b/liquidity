@@ -1,0 +1,167 @@
+{
+  "schemaVersion": "2026-10-24.1",
+  "id": "alex",
+  "displayName": "Alex Morgan",
+  "scenarioLabel": "Scenario A",
+  "asOfDate": "2026-10-24",
+  "summary": "Golden demo. Checking $1,800 with a $1,000 floor, savings $6,000 with a $2,000 floor and 3.75% APY, card current $3,400 and statement $3,000 due November 5. Rent $1,425 on November 2 and utilities $84 on November 4. Unconfirmed payroll of $2,190 on October 30 and November 13. Brokerage is visible and disabled for routine funding. No live provider is connected.",
+  "accounts": [
+    {
+      "id": "alex-checking",
+      "personaId": "alex",
+      "kind": "checking",
+      "name": "Checking",
+      "balanceCents": 180000,
+      "institution": "Fictional Community Bank",
+      "observation": {
+        "origin": "scenario",
+        "observedAt": "2026-10-24T00:00:00.000Z",
+        "verification": "confirmed"
+      },
+      "includedInForecast": true,
+      "fundingEligible": true,
+      "executionEnabled": false
+    },
+    {
+      "id": "alex-savings",
+      "personaId": "alex",
+      "kind": "savings",
+      "name": "Savings",
+      "balanceCents": 600000,
+      "apy": 0.0375,
+      "institution": "Fictional Community Bank",
+      "observation": {
+        "origin": "scenario",
+        "observedAt": "2026-10-24T00:00:00.000Z",
+        "verification": "confirmed"
+      },
+      "includedInForecast": true,
+      "fundingEligible": true,
+      "executionEnabled": false
+    },
+    {
+      "id": "alex-card",
+      "personaId": "alex",
+      "kind": "credit_card",
+      "name": "Credit card",
+      "currentBalanceCents": 340000,
+      "statementBalanceCents": 300000,
+      "minimumDueCents": 6500,
+      "apr": 0.2499,
+      "dueDate": "2026-11-05",
+      "gracePeriodAssumed": true,
+      "creditFacility": "credit_card",
+      "institution": "Fictional Card Issuer",
+      "observation": {
+        "origin": "scenario",
+        "observedAt": "2026-10-24T00:00:00.000Z",
+        "verification": "confirmed"
+      },
+      "includedInForecast": true,
+      "fundingEligible": false,
+      "executionEnabled": false
+    },
+    {
+      "id": "alex-brokerage",
+      "personaId": "alex",
+      "kind": "brokerage",
+      "name": "Brokerage",
+      "marketValueCents": 1200000,
+      "institution": "Fictional Brokerage",
+      "observation": {
+        "origin": "scenario",
+        "observedAt": "2026-10-24T00:00:00.000Z",
+        "verification": "estimated"
+      },
+      "includedInForecast": true,
+      "fundingEligible": false,
+      "executionEnabled": false
+    }
+  ],
+  "holdings": [
+    {
+      "id": "alex-holding-fund",
+      "accountId": "alex-brokerage",
+      "assetKind": "etf",
+      "symbol": "SCN-FUND",
+      "units": "100",
+      "unitPriceCents": 12000,
+      "estimatedMarketValueCents": 1200000,
+      "lots": [
+        {
+          "id": "alex-lot-fund",
+          "acquiredOn": "2024-01-15",
+          "quantity": "100",
+          "remainingCostBasisCents": 1200000,
+          "eligibleForSpecificIdentification": true
+        }
+      ],
+      "collateralPledged": false,
+      "observation": {
+        "origin": "scenario",
+        "observedAt": "2026-10-24T00:00:00.000Z",
+        "verification": "estimated"
+      }
+    }
+  ],
+  "properties": [],
+  "obligations": [
+    {
+      "id": "alex-rent",
+      "type": "rent",
+      "title": "Rent",
+      "amountCents": 142500,
+      "dueDate": "2026-11-02",
+      "status": "upcoming",
+      "verified": true
+    },
+    {
+      "id": "alex-utilities",
+      "type": "utility",
+      "title": "Utilities",
+      "amountCents": 8400,
+      "dueDate": "2026-11-04",
+      "status": "upcoming",
+      "verified": true
+    },
+    {
+      "id": "alex-card-statement",
+      "type": "credit_card_statement",
+      "title": "Card statement",
+      "amountCents": 300000,
+      "dueDate": "2026-11-05",
+      "status": "upcoming",
+      "verified": true,
+      "minimumPaymentCents": 6500,
+      "accountId": "alex-card"
+    }
+  ],
+  "inflows": [
+    {
+      "id": "alex-payroll-oct",
+      "title": "Paycheck",
+      "amountCents": 219000,
+      "expectedOn": "2026-10-30",
+      "verified": false
+    },
+    {
+      "id": "alex-payroll-nov",
+      "title": "Paycheck",
+      "amountCents": 219000,
+      "expectedOn": "2026-11-13",
+      "verified": false
+    }
+  ],
+  "policy": {
+    "checkingFloorCents": 100000,
+    "savingsFloorCents": 200000,
+    "requireApprovalForEveryTransfer": true,
+    "allowSales": false,
+    "allowBorrowing": false,
+    "protectRetirementAccounts": true,
+    "paymentBufferDays": 2,
+    "notifyThresholdCents": 0
+  },
+  "transactions": [],
+  "hypotheticalFacilities": []
+}

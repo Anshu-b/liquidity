@@ -1,0 +1,247 @@
+{
+  "schemaVersion": "2026-10-24.1",
+  "id": "jordan",
+  "displayName": "Jordan Lee",
+  "scenarioLabel": "Scenario B",
+  "asOfDate": "2026-10-24",
+  "summary": "Capital Studio. A fictional homeowner needs $40,000 on 2026-12-23 (60 days out) and can repay over 6 months. Protected cash above reserves is $5,000. Securities are $145,000 across two lots. Crypto is $18,000 of scenario marks. Property equity is $400,000 and is not spendable. An existing fictional securities-backed line has a $60,000 limit at 9.5% variable APR and a 50% LTV covenant. No HELOC is approved.",
+  "accounts": [
+    {
+      "id": "jordan-checking",
+      "personaId": "jordan",
+      "kind": "checking",
+      "name": "Checking",
+      "balanceCents": 400000,
+      "institution": "Fictional Community Bank",
+      "observation": {
+        "origin": "scenario",
+        "observedAt": "2026-10-24T00:00:00.000Z",
+        "verification": "confirmed"
+      },
+      "includedInForecast": true,
+      "fundingEligible": true,
+      "executionEnabled": false
+    },
+    {
+      "id": "jordan-savings",
+      "personaId": "jordan",
+      "kind": "savings",
+      "name": "Savings",
+      "balanceCents": 800000,
+      "institution": "Fictional Community Bank",
+      "observation": {
+        "origin": "scenario",
+        "observedAt": "2026-10-24T00:00:00.000Z",
+        "verification": "confirmed"
+      },
+      "includedInForecast": true,
+      "fundingEligible": true,
+      "executionEnabled": false
+    },
+    {
+      "id": "jordan-brokerage",
+      "personaId": "jordan",
+      "kind": "brokerage",
+      "name": "Brokerage",
+      "marketValueCents": 14500000,
+      "institution": "Fictional Brokerage",
+      "observation": {
+        "origin": "scenario",
+        "observedAt": "2026-10-24T00:00:00.000Z",
+        "verification": "estimated"
+      },
+      "includedInForecast": true,
+      "fundingEligible": true,
+      "executionEnabled": false
+    },
+    {
+      "id": "jordan-crypto",
+      "personaId": "jordan",
+      "kind": "crypto",
+      "name": "Crypto",
+      "marketValueCents": 1800000,
+      "institution": "Fictional Crypto Wallet",
+      "observation": {
+        "origin": "scenario",
+        "observedAt": "2026-10-24T00:00:00.000Z",
+        "verification": "estimated"
+      },
+      "includedInForecast": true,
+      "fundingEligible": true,
+      "executionEnabled": false
+    },
+    {
+      "id": "jordan-sbloc",
+      "personaId": "jordan",
+      "kind": "line_of_credit",
+      "name": "Securities-backed line",
+      "creditLimitCents": 6000000,
+      "availableCreditCents": 6000000,
+      "outstandingBalanceCents": 0,
+      "apr": 0.095,
+      "creditFacility": "sbloc",
+      "creditTerms": {
+        "rateVariability": "variable",
+        "maxLtv": 0.5,
+        "collateralAccountIds": ["jordan-brokerage"]
+      },
+      "institution": "Fictional Brokerage Credit",
+      "observation": {
+        "origin": "scenario",
+        "observedAt": "2026-10-24T00:00:00.000Z",
+        "verification": "estimated"
+      },
+      "includedInForecast": true,
+      "fundingEligible": true,
+      "executionEnabled": false
+    }
+  ],
+  "holdings": [
+    {
+      "id": "jordan-holding-a",
+      "accountId": "jordan-brokerage",
+      "assetKind": "etf",
+      "symbol": "SCN-A",
+      "units": "100",
+      "unitPriceCents": 70000,
+      "estimatedMarketValueCents": 7000000,
+      "lots": [
+        {
+          "id": "jordan-lot-a",
+          "acquiredOn": "2021-04-12",
+          "quantity": "100",
+          "remainingCostBasisCents": 4500000,
+          "eligibleForSpecificIdentification": true
+        }
+      ],
+      "collateralPledged": false,
+      "observation": {
+        "origin": "scenario",
+        "observedAt": "2026-10-24T00:00:00.000Z",
+        "verification": "estimated"
+      }
+    },
+    {
+      "id": "jordan-holding-b",
+      "accountId": "jordan-brokerage",
+      "assetKind": "etf",
+      "symbol": "SCN-B",
+      "units": "100",
+      "unitPriceCents": 75000,
+      "estimatedMarketValueCents": 7500000,
+      "lots": [
+        {
+          "id": "jordan-lot-b",
+          "acquiredOn": "2023-08-01",
+          "quantity": "100",
+          "remainingCostBasisCents": 7000000,
+          "eligibleForSpecificIdentification": true
+        }
+      ],
+      "collateralPledged": false,
+      "observation": {
+        "origin": "scenario",
+        "observedAt": "2026-10-24T00:00:00.000Z",
+        "verification": "estimated"
+      }
+    },
+    {
+      "id": "jordan-holding-btc",
+      "accountId": "jordan-crypto",
+      "assetKind": "crypto",
+      "symbol": "BTC",
+      "units": "0.20000000",
+      "unitPriceCents": 6000000,
+      "estimatedMarketValueCents": 1200000,
+      "lots": [
+        {
+          "id": "jordan-lot-btc",
+          "acquiredOn": "2022-02-01",
+          "quantity": "0.20000000",
+          "remainingCostBasisCents": 1200000,
+          "eligibleForSpecificIdentification": false
+        }
+      ],
+      "collateralPledged": false,
+      "observation": {
+        "origin": "scenario",
+        "observedAt": "2026-10-24T00:00:00.000Z",
+        "verification": "estimated"
+      }
+    },
+    {
+      "id": "jordan-holding-eth",
+      "accountId": "jordan-crypto",
+      "assetKind": "crypto",
+      "symbol": "ETH",
+      "units": "2.00000000",
+      "unitPriceCents": 300000,
+      "estimatedMarketValueCents": 600000,
+      "lots": [
+        {
+          "id": "jordan-lot-eth",
+          "acquiredOn": "2022-02-01",
+          "quantity": "2.00000000",
+          "remainingCostBasisCents": 600000,
+          "eligibleForSpecificIdentification": false
+        }
+      ],
+      "collateralPledged": false,
+      "observation": {
+        "origin": "scenario",
+        "observedAt": "2026-10-24T00:00:00.000Z",
+        "verification": "estimated"
+      }
+    }
+  ],
+  "properties": [
+    {
+      "id": "jordan-home",
+      "locationRegion": "scenario-region",
+      "boughtOn": "2020-01-15",
+      "purchasePriceCents": 90000000,
+      "outstandingMortgageCents": 50000000,
+      "estimateDate": "2026-10-24",
+      "estimatedValueCents": 90000000,
+      "valuationMethod": "scenario_assumption",
+      "observation": {
+        "origin": "scenario",
+        "observedAt": "2026-10-24T00:00:00.000Z",
+        "verification": "estimated"
+      }
+    }
+  ],
+  "obligations": [
+    {
+      "id": "jordan-purchase",
+      "type": "purchase",
+      "title": "Capital need",
+      "amountCents": 4000000,
+      "dueDate": "2026-12-23",
+      "status": "upcoming",
+      "verified": true
+    }
+  ],
+  "inflows": [],
+  "policy": {
+    "checkingFloorCents": 200000,
+    "savingsFloorCents": 500000,
+    "requireApprovalForEveryTransfer": true,
+    "allowSales": true,
+    "allowBorrowing": true,
+    "protectRetirementAccounts": true,
+    "paymentBufferDays": 2,
+    "notifyThresholdCents": 0
+  },
+  "transactions": [],
+  "hypotheticalFacilities": [
+    {
+      "id": "jordan-heloc-hypothetical",
+      "kind": "hypothetical_heloc",
+      "title": "Home equity line",
+      "disclosure": "Not an existing facility—requires application",
+      "eligibleForDueDateFeasibility": false,
+      "scenarioOnly": true
+    }
+  ]
+}

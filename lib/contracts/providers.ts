@@ -1,0 +1,266 @@
+/**
+ * @module
+ * Provider adapter interfaces and the payloads that cross those boundaries.
+ *
+ * Implementations live in `lib/providers` and `lib/agents` (Agent D). This file
+ * is only the contract. A health check that has not made a live call reports
+ * `not_configured` or throws. It must not report `connected`.
+ *
+ * Time budgets below are the plan's limits. Adapters may fail faster. They may
+ * not raise these ceilings without a contract change.
+ */
+import { z } from "zod";
+import { providerConnectionStatusSchema, providerNameSchema } from "@/lib/contracts/enums";
+import { centsSchema } from "@/lib/contracts/money";
+import { idSchema } from "@/lib/contracts/common";
+
+/** Read-only tools Claude may call. There is no execution tool in this list. */
+export const CLAUDE_READ_ONLY_TOOLS = [
+  "get_financial_snapshot",
+  "get_due_obligations",
+  "get_plan_candidates",
+  "get_plan_audit",
+  "explain_cost_breakdown",
+] as const;
+
+/** Maximum tool rounds on one Claude request. */
+export const CLAUDE_MAX_TOOL_CALLS = 8;
+
+/** Foreground budget for a Claude explanation, in milliseconds. */
+export const CLAUDE_USER_VISIBLE_TIMEOUT_MS = 12_000;
+
+/** Cap on the delay between CREAO status polls, in milliseconds. */
+export const CREAO_POLL_CAP_MS = 2_000;
+
+/** Background budget for one CREAO recovery run, in milliseconds. The UI must not freeze for this long. */
+export const CREAO_BACKGROUND_BUDGET_MS = 45_000;
+
+/** Per-attempt timeout for a Nessie call, in milliseconds. Uncertain writes are not blindly retried. */
+export const NESSIE_ATTEMPT_TIMEOUT_MS = 6_000;
+
+/**
+ * Result of `healthCheck`.
+ * `liveCallVerified` is true only after an authenticated call in this process.
+ * Seed data leaves it false.
+ */
+export const providerHealthSchema = z
+  .object({
+    name: providerNameSchema,
+    status: providerConnectionStatusSchema,
+    lastVerifiedAt: z.string().datetime({ offset: true }).optional(),
+    /** One sentence describing what this provider is allowed to do in Liquidity. */
+    purpose: z.string().min(1),
+    liveCallVerified: z.boolean(),
+  })
+  .strict();
+
+/** See `providerHealthSchema`. */
+export type ProviderHealth = z.infer<typeof providerHealthSchema>;
+
+/**
+ * Static capabilities of an adapter. `enabled` is false when credentials are
+ * missing. Operations are named strings; they are not a license to invent calls.
+ */
+export interface ProviderCapabilities {
+  provider: z.infer<typeof providerNameSchema>;
+  operations: readonly string[];
+  enabled: boolean;
+}
+
+/**
+ * Common surface every adapter implements.
+ * `healthCheck` may perform a minimal authenticated call when credentials exist.
+ * In the scaffold no adapter is constructed, so this interface is not implemented.
+ */
+export interface ProviderAdapter {
+  healthCheck(): Promise<ProviderHealth>;
+  getCapabilities(): ProviderCapabilities;
+}
+
+/** Input to a Claude explanation. The adapter has no execution callback. */
+export const claudeExplainRequestSchema = z
+  .object({
+    message: z.string().min(1).max(4_000),
+    planId: idSchema.optional(),
+    evidenceRefs: z.array(z.string()),
+  })
+  .strict();
+
+/** See `claudeExplainRequestSchema`. */
+export type ClaudeExplainRequest = z.infer<typeof claudeExplainRequestSchema>;
+
+/**
+ * Claude's reply. `modelStatus` is `unavailable` when the key is missing and
+ * `timed_out` when the foreground budget elapses. Neither status is a plan.
+ */
+export const claudeExplainResultSchema = z
+  .object({
+    answer: z.string(),
+    evidenceRefs: z.array(z.string()),
+    modelStatus: z.enum(["completed", "unavailable", "timed_out"]),
+    requestId: z.string().min(1),
+  })
+  .strict();
+
+/** See `claudeExplainResultSchema`. */
+export type ClaudeExplainResult = z.infer<typeof claudeExplainResultSchema>;
+
+/** Claude adapter. Explanations only. */
+export interface ClaudeAdapter extends ProviderAdapter {
+  explain(input: ClaudeExplainRequest): Promise<ClaudeExplainResult>;
+}
+
+/**
+ * Minimized incident packet sent to the CREAO Recovery Investigator.
+ * It is not the full workspace and it does not include bank identifiers or secrets.
+ */
+export const creaoIncidentPacketSchema = z
+  .object({
+    workItemId: idSchema,
+    snapshotVersion: z.number().int().nonnegative(),
+    beforePlanSummary: z.string(),
+    afterPlanSummary: z.string(),
+    infeasibilityReasons: z.array(z.string()),
+    approvedCandidateIds: z.array(idSchema),
+    allowedActions: z.array(z.string()),
+  })
+  .strict();
+
+/** See `creaoIncidentPacketSchema`. */
+export type CreaoIncidentPacket = z.infer<typeof creaoIncidentPacketSchema>;
+
+/**
+ * Handle for an asynchronous CREAO run.
+ * `completed` is valid only when the provider returned a real result and the
+ * incident `snapshotVersion` still matches the session.
+ */
+export const creaoRunHandleSchema = z
+  .object({
+    recoveryRunId: idSchema,
+    providerStatus: z.enum(["pending", "running", "completed", "failed", "timed_out"]),
+    externalReference: z.string().min(1).optional(),
+    analysis: z.string().optional(),
+    proposedCandidateId: idSchema.optional(),
+    evidenceRefs: z.array(z.string()),
+  })
+  .strict();
+
+/** See `creaoRunHandleSchema`. */
+export type CreaoRunHandle = z.infer<typeof creaoRunHandleSchema>;
+
+/** CREAO adapter. It proposes recovery and does not write financial state. */
+export interface CreaoAdapter extends ProviderAdapter {
+  startRecovery(packet: CreaoIncidentPacket): Promise<CreaoRunHandle>;
+  getRecovery(recoveryRunId: string): Promise<CreaoRunHandle>;
+}
+
+/** A balance read from the Nessie sandbox. Cents, not the provider's dollar float, after explicit conversion. */
+export const nessieAccountSnapshotSchema = z
+  .object({
+    providerAccountId: z.string().min(1),
+    balanceCents: centsSchema,
+    observedAt: z.string().datetime({ offset: true }),
+  })
+  .strict();
+
+/** See `nessieAccountSnapshotSchema`. */
+export type NessieAccountSnapshot = z.infer<typeof nessieAccountSnapshotSchema>;
+
+/**
+ * A sandbox transfer. `idempotencyKey` is required so a timeout is not retried blindly.
+ * The adapter queries the provider for an existing reference before a second write.
+ */
+export const nessieTransferRequestSchema = z
+  .object({
+    fromProviderAccountId: z.string().min(1),
+    toProviderAccountId: z.string().min(1),
+    amountCents: centsSchema,
+    idempotencyKey: z.string().min(1),
+    description: z.string().min(1),
+  })
+  .strict();
+
+/** See `nessieTransferRequestSchema`. */
+export type NessieTransferRequest = z.infer<typeof nessieTransferRequestSchema>;
+
+/**
+ * Outcome of a Nessie transfer.
+ * `unknown` means the write may have happened and the response was lost.
+ * Callers must not show "payment completed" for `unknown`, `pending`, or `failed`.
+ */
+export const nessieTransferResultSchema = z
+  .object({
+    status: z.enum(["posted", "pending", "unknown", "failed"]),
+    providerReference: z.string().min(1).optional(),
+    readBack: z.array(nessieAccountSnapshotSchema).optional(),
+  })
+  .strict();
+
+/** See `nessieTransferResultSchema`. */
+export type NessieTransferResult = z.infer<typeof nessieTransferResultSchema>;
+
+/** Nessie sandbox adapter. Reads and transfers against test accounts only. */
+export interface NessieAdapter extends ProviderAdapter {
+  listAccounts(): Promise<NessieAccountSnapshot[]>;
+  getAccount(providerAccountId: string): Promise<NessieAccountSnapshot>;
+  transfer(request: NessieTransferRequest): Promise<NessieTransferResult>;
+}
+
+/**
+ * Fields copied from an authorized CRS test report.
+ * Only include a field the provider actually returned. Do not invent a score.
+ * `testIdentityKey` selects a sponsor-provided fixture. It is never a real SSN.
+ */
+export const crsCreditSnapshotSchema = z
+  .object({
+    score: z.number().int().optional(),
+    scoreRange: z.string().min(1).optional(),
+    observedAt: z.string().datetime({ offset: true }),
+    providerReference: z.string().min(1).optional(),
+  })
+  .strict();
+
+/** See `crsCreditSnapshotSchema`. */
+export type CrsCreditSnapshot = z.infer<typeof crsCreditSnapshotSchema>;
+
+/** Optional CRS adapter. Absent credentials mean the adapter is not constructed. */
+export interface CrsAdapter extends ProviderAdapter {
+  readAuthorizedTestReport(testIdentityKey: string): Promise<CrsCreditSnapshot>;
+}
+
+/** A price observation. `public_market_data` is legal only when `observedAt` came from a real fetch. */
+export const marketPriceSchema = z
+  .object({
+    symbol: z.string().min(1),
+    unitPriceCents: centsSchema,
+    observedAt: z.string().datetime({ offset: true }),
+    verification: z.enum(["confirmed", "stale", "estimated"]),
+  })
+  .strict();
+
+/** See `marketPriceSchema`. */
+export type MarketPrice = z.infer<typeof marketPriceSchema>;
+
+/** Optional market-data adapter. The demo seeds scenario marks and does not require this. */
+export interface MarketPricesAdapter extends ProviderAdapter {
+  getPrices(symbols: readonly string[]): Promise<MarketPrice[]>;
+}
+
+/** One point of an FHFA (or other) house-price index series that was actually downloaded. */
+export const fhfaIndexPointSchema = z
+  .object({
+    seriesId: z.string().min(1),
+    /** Period label as published, for example `2020-Q1`. Not coerced into a scenario due date. */
+    period: z.string().min(1),
+    indexValue: z.number().finite().positive(),
+    observedAt: z.string().datetime({ offset: true }),
+  })
+  .strict();
+
+/** See `fhfaIndexPointSchema`. */
+export type FhfaIndexPoint = z.infer<typeof fhfaIndexPointSchema>;
+
+/** Optional index adapter. No series file is shipped in the scaffold. */
+export interface FhfaAdapter extends ProviderAdapter {
+  getSeries(seriesId: string): Promise<FhfaIndexPoint[]>;
+}
