@@ -1,8 +1,13 @@
 /**
- * Integration tests are not part of the scaffold.
- * Exit 2 so a green unit run is not mistaken for a provider integration.
+ * Runs the route and engine integration tests.
+ * This is not a provider pass. Live sponsor calls stay in `pnpm smoke:providers`.
  */
-console.error(
-  "No integration tests in the scaffold. Agent E owns tests/integration. This is not a provider pass.",
-);
-process.exitCode = 2;
+import { spawnSync } from "node:child_process";
+
+const result = spawnSync("pnpm", ["exec", "vitest", "run", "tests/integration"], {
+  stdio: "inherit",
+});
+if ((result.status ?? 1) !== 0) {
+  process.exit(result.status ?? 1);
+}
+console.error("Route and engine integration passed. This is not a provider pass.");

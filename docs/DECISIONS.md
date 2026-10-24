@@ -276,7 +276,50 @@ arithmetic is in `lib/finance/README.md`. No contract type was added.
     `pnpm smoke:providers` is the opt-in live probe and is not part of `pnpm verify`. A skip is not
     a pass. The script does not print credential values.
 
-51. **CREAO uses the app API, not developer.creao.ai.** A live probe with the owner's `capi_`
+## Live demo wiring (Agent E)
+
+51. **`/demo` renders the engine when the session route succeeds.** `buildLiveScreenModel` maps
+    `WorkspaceSnapshot` and `CreatePlanResponse`. `buildDemoScreenModel` stays as the fallback when
+    that route fails. Alex's delay is `optimizeFunding` after `payroll_delayed`: $1,519 then $3,709.
+    Safe to spend is `assessSafeToSpend` ($291). Jordan's chosen `estimatedCostCents` is $170.
+
+52. **The gateway is HTTP only when the deployment exports the functions.** Otherwise the process
+    uses `convex-test`, stored on `globalThis` so route bundles share one backend. An empty
+    `NEXT_PUBLIC_CONVEX_URL`, or a deployment that answers "Could not find public function", takes
+    that path. The dev host `https://polite-shark-948.convex.cloud` did not export the functions
+    when this was wired. No deploy key is used. This is not a connected provider.
+
+53. **Adapters are constructed in `app/api/_lib/adapters.ts`.** The stub `readProviderRegistry` is
+    removed. The server imports `explanationFacts` from `@/lib/finance`, `buildIncidentPacket` and
+    `createClaudeAdapter` from `@/lib/agents`, and `createCreaoAdapter` plus `createNessieAdapter`
+    from `@/lib/providers`. Client components do not import those modules.
+
+54. **A fixture sponsor result is not a completed provider run.** Assistant evidence is
+    `explanationFacts`. The answer string is copied onto `assistantResponseSchema` and is not parsed
+    into a `FundingPlan`. `finishProviderRun` uses `completed` only when Claude provenance is `live`
+    and `modelStatus` is `completed`, or when a CREAO handle is `completed` with provenance `live`
+    and the snapshot counter still matches. Convex stores the run id and status, not the body or a
+    key.
+
+55. **CREAO polling does not block the response.** `POST /api/recovery` returns after
+    `startRecovery`. The server waits `CREAO_POLL_CAP_MS` between `getRecovery` calls and stops at
+    `CREAO_BACKGROUND_BUDGET_MS`. A moved `snapshotVersion` drops the result. A live completion
+    recomputes with `optimizeFunding`. Fixture provenance and `providerStatus: "failed"` are not a
+    finished run.
+
+56. **Nessie does not post from the browser.** `POST /api/actions` with `execute` is 403.
+    `executionEnabled` stays false unless a transfer is `posted` with provenance `live` and a
+    `providerReference`. `unknown` is not retried. `readActivity` is mapped into ledger rows only
+    when provenance is `live`. The UI prints provenance as the words `fixture` or `live`.
+
+57. **`pnpm test:integration` runs `tests/integration`.** Those tests use the memory gateway and
+    fixture adapters. Exit 0 means that suite passed. It is not a live Claude, CREAO, or Nessie
+    pass. `pnpm smoke:providers` remains the opt-in probe. `pnpm benchmark`, `pnpm reset-demo`, and
+    `pnpm evidence-report` still exit 2.
+
+## Live sponsor probes (Agent D)
+
+58. **CREAO uses the app API, not developer.creao.ai.** A live probe with the owner's `capi_`
     trigger key returned 401 for `/v1` and `/v2` on `developer.creao.ai`. The working base is
     `https://agent.creao.ai/api/v1/apps/{CREAO_AGENT_ID}`. `CREAO_AGENT_ID` is required. There is no
     baked-in id, because the hosted agent will be rebuilt. Health is `GET /runs`. Start is
@@ -286,7 +329,7 @@ arithmetic is in `lib/finance/README.md`. No contract type was added.
     handle is `providerStatus: "failed"`, `provenance: "fixture"`, and `fallbackReason` starts with
     `degraded:`. Decision 48's `/v2` client is retired. The adapter does not fall back to it.
 
-52. **An empty Nessie collection is an empty sandbox.** A real key and a fake key both return HTTP
+59. **An empty Nessie collection is an empty sandbox.** A real key and a fake key both return HTTP
     200 `[]` for `GET /customers` and `GET /accounts`, so the list cannot prove the key or find a
     persona. Health is `degraded` with `fallbackReason` `degraded: empty sandbox` and
     `liveCallVerified: false`. Reads and transfers use the fixture until seeded ids are configured

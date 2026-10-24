@@ -108,7 +108,7 @@ process, then `connected` and `liveCallVerified: true`.
 
 The owner's key is an app-scoped API Trigger key (`capi_`). A live probe on 2026-10-24 returned 401
 for every `developer.creao.ai` `/v1` and `/v2` call. The working surface is the app API. Decision 48
-described the `/v2` client. Decision 51 replaces it. The adapter does not call `developer.creao.ai`.
+described the `/v2` client. Decision 58 replaces it. The adapter does not call `developer.creao.ai`.
 
 | Item   | Value                                                                                                                                                                          |
 | ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
