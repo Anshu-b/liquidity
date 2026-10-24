@@ -38,8 +38,13 @@ pnpm install
 pnpm dev
 ```
 
-Open `http://127.0.0.1:3000`. You do not need to copy `.env.example` for this scaffold. Copy it to
-`.env.local` only when a later phase has a real key to store, and keep that file untracked.
+Open `http://127.0.0.1:3000` or `http://localhost:3000`. You do not need to copy `.env.example` for
+this scaffold. Copy it to `.env.local` only when a later phase has a real key to store, and keep
+that file untracked.
+
+`next.config.ts` lists `127.0.0.1` in `allowedDevOrigins`. Without that entry, `next dev` treats
+127.0.0.1 as a cross-origin host: the HTML arrives, the client never hydrates, and every `/demo`
+button is inert. `localhost` hydrates either way. Production ignores the list.
 
 Check the project the same way CI does:
 
@@ -154,10 +159,11 @@ pnpm exec playwright install chromium
 pnpm test:e2e
 ```
 
-`playwright.config.ts` starts `next dev` on port 3000. The spec loads `/demo`, delays payroll,
-expects `$3,709.00`, approves, and expects the audit row. CI does not run this command.
-`pnpm verify` does not either. A view-model unit test in `tests/demo/view-model.test.ts` does run
-under `pnpm test`, and it locks the same oracle figures.
+`playwright.config.ts` starts `next dev` on port 3000 and opens `http://127.0.0.1:3000`. That host
+only hydrates because of `allowedDevOrigins` above. The spec loads `/demo`, delays payroll, expects
+`$3,709.00`, approves, and expects the audit row. CI does not run this command. `pnpm verify` does
+not either. A view-model unit test in `tests/demo/view-model.test.ts` does run under `pnpm test`,
+and it locks the same oracle figures.
 
 ## Further reading
 
