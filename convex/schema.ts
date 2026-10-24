@@ -1,11 +1,12 @@
 /**
  * @module
- * Convex schema stub.
+ * Convex schema.
  *
  * Every mutable row carries `sessionId` and is indexed with that field first.
  * The plan's logical index names (`byPersona`, `bySessionTimestamp`) are
  * implemented as session-scoped indexes so a query cannot scan another demo.
- * No deployment is configured. `npx convex dev` is intentionally not run.
+ * No deployment is configured. `npx convex dev` is intentionally not run until
+ * a `CONVEX_DEPLOY_KEY` or a logged-in CLI session exists. See `convex/README.md`.
  *
  * Field names match `lib/contracts`. Cent fields are numbers and must be integers.
  * Agent B may add indexes. Renaming a field that exists in the contract requires
@@ -13,7 +14,14 @@
  */
 import { defineSchema, defineTable } from "convex/server";
 import { v } from "convex/values";
-import { creditTerms, dailyForecast, fundingAction, provenance, taxLot } from "./validators";
+import {
+  creditTerms,
+  dailyForecast,
+  fundingAction,
+  provenance,
+  taxLot,
+  workCommand,
+} from "./validators";
 
 const accountKind = v.union(
   v.literal("checking"),
@@ -55,6 +63,11 @@ export default defineSchema({
     contractSchemaVersion: v.string(),
     createdAt: v.string(),
     expiresAt: v.string(),
+    /**
+     * SHA-256 of the latest audit event. Writers patch this on every append so
+     * optimistic concurrency serializes the hash chain.
+     */
+    auditHead: v.string(),
   }).index("by_session", ["sessionId"]),
 
   /** Cloned seed header for one session. Not a global unscoped persona row. */
@@ -220,6 +233,21 @@ export default defineSchema({
     observation: provenance,
   }).index("by_session_and_date", ["sessionId", "bookedOn"]),
 
+  /**
+   * Educational facilities from the seed. They are not accounts and cannot
+   * satisfy a due date. `eligibleForDueDateFeasibility` stays false.
+   */
+  hypotheticalFacilities: defineTable({
+    sessionId: v.string(),
+    personaId: v.string(),
+    facilityId: v.string(),
+    kind: v.union(v.literal("hypothetical_heloc"), v.literal("hypothetical_sbloc")),
+    title: v.string(),
+    disclosure: v.string(),
+    eligibleForDueDateFeasibility: v.literal(false),
+    scenarioOnly: v.literal(true),
+  }).index("by_session", ["sessionId"]),
+
   /** `FundingPlan` stored after the Next handler runs the pure engine. */
   plans: defineTable({
     sessionId: v.string(),
@@ -246,7 +274,14 @@ export default defineSchema({
     createdAt: v.string(),
     contractSchemaVersion: v.string(),
     invalidated: v.boolean(),
-  }).index("by_session_and_version", ["sessionId", "version"]),
+    /** The scenario counter this plan was computed against. */
+    snapshotVersion: v.number(),
+    /** The plan the workspace shows. Other rows at this snapshot are candidates. */
+    selected: v.boolean(),
+  })
+    .index("by_session_and_version", ["sessionId", "version"])
+    .index("by_session_and_plan", ["sessionId", "planId"])
+    .index("by_session_and_snapshot", ["sessionId", "snapshotVersion"]),
 
   /** Permissioned work. State changes only inside a mutation that also writes `auditEvents`. */
   workItems: defineTable({
@@ -258,12 +293,17 @@ export default defineSchema({
     state: workState,
     snapshotVersion: v.number(),
     idempotencyKey: v.optional(v.string()),
+    /** Command that wrote `idempotencyKey`. A replay must repeat it. */
+    lastCommand: v.optional(workCommand),
+    /** Audit row written when `lastCommand` was accepted. */
+    lastAuditEventId: v.optional(v.string()),
     title: v.string(),
     createdAt: v.string(),
     updatedAt: v.string(),
   })
     .index("by_session_and_state", ["sessionId", "state"])
-    .index("by_session_and_idempotency_key", ["sessionId", "idempotencyKey"]),
+    .index("by_session_and_idempotency_key", ["sessionId", "idempotencyKey"])
+    .index("by_session_and_work_item", ["sessionId", "workItemId"]),
 
   /** Append-only. Denials are rows. Nothing in this table is deleted to undo a decision. */
   auditEvents: defineTable({
@@ -289,7 +329,7 @@ export default defineSchema({
     providerRunId: v.optional(v.string()),
   })
     .index("by_session_and_timestamp", ["sessionId", "timestamp"])
-    .index("by_work_item", ["workItemId"]),
+    .index("by_session_and_work_item", ["sessionId", "workItemId"]),
 
   /** One outbound provider attempt. `completed` requires a real response. */
   providerRuns: defineTable({
@@ -316,7 +356,9 @@ export default defineSchema({
     finishedAt: v.optional(v.string()),
     externalReference: v.optional(v.string()),
     errorCode: v.optional(v.string()),
-  }).index("by_session_and_provider", ["sessionId", "provider"]),
+  })
+    .index("by_session_and_provider", ["sessionId", "provider"])
+    .index("by_session_and_run", ["sessionId", "providerRunId"]),
 
   /** Injected demo events. Each one bumps `snapshotVersion` and invalidates plans. */
   scenarioEvents: defineTable({
@@ -339,5 +381,7 @@ export default defineSchema({
     forecastHash: v.optional(v.string()),
     reason: v.string(),
     createdAt: v.string(),
-  }).index("by_session", ["sessionId"]),
+  })
+    .index("by_session", ["sessionId"])
+    .index("by_session_and_version", ["sessionId", "version"]),
 });

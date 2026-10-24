@@ -12,9 +12,9 @@
  * cancel. Only `gateway` may execute.
  */
 import { z } from "zod";
-import { workStateSchema } from "@/lib/contracts/enums";
-import type { Actor, WorkCommand, WorkState } from "@/lib/contracts/enums";
-import { idSchema } from "@/lib/contracts/common";
+import { workStateSchema } from "./enums";
+import type { Actor, WorkCommand, WorkState } from "./enums";
+import { idSchema } from "./common";
 
 /**
  * One legal edge of the work-item state machine.

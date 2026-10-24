@@ -46,6 +46,7 @@
     "@types/node": "22.19.1",
     "@types/react": "19.2.2",
     "@types/react-dom": "19.2.2",
+    "convex-test": "0.0.65",
     "eslint": "9.39.1",
     "eslint-config-next": "16.4.3",
     "prettier": "3.9.10",

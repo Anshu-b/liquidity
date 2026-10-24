@@ -3,7 +3,7 @@
  * Identifiers, provenance, and unitless ratios shared by every entity.
  */
 import { z } from "zod";
-import { dataOriginSchema, verificationSchema } from "@/lib/contracts/enums";
+import { dataOriginSchema, verificationSchema } from "./enums";
 
 /**
  * Stable identifier. Fixture ids are semantic (`alex-checking`). Convex document
