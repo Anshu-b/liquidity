@@ -17,7 +17,7 @@ not in that list are rejected and a deterministic template is returned with `pro
 
 `healthCheck` reports `not_configured` when the key is missing or the mode is fixture. Claude
 becomes `connected` only after a citation-clean explanation in this process. CREAO becomes
-`connected` only after `GET /v2/me` succeeds.
+`connected` only after `GET /runs` on the app succeeds.
 
 ## Must not import
 

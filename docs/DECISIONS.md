@@ -275,3 +275,22 @@ arithmetic is in `lib/finance/README.md`. No contract type was added.
     `ProviderCutError` on use. They do not invent a score, a quote, or an index.
     `pnpm smoke:providers` is the opt-in live probe and is not part of `pnpm verify`. A skip is not
     a pass. The script does not print credential values.
+
+51. **CREAO uses the app API, not developer.creao.ai.** A live probe with the owner's `capi_`
+    trigger key returned 401 for `/v1` and `/v2` on `developer.creao.ai`. The working base is
+    `https://agent.creao.ai/api/v1/apps/{CREAO_AGENT_ID}`. `CREAO_AGENT_ID` is required. There is no
+    baked-in id, because the hosted agent will be rebuilt. Health is `GET /runs`. Start is
+    `POST /runs` with `{"inputs":{"incident":"<json string>"}}`. The run id field is `id`.
+    `result.text` is a JSON string `{"response":"..."}`. HTTP status `completed` is not a recovery
+    unless `response` parses as the Recovery Investigator JSON in `docs/providers.md`. Otherwise the
+    handle is `providerStatus: "failed"`, `provenance: "fixture"`, and `fallbackReason` starts with
+    `degraded:`. Decision 48's `/v2` client is retired. The adapter does not fall back to it.
+
+52. **An empty Nessie collection is an empty sandbox.** A real key and a fake key both return HTTP
+    200 `[]` for `GET /customers` and `GET /accounts`, so the list cannot prove the key or find a
+    persona. Health is `degraded` with `fallbackReason` `degraded: empty sandbox` and
+    `liveCallVerified: false`. Reads and transfers use the fixture until seeded ids are configured
+    through `NESSIE_ALEX_*`, `NESSIE_JORDAN_*`, `NESSIE_TEST_*`, or `.nessie-sandbox.json`.
+    `pnpm nessie:seed` writes that gitignored file and is idempotent against it. A second run does
+    not POST when those ids still exist. Deleting the file can create another pair, because the
+    collection stays empty.

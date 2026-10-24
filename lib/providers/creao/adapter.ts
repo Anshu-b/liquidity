@@ -2,10 +2,11 @@
  * @module
  * CREAO Recovery Investigator client.
  *
- * Live calls use `POST /v2/runs` and `GET /v2/runs/{run_id}` on
- * `https://developer.creao.ai`. They do not fall back to `/v1`. A failed start
- * returns a fixture handle with `providerStatus: "failed"`. A run that was
- * accepted stays `live` even when a later poll times out.
+ * Live calls use the app API: `POST /runs` and `GET /runs/{id}` on
+ * `https://agent.creao.ai/api/v1/apps/{CREAO_AGENT_ID}`. They do not call
+ * `developer.creao.ai`. A failed start returns a fixture handle. A run that
+ * was accepted stays `live` when a later poll times out. A `completed` body
+ * that is not a Recovery Investigator proposal is returned as fixture.
  */
 import { randomUUID } from "node:crypto";
 import type {
@@ -25,11 +26,16 @@ import { resolveLog } from "@/lib/providers/options";
 import { CREAO_ATTEMPT_TIMEOUT_MS, readCreaoConfig } from "@/lib/providers/creao/config";
 import { fixtureRecoveryHandle, fixtureRunId } from "@/lib/providers/creao/fixture";
 import {
-  creaoMeSchema,
-  creaoResultText,
   creaoRunId,
   creaoRunObjectSchema,
+  creaoRunsListSchema,
 } from "@/lib/providers/creao/inbound";
+import type { CreaoRunObject } from "@/lib/providers/creao/inbound";
+import {
+  CREAO_CONTENT_FALLBACK,
+  incidentRequestBody,
+  readRecoveryProposal,
+} from "@/lib/providers/creao/recoveryOutput";
 
 const PURPOSE = "Proposes a recovery after a plan is invalidated. Cannot write financial state.";
 
@@ -52,10 +58,14 @@ export function createCreaoAdapter(options: AdapterOptions = {}): CreaoAdapter {
   const log = resolveLog(options);
   const runs = new Map<string, StoredRun>();
   let healthCache: ProviderHealth | null = null;
-  const live = selection.mode === "live" && config.apiKey !== null;
+  const live = selection.mode === "live" && config.apiKey !== null && config.appBaseUrl !== null;
   const apiKey = config.apiKey;
+  const appBaseUrl = config.appBaseUrl;
 
   function reason(): string {
+    if (selection.mode === "live" && config.apiKey && !config.agentId) {
+      return "CREAO_AGENT_ID is not configured";
+    }
     return selection.reason ?? "fixture mode";
   }
 
@@ -64,10 +74,10 @@ export function createCreaoAdapter(options: AdapterOptions = {}): CreaoAdapter {
     init: RequestInit | undefined,
     retryNetwork: boolean,
   ): Promise<unknown> {
-    if (!apiKey) throw new ProviderHttpError("creao", null, false, "network");
+    if (!apiKey || !appBaseUrl) throw new ProviderHttpError("creao", null, false, "network");
     const response = await requestJson({
       provider: "creao",
-      url: `${config.baseUrl}${path}`,
+      url: `${appBaseUrl}${path}`,
       init: {
         ...init,
         headers: {
@@ -80,11 +90,16 @@ export function createCreaoAdapter(options: AdapterOptions = {}): CreaoAdapter {
       attemptTimeoutMs: CREAO_ATTEMPT_TIMEOUT_MS,
       totalBudgetMs: options.totalBudgetMs,
       retryNetwork,
-      retryStatuses: retryNetwork ? [429, 503] : [429, 503],
+      retryStatuses: retryNetwork ? [429, 502, 503] : [429],
       fetchImpl: options.fetchImpl,
       createSignal: options.createSignal,
     });
     return response.body;
+  }
+
+  function remember(handle: CreaoRunHandle, packet: CreaoIncidentPacket): void {
+    runs.set(handle.recoveryRunId, { handle, packet });
+    if (handle.externalReference) runs.set(handle.externalReference, { handle, packet });
   }
 
   const adapter: CreaoAdapter = {
@@ -103,7 +118,7 @@ export function createCreaoAdapter(options: AdapterOptions = {}): CreaoAdapter {
         return healthCache;
       }
       try {
-        creaoMeSchema.parse(await call("/v2/me", undefined, true));
+        creaoRunsListSchema.parse(await call("/runs", undefined, true));
         healthCache = health("connected", true, "live");
       } catch (error) {
         healthCache = health("failed", false, "live", failureReason(error));
@@ -115,42 +130,32 @@ export function createCreaoAdapter(options: AdapterOptions = {}): CreaoAdapter {
       const parsed = creaoIncidentPacketSchema.parse(packet);
       if (!live) {
         const handle = fixtureRecoveryHandle(parsed, reason());
-        runs.set(handle.recoveryRunId, { handle, packet: parsed });
+        remember(handle, parsed);
         return handle;
       }
       try {
         const body = await call(
-          "/v2/runs",
-          {
-            method: "POST",
-            body: JSON.stringify({
-              agent_id: config.agentId,
-              input: {
-                task: "Investigate this invalidated funding plan and propose a recovery. Do not move money.",
-                ...parsed,
-              },
-            }),
-          },
+          "/runs",
+          { method: "POST", body: JSON.stringify(incidentRequestBody(parsed)) },
           false,
         );
         const run = creaoRunObjectSchema.parse(body);
-        const handle = creaoRunHandleSchema.parse({
-          recoveryRunId: localRunId(),
-          providerStatus: mapStatus(run.status),
-          externalReference: creaoRunId(run),
-          ...(creaoResultText(run) ? { analysis: creaoResultText(run) } : {}),
-          evidenceRefs: [...parsed.infeasibilityReasons],
-          provenance: "live" satisfies ResponseProvenance,
-        });
-        runs.set(handle.recoveryRunId, { handle, packet: parsed });
-        if (handle.externalReference)
-          runs.set(handle.externalReference, { handle, packet: parsed });
+        const handle = handleFromRun(localRunId(), run, parsed);
+        if (handle.provenance === "fixture") {
+          logFixtureFallback(
+            "creao",
+            "startRecovery",
+            handle.fallbackReason ?? CREAO_CONTENT_FALLBACK,
+            log,
+          );
+        }
+        remember(handle, parsed);
         return handle;
       } catch (error) {
         const why = failureReason(error);
         logFixtureFallback("creao", "startRecovery", why, log);
         const handle = fixtureRecoveryHandle(parsed, why);
-        runs.set(handle.recoveryRunId, { handle, packet: parsed });
+        remember(handle, parsed);
         return handle;
       }
     },
@@ -171,24 +176,20 @@ export function createCreaoAdapter(options: AdapterOptions = {}): CreaoAdapter {
       const external = stored?.handle.externalReference ?? recoveryRunId;
       try {
         const run = creaoRunObjectSchema.parse(
-          await call(`/v2/runs/${encodeURIComponent(external)}`, undefined, true),
+          await call(`/runs/${encodeURIComponent(external)}`, undefined, true),
         );
-        const status = mapStatus(run.status);
-        const handle = creaoRunHandleSchema.parse({
-          recoveryRunId:
-            stored?.handle.recoveryRunId ?? (fitsId(recoveryRunId) ? recoveryRunId : localRunId()),
-          providerStatus: status,
-          externalReference: creaoRunId(run),
-          ...(creaoResultText(run) ? { analysis: creaoResultText(run) } : {}),
-          evidenceRefs: stored ? [...stored.packet.infeasibilityReasons] : [],
-          provenance: "live" satisfies ResponseProvenance,
-          ...(run.error?.code ? { fallbackReason: `CREAO ${safeCode(run.error.code)}` } : {}),
-        });
-        const packet = stored?.packet;
-        if (packet) {
-          runs.set(handle.recoveryRunId, { handle, packet });
-          if (handle.externalReference) runs.set(handle.externalReference, { handle, packet });
+        const localId =
+          stored?.handle.recoveryRunId ?? (fitsId(recoveryRunId) ? recoveryRunId : localRunId());
+        const handle = handleFromRun(localId, run, stored?.packet ?? null);
+        if (handle.provenance === "fixture") {
+          logFixtureFallback(
+            "creao",
+            "getRecovery",
+            handle.fallbackReason ?? CREAO_CONTENT_FALLBACK,
+            log,
+          );
         }
+        if (stored?.packet) remember(handle, stored.packet);
         return handle;
       } catch (error) {
         if (stored && error instanceof ProviderHttpError) {
@@ -216,8 +217,67 @@ export function createCreaoAdapter(options: AdapterOptions = {}): CreaoAdapter {
 }
 
 /**
+ * @param recoveryRunId - Local id remembered by this process.
+ * @param run - Parsed app-API run.
+ * @param packet - Incident from `startRecovery`, when this process still has it.
+ * @returns A contract handle. Unusable completed text is fixture, not `completed`.
+ * Side effects: none.
+ */
+function handleFromRun(
+  recoveryRunId: string,
+  run: CreaoRunObject,
+  packet: CreaoIncidentPacket | null,
+): CreaoRunHandle {
+  const externalReference = creaoRunId(run);
+  if (run.status === "completed") {
+    const proposal = readRecoveryProposal(run.result?.text, packet);
+    if (!proposal.ok) {
+      if (packet) {
+        const fixture = fixtureRecoveryHandle(packet, CREAO_CONTENT_FALLBACK);
+        return creaoRunHandleSchema.parse({
+          ...fixture,
+          recoveryRunId,
+          externalReference,
+          fallbackReason: CREAO_CONTENT_FALLBACK,
+        });
+      }
+      return creaoRunHandleSchema.parse({
+        recoveryRunId,
+        providerStatus: "failed",
+        externalReference,
+        analysis: "CREAO did not return a Recovery Investigator proposal.",
+        evidenceRefs: [],
+        provenance: "fixture",
+        fallbackReason: CREAO_CONTENT_FALLBACK,
+      });
+    }
+    return creaoRunHandleSchema.parse({
+      recoveryRunId,
+      providerStatus: "completed",
+      externalReference,
+      analysis: proposal.proposal.analysis,
+      ...(proposal.proposal.proposedCandidateId
+        ? { proposedCandidateId: proposal.proposal.proposedCandidateId }
+        : {}),
+      evidenceRefs: proposal.proposal.evidence,
+      provenance: "live" satisfies ResponseProvenance,
+    });
+  }
+
+  const status = mapStatus(run.status);
+  return creaoRunHandleSchema.parse({
+    recoveryRunId,
+    providerStatus: status,
+    externalReference,
+    evidenceRefs: packet ? [...packet.infeasibilityReasons] : [],
+    provenance: "live" satisfies ResponseProvenance,
+    ...(run.errorCode ? { fallbackReason: `CREAO ${safeCode(run.errorCode)}` } : {}),
+  });
+}
+
+/**
  * @param status - Connection status.
- * @param verified - True only after `GET /v2/me` parsed.
+ * @param verified - True only after `GET /runs` parsed.
  * @param provenance - `fixture` when no call was made.
  * @param fallbackReason - Safe explanation.
  * @returns Provider health.
@@ -242,19 +302,12 @@ function health(
 
 /**
  * @param status - CREAO status. `cancelled` has no contract value, so it becomes `failed`.
- * @returns A contract provider status. `completed` is returned only for a live parse.
+ * @returns A contract provider status. `completed` is handled before this function.
  * Side effects: none.
  */
 function mapStatus(status: string): CreaoRunHandle["providerStatus"] {
   if (status === "cancelled") return "failed";
-  if (
-    status === "pending" ||
-    status === "running" ||
-    status === "completed" ||
-    status === "failed"
-  ) {
-    return status;
-  }
+  if (status === "pending" || status === "running" || status === "failed") return status;
   return "failed";
 }
 

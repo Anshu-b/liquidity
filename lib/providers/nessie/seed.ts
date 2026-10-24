@@ -6,11 +6,19 @@
  * The script prints customer and account ids. It does not print the key.
  * Unit tests do not execute it. A missing key exits 1.
  */
+import { readFileSync, writeFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import { ProviderHttpError } from "@/lib/providers/errors";
 import { requestJson } from "@/lib/providers/http";
+import { readCredential } from "@/lib/providers/mode";
 import { redactSecrets } from "@/lib/providers/redact";
 import { NESSIE_TIMEOUT_MS, nessieUrl, readNessieConfig } from "@/lib/providers/nessie/config";
+import {
+  NESSIE_SEED_IDS_FILENAME,
+  formatSeedEnvLines,
+  parseNessieSeedFile,
+} from "@/lib/providers/nessie/ids";
+import type { NessieSeedFile } from "@/lib/providers/nessie/ids";
 import type { FetchLike } from "@/lib/providers/options";
 import {
   nessieAccountSchema,
@@ -33,6 +41,20 @@ export interface SeedPersona {
   firstName: string;
   lastName: string;
   accounts: readonly SeedAccount[];
+}
+
+/**
+ * Where seed ids are remembered. The collection routes return `[]` for a real
+ * key, so a second run cannot find Alex by listing customers.
+ */
+export interface NessieSeedStore {
+  /** @returns The last saved ids, or null when this store has none. */
+  read(): Promise<NessieSeedFile | null>;
+  /**
+   * @param file - Ids to keep for the next run. Must not contain the API key.
+   * Side effects: defined by the store.
+   */
+  write(file: NessieSeedFile): Promise<void>;
 }
 
 /** Ids the script prints. Copy them into `.env.local`. Do not commit them. */
@@ -100,13 +122,17 @@ const FIXTURE_ADDRESS = {
  *
  * @param env - Environment that holds `NESSIE_API_KEY`. Defaults to `process.env`.
  * @param fetchImpl - Fetch implementation. Tests pass a stub.
+ * @param store - Remembers ids. The CLI passes a file store. Tests pass an in-memory store.
+ *   Omit it and each call POSTs, because an empty customer list cannot prove who already exists.
  * @returns The ids that were found or created.
- * @throws If the key is missing, or if a list call fails. A failed list does not create a duplicate.
- * Side effects: sandbox POST requests when a persona or nickname is absent.
+ * @throws If the key is missing, or if a read of a stored id fails for a reason other than 404.
+ *   A failed read does not create a duplicate.
+ * Side effects: sandbox POST requests when a stored id is missing, and `store.write` after each persona.
  */
 export async function seedNessieSandbox(
   env: Record<string, string | undefined> = process.env,
   fetchImpl: FetchLike = (input, init) => fetch(input, init),
+  store: NessieSeedStore | null = null,
 ): Promise<SeedReport> {
   const config = readNessieConfig(env);
   if (!config.apiKey) {
@@ -127,16 +153,25 @@ export async function seedNessieSandbox(
     return response.body;
   }
 
+  const previous = (await store?.read()) ?? null;
   const customers = parseArray(nessieCustomerSchema, await call("/customers"));
   const personas: SeedReport["personas"] = [];
 
   for (const persona of NESSIE_SEED_PERSONAS) {
-    const found = customers.find(
-      (customer) =>
-        customer.first_name === persona.firstName && customer.last_name === persona.lastName,
-    );
-    let customerId = found?._id;
+    const storedPersona = previous?.personas.find((row) => row.personaId === persona.personaId);
+    let customerId = storedPersona?.customerId;
     let createdCustomer = false;
+    if (customerId) {
+      const existing = await readCustomer(customerId);
+      if (!existing || !samePerson(existing, persona)) customerId = undefined;
+    }
+    if (!customerId) {
+      const found = customers.find(
+        (customer) =>
+          customer.first_name === persona.firstName && customer.last_name === persona.lastName,
+      );
+      customerId = found?._id;
+    }
     if (!customerId) {
       const created = nessieCustomerSchema.parse(
         await call("/customers", {
@@ -152,13 +187,17 @@ export async function seedNessieSandbox(
       customerId = created._id;
       createdCustomer = true;
     }
-    const accounts = parseArray(
+    const listed = parseArray(
       nessieAccountSchema,
       await call(`/customers/${encodeURIComponent(customerId)}/accounts`),
     );
     const seeded = [];
     for (const account of persona.accounts) {
-      const existing = accounts.find((row) => row.nickname === account.nickname);
+      const storedId = storedPersona?.accounts.find(
+        (row) => row.nickname === account.nickname,
+      )?.providerAccountId;
+      const fromId = storedId ? await readAccount(storedId) : null;
+      const existing = fromId ?? listed.find((row) => row.nickname === account.nickname) ?? null;
       if (existing) {
         seeded.push({
           nickname: account.nickname,
@@ -183,9 +222,116 @@ export async function seedNessieSandbox(
       seeded.push({ nickname: account.nickname, providerAccountId: created._id, created: true });
     }
     personas.push({ personaId: persona.personaId, customerId, createdCustomer, accounts: seeded });
+    await store?.write({ personas });
   }
 
   return { personas };
+
+  async function readCustomer(id: string) {
+    try {
+      return nessieCustomerSchema.parse(await call(`/customers/${encodeURIComponent(id)}`));
+    } catch (error) {
+      if (isNotFound(error)) return null;
+      throw error;
+    }
+  }
+
+  async function readAccount(id: string) {
+    try {
+      return nessieAccountSchema.parse(await call(`/accounts/${encodeURIComponent(id)}`));
+    } catch (error) {
+      if (isNotFound(error)) return null;
+      throw error;
+    }
+  }
+}
+
+/**
+ * Remembers ids in memory. Tests use this so a run does not write the repo file.
+ *
+ * @param initial - Ids from a previous run.
+ * @returns A store whose `current` method shows the last write.
+ * Side effects: none until `write` is called.
+ */
+export function memoryNessieSeedStore(initial: NessieSeedFile | null = null): NessieSeedStore & {
+  current(): NessieSeedFile | null;
+} {
+  let value = initial;
+  return {
+    async read() {
+      return value;
+    },
+    async write(file) {
+      value = file;
+    },
+    current() {
+      return value;
+    },
+  };
+}
+
+/**
+ * Remembers ids in a JSON file. The file must stay gitignored.
+ *
+ * @param path - Destination. The CLI uses `.nessie-sandbox.json`.
+ * @returns A store. A missing file reads as null. An invalid file throws.
+ * Side effects: reads and writes that path. The API key is not written.
+ */
+export function fileNessieSeedStore(path: string): NessieSeedStore {
+  return {
+    async read() {
+      try {
+        const parsed = parseNessieSeedFile(JSON.parse(readFileSync(path, "utf8")));
+        if (!parsed) throw new Error("Nessie seed file does not contain customer ids.");
+        return parsed;
+      } catch (error) {
+        if (isEnoent(error)) return null;
+        throw error;
+      }
+    },
+    async write(file) {
+      const safe = parseNessieSeedFile(file);
+      if (!safe) throw new Error("Nessie seed file does not contain customer ids.");
+      writeFileSync(path, `${JSON.stringify(safe, null, 2)}\n`, { encoding: "utf8", mode: 0o600 });
+    },
+  };
+}
+
+/**
+ * @param customer - Customer row from the sandbox.
+ * @param persona - Expected name.
+ * @returns False when the row names a different person. Missing names still match a stored id.
+ * Side effects: none.
+ */
+function samePerson(
+  customer: { first_name?: string; last_name?: string },
+  persona: SeedPersona,
+): boolean {
+  if (!customer.first_name && !customer.last_name) return true;
+  return customer.first_name === persona.firstName && customer.last_name === persona.lastName;
+}
+
+/**
+ * @param error - A failed read.
+ * @returns True when the stored id is gone.
+ * Side effects: none.
+ */
+function isNotFound(error: unknown): boolean {
+  return error instanceof ProviderHttpError && error.status === 404;
+}
+
+/**
+ * @param error - A filesystem error.
+ * @returns True for a missing file.
+ * Side effects: none.
+ */
+function isEnoent(error: unknown): boolean {
+  return (
+    typeof error === "object" &&
+    error !== null &&
+    "code" in error &&
+    (error as { code?: string }).code === "ENOENT"
+  );
 }
 
 /**
@@ -203,9 +349,22 @@ const invokedDirectly =
   process.argv[1] !== undefined && import.meta.url === pathToFileURL(process.argv[1]).href;
 
 if (invokedDirectly) {
-  seedNessieSandbox()
+  const idsPath = readCredential(process.env, "NESSIE_SEED_IDS_FILE") ?? NESSIE_SEED_IDS_FILENAME;
+  seedNessieSandbox(process.env, (input, init) => fetch(input, init), fileNessieSeedStore(idsPath))
     .then((report) => {
+      const file: NessieSeedFile = {
+        personas: report.personas.map((persona) => ({
+          personaId: persona.personaId,
+          customerId: persona.customerId,
+          accounts: persona.accounts.map((account) => ({
+            nickname: account.nickname,
+            providerAccountId: account.providerAccountId,
+          })),
+        })),
+      };
       console.log(JSON.stringify(report, null, 2));
+      console.log(formatSeedEnvLines(file));
+      console.log(`Wrote ${idsPath}`);
     })
     .catch((error: unknown) => {
       console.error(safeMessage(error));

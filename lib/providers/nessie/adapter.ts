@@ -2,7 +2,10 @@
  * @module
  * Nessie sandbox adapter. Reads are retried once. A transfer is not retried
  * when the response is lost, and a fixture transfer is never `posted`.
+ * Without seeded customer or account ids, reads stay on the fixture: the
+ * collection routes return an empty list for a real key and a fake key.
  */
+import { readFileSync } from "node:fs";
 import type {
   NessieAccountSnapshot,
   NessieAdapter,
@@ -21,6 +24,12 @@ import type { AdapterOptions } from "@/lib/providers/options";
 import { resolveLog } from "@/lib/providers/options";
 import { NESSIE_TIMEOUT_MS, nessieUrl, readNessieConfig } from "@/lib/providers/nessie/config";
 import {
+  EMPTY_SANDBOX_REASON,
+  hasSeededNessieIds,
+  loadSeededNessieIds,
+} from "@/lib/providers/nessie/ids";
+import type { NessieSeededIds } from "@/lib/providers/nessie/ids";
+import {
   FIXTURE_DEPOSIT,
   FIXTURE_PURCHASE,
   findFixtureAccount,
@@ -33,6 +42,7 @@ import {
   nessieTransferSchema,
   parseArray,
 } from "@/lib/providers/nessie/inbound";
+import type { NessieAccount } from "@/lib/providers/nessie/inbound";
 import type { NessieTransfer } from "@/lib/providers/nessie/inbound";
 import {
   contractIdFromProvider,
@@ -84,6 +94,8 @@ export function createNessieAdapter(options: AdapterOptions = {}): LiquidityNess
 
   const live = selection.mode === "live" && config.apiKey !== null;
   const apiKey = config.apiKey;
+  const seeded = loadSeededNessieIds(env, (path) => readFileSync(path, "utf8"));
+  const seededConfigured = hasSeededNessieIds(seeded);
 
   function stamp(): string {
     return now().toISOString();
@@ -137,21 +149,25 @@ export function createNessieAdapter(options: AdapterOptions = {}): LiquidityNess
         return healthCache;
       }
       try {
-        const path = config.testCustomerId
-          ? `/customers/${encodeURIComponent(config.testCustomerId)}`
-          : "/customers";
-        const body = await liveJson(path);
-        const proved = config.testCustomerId
-          ? nessieAccountCustomer(body)
-          : Array.isArray(body) && body.length > 0;
-        healthCache = proved
-          ? baseHealth("connected", true, "live", undefined, stamp())
-          : baseHealth(
-              "degraded",
-              false,
-              "live",
-              "The customer probe returned no rows, so the key was not proven.",
-            );
+        const probeId = firstCustomerId(seeded);
+        if (!probeId) {
+          const body = await liveJson("/customers");
+          const empty = Array.isArray(body) && body.length === 0;
+          const populated = Array.isArray(body) && body.length > 0;
+          healthCache = populated
+            ? baseHealth("connected", true, "live", undefined, stamp())
+            : baseHealth(
+                "degraded",
+                false,
+                "live",
+                empty ? EMPTY_SANDBOX_REASON : "Nessie customers body was not an array.",
+              );
+        } else {
+          const body = await liveJson(`/customers/${encodeURIComponent(probeId)}`);
+          healthCache = nessieAccountCustomer(body)
+            ? baseHealth("connected", true, "live", undefined, stamp())
+            : baseHealth("degraded", false, "live", "degraded: seeded Nessie id was not found");
+        }
       } catch (error) {
         healthCache = baseHealth("failed", false, "live", failureReason(error));
       }
@@ -160,11 +176,14 @@ export function createNessieAdapter(options: AdapterOptions = {}): LiquidityNess
 
     async listAccounts(): Promise<NessieAccountSnapshot[]> {
       if (!live) return fixtureSnapshots(stamp(), fixtureReason());
+      if (!seededConfigured) return fixtureSnapshots(stamp(), EMPTY_SANDBOX_REASON);
       try {
-        const path = config.testCustomerId
-          ? `/customers/${encodeURIComponent(config.testCustomerId)}/accounts`
-          : "/accounts";
-        return snapshotsFromBody(await liveJson(path), "live");
+        const accounts = await fetchLiveAccounts(undefined);
+        if (accounts.length === 0) {
+          logFixtureFallback("nessie", "listAccounts", EMPTY_SANDBOX_REASON, log);
+          return fixtureSnapshots(stamp(), EMPTY_SANDBOX_REASON);
+        }
+        return accounts.map((account) => toAccountSnapshot(account, stamp(), "live"));
       } catch (error) {
         const reason = failureReason(error);
         logFixtureFallback("nessie", "listAccounts", reason, log);
@@ -174,11 +193,16 @@ export function createNessieAdapter(options: AdapterOptions = {}): LiquidityNess
 
     async getAccount(providerAccountId: string): Promise<NessieAccountSnapshot> {
       const fixture = findFixtureAccount(providerAccountId);
-      if (!live) {
+      if (!live || !seededConfigured) {
         if (!fixture) {
           throw new ProviderNotFoundError("nessie", "No fixture account has that id.");
         }
-        return toAccountSnapshot(fixture.account, stamp(), "fixture", fixtureReason());
+        return toAccountSnapshot(
+          fixture.account,
+          stamp(),
+          "fixture",
+          live ? EMPTY_SANDBOX_REASON : fixtureReason(),
+        );
       }
       try {
         const body = nessieAccountSchema.parse(
@@ -200,11 +224,13 @@ export function createNessieAdapter(options: AdapterOptions = {}): LiquidityNess
 
     async transfer(request: NessieTransferRequest): Promise<NessieTransferResult> {
       const parsed = nessieTransferRequestSchema.parse(request);
-      if (!live) {
+      if (!live || !seededConfigured) {
         return nessieTransferResultSchema.parse({
           status: "failed",
           provenance: "fixture",
-          fallbackReason: "Fixture mode does not post a sandbox transfer.",
+          fallbackReason: live
+            ? EMPTY_SANDBOX_REASON
+            : "Fixture mode does not post a sandbox transfer.",
         });
       }
       const description = withIdempotency(parsed.description, parsed.idempotencyKey);
@@ -263,7 +289,9 @@ export function createNessieAdapter(options: AdapterOptions = {}): LiquidityNess
 
     async readActivity(binding: NessieAccountBinding): Promise<NessieActivity> {
       const observedAt = stamp();
-      if (!live) return fixtureActivity(binding, observedAt, fixtureReason());
+      if (!live || !seededConfigured) {
+        return fixtureActivity(binding, observedAt, live ? EMPTY_SANDBOX_REASON : fixtureReason());
+      }
       try {
         const account = encodeURIComponent(binding.providerAccountId);
         const [purchasesBody, depositsBody] = await Promise.all([
@@ -288,9 +316,10 @@ export function createNessieAdapter(options: AdapterOptions = {}): LiquidityNess
 
     async readFinancialAccounts(personaId: string): Promise<FinancialAccount[]> {
       const observedAt = stamp();
-      if (!live) {
+      if (!live || !seededConfigured) {
         const persona = personaId === "alex" || personaId === "jordan" ? personaId : undefined;
-        return fixtureSnapshots(observedAt, fixtureReason(), persona).map((snapshot) => {
+        const reason = live ? EMPTY_SANDBOX_REASON : fixtureReason();
+        return fixtureSnapshots(observedAt, reason, persona).map((snapshot) => {
           const row = findFixtureAccount(snapshot.providerAccountId);
           if (!row) throw new ProviderNotFoundError("nessie", "Fixture catalog is incomplete.");
           return toFinancialAccount(
@@ -303,10 +332,26 @@ export function createNessieAdapter(options: AdapterOptions = {}): LiquidityNess
         });
       }
       try {
-        const path = config.testCustomerId
-          ? `/customers/${encodeURIComponent(config.testCustomerId)}/accounts`
-          : "/accounts";
-        return parseArray(nessieAccountSchema, await liveJson(path)).map((account) =>
+        const accounts = await fetchLiveAccounts(personaId);
+        if (accounts.length === 0) {
+          logFixtureFallback("nessie", "readFinancialAccounts", EMPTY_SANDBOX_REASON, log);
+          const persona = personaId === "alex" || personaId === "jordan" ? personaId : undefined;
+          return fixtureSnapshots(observedAt, EMPTY_SANDBOX_REASON, persona).flatMap((snapshot) => {
+            const row = findFixtureAccount(snapshot.providerAccountId);
+            return row
+              ? [
+                  toFinancialAccount(
+                    row.account,
+                    row.personaId,
+                    row.providerAccountId,
+                    observedAt,
+                    "fixture",
+                  ),
+                ]
+              : [];
+          });
+        }
+        return accounts.map((account) =>
           toFinancialAccount(
             account,
             personaId,
@@ -338,6 +383,35 @@ export function createNessieAdapter(options: AdapterOptions = {}): LiquidityNess
   };
 
   return adapter;
+
+  async function fetchLiveAccounts(personaId: string | undefined): Promise<NessieAccount[]> {
+    const personas = personaId ? [personaId] : ["alex", "jordan", "test"];
+    const rows: NessieAccount[] = [];
+    const seen = new Set<string>();
+    for (const persona of personas) {
+      const direct = accountIdsFor(seeded, persona);
+      if (direct.length > 0) {
+        for (const id of direct) {
+          if (seen.has(id)) continue;
+          seen.add(id);
+          rows.push(
+            nessieAccountSchema.parse(await liveJson(`/accounts/${encodeURIComponent(id)}`)),
+          );
+        }
+        continue;
+      }
+      const customerId = customerIdFor(seeded, persona);
+      if (!customerId || seen.has(`customer:${customerId}`)) continue;
+      seen.add(`customer:${customerId}`);
+      rows.push(
+        ...parseArray(
+          nessieAccountSchema,
+          await liveJson(`/customers/${encodeURIComponent(customerId)}/accounts`),
+        ),
+      );
+    }
+    return rows;
+  }
 
   async function findTransfer(
     fromId: string,
@@ -427,6 +501,50 @@ function baseHealth(
  * @returns True when the body looks like one customer rather than an error page.
  * Side effects: none.
  */
+/**
+ * @param ids - Seeded sandbox ids.
+ * @returns The first customer id to use for health, or null when none is configured.
+ * Side effects: none.
+ */
+function firstCustomerId(ids: NessieSeededIds): string | null {
+  return ids.alexCustomerId ?? ids.jordanCustomerId ?? ids.testCustomerId;
+}
+
+/**
+ * @param ids - Seeded sandbox ids.
+ * @param persona - `alex`, `jordan`, `test`, or another label.
+ * @returns Account ids for that persona. The test pair is not copied onto Alex or Jordan.
+ * Side effects: none.
+ */
+function accountIdsFor(ids: NessieSeededIds, persona: string): string[] {
+  if (persona === "alex") return uniqueIds([ids.alexCheckingAccountId, ids.alexSavingsAccountId]);
+  if (persona === "jordan") {
+    return uniqueIds([ids.jordanCheckingAccountId, ids.jordanSavingsAccountId]);
+  }
+  return uniqueIds([ids.testCheckingAccountId, ids.testSavingsAccountId]);
+}
+
+/**
+ * @param ids - Seeded sandbox ids.
+ * @param persona - `alex`, `jordan`, or `test`.
+ * @returns The customer whose accounts should be listed when no account ids are set.
+ * Side effects: none.
+ */
+function customerIdFor(ids: NessieSeededIds, persona: string): string | null {
+  if (persona === "alex") return ids.alexCustomerId ?? ids.testCustomerId;
+  if (persona === "jordan") return ids.jordanCustomerId ?? ids.testCustomerId;
+  return ids.testCustomerId;
+}
+
+/**
+ * @param values - Ids that may be missing.
+ * @returns Unique non-null ids, in order.
+ * Side effects: none.
+ */
+function uniqueIds(values: Array<string | null>): string[] {
+  return [...new Set(values.filter((value): value is string => value !== null))];
+}
+
 function nessieAccountCustomer(body: unknown): boolean {
   if (typeof body !== "object" || body === null) return false;
   return "_id" in body && typeof body._id === "string" && body._id.length > 0;

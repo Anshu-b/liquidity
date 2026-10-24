@@ -7,7 +7,7 @@ Sponsor adapters. The long note for Agent E is `docs/providers.md`.
 | Factory                     | Folder          | Notes                                                               |
 | --------------------------- | --------------- | ------------------------------------------------------------------- |
 | `createNessieAdapter`       | `nessie/`       | Sandbox reads. Transfers are not retried when the response is lost. |
-| `createCreaoAdapter`        | `creao/`        | `/v2` only. Also re-exported from `@/lib/agents`.                   |
+| `createCreaoAdapter`        | `creao/`        | agent.creao.ai app API. Also re-exported from `@/lib/agents`.       |
 | `createCrsAdapter`          | `crs/`          | Cut. Throws rather than inventing a score.                          |
 | `createMarketPricesAdapter` | `marketPrices/` | Cut. Scenario marks stay on the seed.                               |
 | `createFhfaAdapter`         | `fhfa/`         | Cut. No index series.                                               |
