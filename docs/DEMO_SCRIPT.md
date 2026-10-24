@@ -68,12 +68,14 @@ simulated.”
 **Next step** leaves you on the HELOC line and safe to spend.
 
 **Say:** “Jordan needs $40,000 in 60 days. The studio compares a tax-lot sale, the existing
-fictional securities line, and a blend. The chosen cash cost is the engine’s, $170 on the unstressed
-seed. A 25% haircut cuts collateral. It is not a live quote. Home equity says ‘Not an existing
-facility—requires application’ and stays out of the ranking. Safe to spend is the protected lane. On
-this seed that figure is $0, because verified cash is already reserved. Hyphenate’s ask is the
-moment the plan breaks and a person still has to approve. Microsoft’s interest is the same audit:
-what changed, who allowed it, and what was refused.”
+fictional securities line, and a blend. Before the haircut, the chosen cash cost is the engine’s,
+$170. The 25% drop is illustrative, not a live quote. On this seed the stressed ranking chooses a
+loss lot and the modeled cash cost becomes $0, because a loss is not a cash refund. Borrowing
+capacity steps down from $60,000 to $54,375. Home equity says ‘Not an existing facility—requires
+application’ and stays out of the ranking. Safe to spend is the protected lane. On this seed that
+figure is $0, because verified cash is already reserved. Hyphenate’s ask is the moment the plan
+breaks and a person still has to approve. Microsoft’s interest is the same audit: what changed, who
+allowed it, and what was refused.”
 
 **Sponsor glance:**
 
