@@ -2,14 +2,14 @@
 
 ## Owns
 
-| Path                       | What runs                                                                                    |
-| -------------------------- | -------------------------------------------------------------------------------------------- |
-| `contracts/*.test.ts`      | Cents, rates, work-item actors, API schemas, secret-looking error messages.                  |
-| `fixtures/oracles.test.ts` | Alex and Jordan identities, T01–T12 ids, invalid ingestion rejected.                         |
-| `unit/`                    | Empty. Agent A adds engine tests here.                                                       |
-| `integration/`             | Empty. Agent E adds route and Convex tests here. `pnpm test:integration` exits 2 until then. |
-| `demo/view-model.test.ts`  | Fixture screen model: on-time and delayed oracles, null safe-to-spend, null Jordan costs.    |
-| `e2e/golden-demo.spec.ts`  | Playwright golden path. Not part of `pnpm test` or CI. Run `pnpm test:e2e`.                  |
+| Path                       | What runs                                                                                 |
+| -------------------------- | ----------------------------------------------------------------------------------------- |
+| `contracts/*.test.ts`      | Cents, rates, work-item actors, API schemas, secret-looking error messages.               |
+| `fixtures/oracles.test.ts` | Alex and Jordan identities, T01–T12 ids, invalid ingestion rejected.                      |
+| `unit/`                    | Empty. Agent A adds engine tests here.                                                    |
+| `integration/`             | Memory-gateway golden path and fixture adapter wiring. Not a live provider pass.          |
+| `demo/view-model.test.ts`  | Fixture screen model: on-time and delayed oracles, null safe-to-spend, null Jordan costs. |
+| `e2e/golden-demo.spec.ts`  | Playwright golden path. Not part of `pnpm test` or CI. Run `pnpm test:e2e`.               |
 
 `pnpm test` is Vitest and includes only `tests/**/*.test.ts`. It does not include `tests/e2e`.
 

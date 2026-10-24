@@ -1,9 +1,9 @@
 # `tests/integration`
 
-Agent E adds tests that boot the route handlers or a Convex dev deployment.
+These tests boot the memory gateway, the finance engine, and the fixture adapters. They do not call
+Claude, CREAO, or Nessie.
 
-`pnpm test:integration` currently runs `scripts/integration-pending.ts` and exits 2. Do not change
-that script to exit 0 until a test actually ran. A skipped provider call is not a passing
-integration.
+`pnpm test:integration` runs this folder. Exit 0 means the suite passed. It is not a provider pass.
+A skipped live call is not a success.
 
 Tests must not print secrets and must not use a persona other than the fictional seeds.

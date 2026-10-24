@@ -1,0 +1,753 @@
+/**
+ * @module
+ * Live demo controller.
+ *
+ * Talks to the route handlers. The screen model comes from
+ * `buildLiveScreenModel`. When the session route fails, the caller falls back
+ * to the fixture reducer.
+ */
+"use client";
+
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { cents, PROVIDER_NAMES } from "@/lib/contracts";
+import type { DemoPersonaId, FundingAction, ProviderHealth, ProviderName } from "@/lib/contracts";
+import {
+  ApiClientError,
+  askAssistant,
+  createDemoSession,
+  createPlan,
+  fetchProviderStatus,
+  fetchWorkspace,
+  injectScenario,
+  postWorkAction,
+  type LiveSubscription,
+} from "@/lib/api/client";
+import { subscribeWorkspace } from "@/lib/api/live";
+import type { LiveChrome } from "@/components/demo/state/types";
+import type { DemoAction } from "@/components/demo/state/types";
+import { buildLiveScreenModel, type PersonaBundle } from "@/components/demo/view-model/fromEngine";
+import { workspaceSnapshotSchema } from "@/lib/contracts";
+
+const ASK_TEXT: Record<string, string> = {
+  card: "Can I still make my card payment?",
+  stock: "Why not sell stock?",
+  late: "What if income arrives eight days late?",
+  line: "Why not just use the credit line?",
+  heloc: "Why is home equity excluded?",
+  drop: "What if markets drop 25%?",
+};
+
+const SECTIONS = {
+  "1": "autopilot",
+  "2": "capital",
+  "3": "activity",
+  "4": "ask",
+} as const;
+
+interface LiveData {
+  status: "loading" | "live" | "fixture";
+  alex: PersonaBundle | null;
+  jordan: PersonaBundle | null;
+  chrome: LiveChrome;
+  providers: ProviderHealth[];
+  previousNetCents: number | null;
+  superseded: FundingAction[];
+  subscription: LiveSubscription | null;
+}
+
+let bootPromise: Promise<BootPayload> | null = null;
+
+interface BootPayload {
+  alex: PersonaBundle;
+  providers: ProviderHealth[];
+  subscription: LiveSubscription | null;
+  previousNetCents: number;
+}
+
+/**
+ * Loads the engine-backed demo.
+ *
+ * @returns A screen model once Alex's plan exists, a null model while loading,
+ *   and `status: "fixture"` when the routes cannot be reached.
+ * Side effects: session, plan, and audit subscription requests.
+ */
+export function useLiveDemo() {
+  const [data, setData] = useState<LiveData>(() => ({
+    status: "loading",
+    alex: null,
+    jordan: null,
+    chrome: initialChrome(),
+    providers: [],
+    previousNetCents: null,
+    superseded: [],
+    subscription: null,
+  }));
+  const dataRef = useRef(data);
+  useEffect(() => {
+    dataRef.current = data;
+  }, [data]);
+  const queue = useRef(Promise.resolve());
+
+  const enqueue = useCallback(<T>(task: () => Promise<T>): Promise<T> => {
+    const run = queue.current.then(task, task);
+    queue.current = run.then(
+      () => undefined,
+      () => undefined,
+    );
+    return run;
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    bootPromise ??= bootAlex();
+    bootPromise
+      .then((boot) => {
+        if (cancelled) return;
+        setData((current) => ({
+          ...current,
+          status: "live",
+          alex: boot.alex,
+          providers: boot.providers,
+          previousNetCents: boot.previousNetCents,
+          subscription: boot.subscription,
+        }));
+      })
+      .catch(() => {
+        if (!cancelled) setData((current) => ({ ...current, status: "fixture" }));
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  useEffect(() => {
+    const live = data.subscription;
+    const persona = data.chrome.personaId;
+    if (!live?.convexUrl || data.status !== "live") return;
+    return subscribeWorkspace({
+      url: live.convexUrl,
+      sessionId: live.sessionId,
+      sessionToken: live.sessionToken,
+      onUpdate: (raw) => {
+        const snapshot = parseSubscribed(raw);
+        if (!snapshot) return;
+        setData((current) => {
+          const key = persona === "jordan" ? "jordan" : "alex";
+          const bundle = current[key];
+          if (!bundle) return current;
+          return { ...current, [key]: { ...bundle, snapshot } };
+        });
+      },
+    });
+  }, [data.subscription, data.chrome.personaId, data.status]);
+
+  useEffect(() => {
+    if (!data.chrome.replanPulse) return;
+    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const timer = window.setTimeout(
+      () =>
+        setData((current) => ({
+          ...current,
+          chrome: { ...current.chrome, replanPulse: false },
+        })),
+      reduced ? 0 : 700,
+    );
+    return () => window.clearTimeout(timer);
+  }, [data.chrome.replanPulse]);
+
+  const dispatch = useCallback(
+    (action: DemoAction) => {
+      if (action.type === "set-section") {
+        patchChrome({ section: action.section, stressMenuOpen: false });
+        return;
+      }
+      if (action.type === "toggle-stress-menu") {
+        setData((current) => ({
+          ...current,
+          chrome: {
+            ...current.chrome,
+            stressMenuOpen: !current.chrome.stressMenuOpen,
+            helpOpen: false,
+          },
+        }));
+        return;
+      }
+      if (action.type === "close-stress-menu") {
+        patchChrome({ stressMenuOpen: false });
+        return;
+      }
+      if (action.type === "toggle-help") {
+        setData((current) => ({
+          ...current,
+          chrome: { ...current.chrome, helpOpen: !current.chrome.helpOpen, stressMenuOpen: false },
+        }));
+        return;
+      }
+      if (action.type === "close-overlays") {
+        setData((current) => ({
+          ...current,
+          chrome: {
+            ...current.chrome,
+            stressMenuOpen: false,
+            helpOpen: false,
+            approvalOpen: false,
+          },
+        }));
+        return;
+      }
+      if (action.type === "open-approval") {
+        patchChrome({
+          approvalOpen: true,
+          stressMenuOpen: false,
+          personaId: "alex",
+          section: "autopilot",
+        });
+        return;
+      }
+      if (action.type === "close-approval") {
+        patchChrome({ approvalOpen: false });
+        return;
+      }
+      if (action.type === "finish-replan-pulse") {
+        patchChrome({ replanPulse: false });
+        return;
+      }
+      if (action.type === "ask") {
+        patchChrome({ askPromptId: action.promptId, section: "ask" });
+        void enqueue(() => askLive(action.promptId));
+        return;
+      }
+      if (action.type === "edit-jordan") {
+        setData((current) => ({
+          ...current,
+          chrome: {
+            ...current.chrome,
+            personaId: "jordan",
+            section: "capital",
+            jordan: { ...current.chrome.jordan, ...action.patch, inputsDirty: true },
+          },
+        }));
+        void enqueue(() => recomputeJordan(true));
+        return;
+      }
+      if (action.type === "set-persona") {
+        void enqueue(() => switchPersona(action.personaId));
+        return;
+      }
+      if (action.type === "delay-payroll") {
+        void enqueue(() => delayPayroll());
+        return;
+      }
+      if (action.type === "unexpected-expense") {
+        void enqueue(() => runScenario("emergency_expense"));
+        return;
+      }
+      if (action.type === "reject-transfer" || action.type === "reject-plan") {
+        void enqueue(() => rejectCurrent());
+        return;
+      }
+      if (action.type === "approve") {
+        void enqueue(() => approveCurrent());
+        return;
+      }
+      if (action.type === "reset") {
+        void enqueue(() => resetCurrent());
+        return;
+      }
+      if (action.type === "toggle-market-drop") {
+        void enqueue(() => toggleDrop());
+      }
+    },
+    // Handlers close over `dataRef` and `setData`. They stay stable for the keyboard listener.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [enqueue],
+  );
+
+  useEffect(() => {
+    if (data.status !== "live") return;
+    const onKey = (event: KeyboardEvent) => {
+      if (isTypingTarget(event.target) || event.metaKey || event.ctrlKey || event.altKey) return;
+      const command = commandForKey(event.key.toLowerCase(), dataRef.current.chrome.approvalOpen);
+      if (!command) return;
+      event.preventDefault();
+      dispatch(command);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [data.status, dispatch]);
+
+  const model = useMemo(() => {
+    if (data.status !== "live" || !data.alex) return null;
+    return buildLiveScreenModel({
+      alex: data.alex,
+      jordan: data.jordan,
+      chrome: data.chrome,
+      providers: data.providers,
+      auditEvents: data.alex.snapshot.auditEvents,
+      previousNetCents: data.previousNetCents,
+      superseded: data.superseded,
+    });
+  }, [data]);
+
+  return { status: data.status, model, dispatch };
+
+  function patchChrome(patch: Partial<LiveChrome>) {
+    setData((current) => ({ ...current, chrome: { ...current.chrome, ...patch } }));
+  }
+
+  async function switchPersona(personaId: DemoPersonaId) {
+    patchChrome({
+      personaId,
+      section: personaId === "jordan" ? "capital" : "autopilot",
+      stressMenuOpen: false,
+      approvalOpen: false,
+    });
+    if (personaId === "jordan" && !dataRef.current.jordan) {
+      const jordan = await loadPersona("jordan", dataRef.current.chrome);
+      const session = await createDemoSession("jordan");
+      setData((current) => ({
+        ...current,
+        jordan,
+        subscription: session.live ?? current.subscription,
+        chrome: {
+          ...current.chrome,
+          personaId: "jordan",
+          section: "capital",
+          jordan: {
+            ...current.chrome.jordan,
+            amountCents: purchaseCents(jordan) ?? current.chrome.jordan.amountCents,
+            inputsDirty: false,
+          },
+        },
+      }));
+      return;
+    }
+    const session = await createDemoSession(personaId);
+    setData((current) => ({ ...current, subscription: session.live ?? current.subscription }));
+  }
+
+  async function delayPayroll() {
+    const current = dataRef.current;
+    if (!current.alex || current.chrome.payrollDelayed) {
+      patchChrome({ personaId: "alex", section: "autopilot", stressMenuOpen: false });
+      return;
+    }
+    const previous = savingsOf(current.alex);
+    const superseded = current.alex.plan.plan.actions.filter(
+      (action) => action.kind !== "checking_cash",
+    );
+    setData((state) => ({
+      ...state,
+      previousNetCents: state.previousNetCents ?? previous,
+      superseded,
+      chrome: {
+        ...state.chrome,
+        personaId: "alex",
+        section: "autopilot",
+        stressMenuOpen: false,
+        payrollDelayed: true,
+        replanPulse: true,
+        decision: "pending",
+        approvalOpen: false,
+      },
+    }));
+    await createDemoSession("alex");
+    const injected = await injectScenario({
+      event: "payroll_delayed",
+      expectedSnapshotVersion: current.alex.snapshot.snapshotVersion,
+    });
+    const alex = await planPersona("alex", injected.body.snapshotVersion, 60, 0, undefined);
+    setData((state) => ({ ...state, alex, subscription: injected.live ?? state.subscription }));
+  }
+
+  async function runScenario(event: "emergency_expense" | "payroll_delayed") {
+    const current = dataRef.current.alex;
+    if (!current) return;
+    await createDemoSession("alex");
+    const injected = await injectScenario({
+      event,
+      expectedSnapshotVersion: current.snapshot.snapshotVersion,
+    });
+    const alex = await planPersona("alex", injected.body.snapshotVersion, 60, 0, undefined);
+    setData((state) => ({
+      ...state,
+      alex,
+      chrome: {
+        ...state.chrome,
+        personaId: "alex",
+        section: "autopilot",
+        emergency: event === "emergency_expense" ? true : state.chrome.emergency,
+        decision: "pending",
+        stressMenuOpen: false,
+      },
+    }));
+  }
+
+  async function approveCurrent() {
+    const current = dataRef.current;
+    if (!current.alex) return;
+    const work = current.alex.snapshot.workItems.find(
+      (item) => item.planId === current.alex?.plan.plan.id && item.state === "PROPOSED",
+    );
+    if (!work) return;
+    await createDemoSession("alex");
+    await postWorkAction({
+      workItemId: work.id,
+      action: "approve",
+      expectedSnapshotVersion: current.alex.snapshot.snapshotVersion,
+      idempotencyKey:
+        `approve-${current.alex.plan.plan.id}-sv${current.alex.snapshot.snapshotVersion}`.slice(
+          0,
+          200,
+        ),
+    });
+    const snapshot = (await fetchWorkspace()).body;
+    setData((state) =>
+      state.alex
+        ? {
+            ...state,
+            alex: { ...state.alex, snapshot },
+            chrome: { ...state.chrome, decision: "approved", approvalOpen: false },
+          }
+        : state,
+    );
+  }
+
+  async function rejectCurrent() {
+    const current = dataRef.current.alex;
+    if (!current) return;
+    const work = current.snapshot.workItems.find((item) => item.planId === current.plan.plan.id);
+    await createDemoSession("alex");
+    if (work && work.state === "PROPOSED") {
+      await postWorkAction({
+        workItemId: work.id,
+        action: "reject",
+        expectedSnapshotVersion: current.snapshot.snapshotVersion,
+        idempotencyKey: `reject-${work.id}-sv${current.snapshot.snapshotVersion}`.slice(0, 200),
+      });
+    }
+    const snapshot = (await fetchWorkspace()).body;
+    setData((state) =>
+      state.alex
+        ? {
+            ...state,
+            alex: { ...state.alex, snapshot },
+            chrome: {
+              ...state.chrome,
+              decision: "rejected",
+              approvalOpen: false,
+              stressMenuOpen: false,
+            },
+          }
+        : state,
+    );
+  }
+
+  async function resetCurrent() {
+    const persona = dataRef.current.chrome.personaId;
+    const session = await createDemoSession(persona, true);
+    const bundle = await planPersona(
+      persona,
+      session.body.snapshotVersion,
+      persona === "jordan" ? 60 : 60,
+      0,
+      undefined,
+    );
+    setData((state) => ({
+      ...state,
+      alex: persona === "alex" ? bundle : state.alex,
+      jordan: persona === "jordan" ? bundle : state.jordan,
+      previousNetCents: persona === "alex" ? savingsOf(bundle) : state.previousNetCents,
+      superseded: persona === "alex" ? [] : state.superseded,
+      subscription: session.live ?? state.subscription,
+      chrome: {
+        ...state.chrome,
+        payrollDelayed: persona === "alex" ? false : state.chrome.payrollDelayed,
+        emergency: persona === "alex" ? false : state.chrome.emergency,
+        decision: "pending",
+        approvalOpen: false,
+        stressMenuOpen: false,
+        replanPulse: false,
+        jordan:
+          persona === "jordan"
+            ? { ...state.chrome.jordan, marketDrop: false, inputsDirty: false }
+            : state.chrome.jordan,
+        marketDropRecorded: persona === "jordan" ? false : state.chrome.marketDropRecorded,
+      },
+    }));
+  }
+
+  async function toggleDrop() {
+    const chrome = dataRef.current.chrome;
+    const next = !chrome.jordan.marketDrop;
+    setData((state) => ({
+      ...state,
+      chrome: {
+        ...state.chrome,
+        personaId: "jordan",
+        section: "capital",
+        jordan: { ...state.chrome.jordan, marketDrop: next },
+      },
+    }));
+    await createDemoSession("jordan");
+    let version = dataRef.current.jordan?.snapshot.snapshotVersion;
+    if (!dataRef.current.jordan) {
+      const jordan = await loadPersona("jordan", dataRef.current.chrome);
+      version = jordan.snapshot.snapshotVersion;
+      setData((state) => ({ ...state, jordan }));
+    }
+    if (next && !dataRef.current.chrome.marketDropRecorded && version !== undefined) {
+      const injected = await injectScenario({
+        event: "market_drop_25pct",
+        expectedSnapshotVersion: version,
+      });
+      version = injected.body.snapshotVersion;
+      patchChrome({ marketDropRecorded: true });
+    }
+    if (version === undefined) return;
+    const jordan = await planPersona(
+      "jordan",
+      version,
+      dataRef.current.chrome.jordan.horizonDays,
+      next ? 0.25 : 0,
+      overrideFrom(dataRef.current.chrome),
+    );
+    setData((state) => ({ ...state, jordan }));
+  }
+
+  async function recomputeJordan(useOverride: boolean) {
+    const chrome = dataRef.current.chrome;
+    await createDemoSession("jordan");
+    const version = dataRef.current.jordan?.snapshot.snapshotVersion;
+    if (version === undefined) {
+      const jordan = await loadPersona("jordan", chrome);
+      setData((state) => ({ ...state, jordan }));
+      return;
+    }
+    const jordan = await planPersona(
+      "jordan",
+      version,
+      chrome.jordan.horizonDays,
+      chrome.jordan.marketDrop ? 0.25 : 0,
+      useOverride ? overrideFrom(chrome) : undefined,
+    );
+    setData((state) => ({
+      ...state,
+      jordan,
+      chrome: { ...state.chrome, jordan: { ...state.chrome.jordan, inputsDirty: false } },
+    }));
+  }
+
+  async function askLive(promptId: string) {
+    const chrome = dataRef.current.chrome;
+    const bundle = chrome.personaId === "jordan" ? dataRef.current.jordan : dataRef.current.alex;
+    if (!bundle) return;
+    try {
+      await createDemoSession(chrome.personaId);
+      const answer = await askAssistant({
+        message: ASK_TEXT[promptId] ?? promptId,
+        planId: bundle.plan.plan.id,
+        expectedSnapshotVersion: bundle.snapshot.snapshotVersion,
+      });
+      setData((state) => ({
+        ...state,
+        chrome: {
+          ...state.chrome,
+          assistant: {
+            promptId,
+            provenance: answer.provenance === "live" ? "live" : "fixture",
+            modelStatus: answer.modelStatus,
+            answer: answer.answer,
+            evidence: answer.evidenceRefs,
+            ...(answer.fallbackReason ? { fallbackReason: answer.fallbackReason } : {}),
+          },
+        },
+      }));
+    } catch (error) {
+      const message =
+        error instanceof ApiClientError ? error.message : "The assistant request failed.";
+      setData((state) => ({
+        ...state,
+        chrome: {
+          ...state.chrome,
+          assistant: {
+            promptId,
+            provenance: "fixture",
+            modelStatus: "unavailable",
+            answer: message,
+            evidence: [],
+            fallbackReason: "The assistant route failed.",
+          },
+        },
+      }));
+    }
+  }
+}
+
+async function bootAlex(): Promise<BootPayload> {
+  const session = await createDemoSession("alex");
+  const alex = await loadPersona("alex", initialChrome());
+  const providers = await health();
+  return {
+    alex,
+    providers,
+    subscription: session.live,
+    previousNetCents: savingsOf(alex),
+  };
+}
+
+async function loadPersona(personaId: DemoPersonaId, chrome: LiveChrome): Promise<PersonaBundle> {
+  await createDemoSession(personaId);
+  const workspace = await fetchWorkspace();
+  const ids = workspace.body.obligations
+    .filter((row) => row.status !== "paid")
+    .map((row) => row.id);
+  const stress = personaId === "jordan" && chrome.jordan.marketDrop ? 0.25 : 0;
+  const plan = await createPlan(
+    {
+      obligationIds: ids.length > 0 ? ids : ["missing"],
+      horizonDays: personaId === "jordan" ? chrome.jordan.horizonDays : 60,
+      expectedSnapshotVersion: workspace.body.snapshotVersion,
+    },
+    stress,
+  );
+  const refreshed = await fetchWorkspace();
+  return { snapshot: refreshed.body, plan: plan.body };
+}
+
+async function planPersona(
+  personaId: DemoPersonaId,
+  snapshotVersion: number,
+  horizonDays: 60 | 180,
+  stress: 0 | 0.25,
+  override: Parameters<typeof createPlan>[0]["override"],
+): Promise<PersonaBundle> {
+  await createDemoSession(personaId);
+  const workspace = await fetchWorkspace();
+  const ids = workspace.body.obligations
+    .filter((row) => row.status !== "paid")
+    .map((row) => row.id);
+  const plan = await createPlan(
+    {
+      obligationIds: ids,
+      horizonDays,
+      expectedSnapshotVersion: snapshotVersion,
+      ...(override ? { override } : {}),
+    },
+    stress,
+  );
+  const refreshed = await fetchWorkspace();
+  return { snapshot: refreshed.body, plan: plan.body };
+}
+
+function overrideFrom(chrome: LiveChrome): Parameters<typeof createPlan>[0]["override"] {
+  return {
+    purchaseAmountCents: cents(chrome.jordan.amountCents),
+    repaymentMonths: chrome.jordan.repaymentMonths,
+    ...(chrome.jordan.keepFloors
+      ? {}
+      : { checkingFloorCents: cents(0), savingsFloorCents: cents(0) }),
+  };
+}
+
+async function health(): Promise<ProviderHealth[]> {
+  try {
+    const status = await fetchProviderStatus();
+    return status.providers.flatMap((row) => {
+      if (!isProvider(row.name)) return [];
+      const health: ProviderHealth = {
+        name: row.name,
+        status: row.status,
+        purpose: row.purpose,
+        liveCallVerified: row.status === "connected" && row.provenance === "live",
+        ...(row.lastVerifiedAt ? { lastVerifiedAt: row.lastVerifiedAt } : {}),
+        provenance: row.provenance === "live" ? "live" : "fixture",
+        ...(row.fallbackReason ? { fallbackReason: row.fallbackReason } : {}),
+      };
+      return [health];
+    });
+  } catch (error) {
+    if (error instanceof ApiClientError) return [];
+    return [];
+  }
+}
+
+function parseSubscribed(raw: unknown) {
+  if (typeof raw !== "object" || raw === null) return null;
+  const record = raw as Record<string, unknown>;
+  const { scenarioEvents: _scenarioEvents, auditChainIntact: _auditChainIntact, ...rest } = record;
+  const parsed = workspaceSnapshotSchema.safeParse({ ...rest, requestId: "sub_live_01" });
+  return parsed.success ? parsed.data : null;
+}
+
+function savingsOf(bundle: PersonaBundle): number {
+  return bundle.plan.plan.actions
+    .filter((action) => action.kind === "savings_transfer")
+    .reduce((sum, action) => sum + action.amountCents, 0);
+}
+
+function purchaseCents(bundle: PersonaBundle): number | null {
+  return bundle.snapshot.obligations.find((row) => row.type === "purchase")?.amountCents ?? null;
+}
+
+function initialChrome(): LiveChrome {
+  return {
+    personaId: "alex",
+    section: "autopilot",
+    stressMenuOpen: false,
+    helpOpen: false,
+    approvalOpen: false,
+    replanPulse: false,
+    payrollDelayed: false,
+    emergency: false,
+    decision: "pending",
+    askPromptId: null,
+    marketDropRecorded: false,
+    assistant: null,
+    jordan: {
+      marketDrop: false,
+      amountCents: 4_000_000,
+      horizonDays: 60,
+      repaymentMonths: 6,
+      keepFloors: true,
+      inputsDirty: false,
+    },
+  };
+}
+
+function isProvider(value: string): value is ProviderName {
+  return (PROVIDER_NAMES as readonly string[]).includes(value);
+}
+
+function commandForKey(key: string, approvalOpen: boolean): DemoAction | null {
+  if (key in SECTIONS)
+    return { type: "set-section", section: SECTIONS[key as keyof typeof SECTIONS] };
+  switch (key) {
+    case "a":
+      return { type: "set-persona", personaId: "alex" };
+    case "b":
+      return { type: "set-persona", personaId: "jordan" };
+    case "d":
+      return { type: "delay-payroll" };
+    case "e":
+      return { type: "unexpected-expense" };
+    case "t":
+      return { type: "reject-transfer" };
+    case "r":
+      return { type: "reset" };
+    case "p":
+      return approvalOpen ? { type: "close-approval" } : { type: "open-approval" };
+    case "?":
+      return { type: "toggle-help" };
+    case "escape":
+      return { type: "close-overlays" };
+    default:
+      return null;
+  }
+}
+
+function isTypingTarget(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false;
+  const tag = target.tagName;
+  return tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || target.isContentEditable;
+}

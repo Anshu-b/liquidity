@@ -42,5 +42,6 @@ pnpm test
 pnpm validate-seeds
 ```
 
-`pnpm test:integration`, `pnpm benchmark`, `pnpm reset-demo`, and `pnpm evidence-report` exit 2 on
-purpose until their owners implement them. Do not make them exit 0 by printing a fake success.
+`pnpm test:integration` runs `tests/integration` against the in-memory gateway. It is not a live
+provider pass. `pnpm benchmark`, `pnpm reset-demo`, and `pnpm evidence-report` exit 2 on purpose
+until their owners implement them. Do not make those exit 0 by printing a fake success.
