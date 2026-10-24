@@ -235,3 +235,13 @@ arithmetic is in `lib/finance/README.md`. No contract type was added.
 44. **Shared savings floors apply to the sum of savings balances.** Multiple checking accounts use
     the lowest id with `includedInForecast`. Collateral sets that only partially overlap are
     separate pools.
+
+## Provider adapters (Agent D)
+
+45. **Adapter results carry `provenance: "live" | "fixture"`.** This string is not the financial
+    `Provenance` object (`origin`, `observedAt`, `verification`). It is required on Claude
+    explanations, CREAO run handles, and Nessie account and transfer results. `fallbackReason` is
+    optional and is set when the offline path replaced a sponsor call. The same two fields are
+    optional on the assistant, recovery, and provider-status HTTP bodies so a handler that has not
+    copied them still validates. A fixture must not use `origin: "nessie_sandbox"`, and a CREAO
+    handle must not pair `providerStatus: "completed"` with `provenance: "fixture"`.

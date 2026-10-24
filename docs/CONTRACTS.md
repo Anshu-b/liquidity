@@ -290,6 +290,14 @@ summaries, infeasibility reasons, approved candidate ids, allowed actions. No ba
 
 `ProviderHealth.liveCallVerified` is false in every fixture.
 
+Adapter results include `provenance: "live" | "fixture"` (`responseProvenanceSchema`). That string
+is not the financial `Provenance` object. It is required on `ClaudeExplainResult`, `CreaoRunHandle`,
+`NessieAccountSnapshot`, and `NessieTransferResult`. Optional `fallbackReason` explains a fixture
+substitution and must not contain a secret. A CREAO handle with `providerStatus: "completed"` and
+`provenance: "fixture"` is not a sponsor completion. HTTP assistant, recovery, and provider-status
+bodies may carry the same fields; they are optional so an unwired handler still validates. Agent E
+should copy them through so the UI can tell a fixture from a sponsor call.
+
 ## Errors
 
 `ApiErrorBody` is `{ error: { code, message, retryable }, requestId }`.

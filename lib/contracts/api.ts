@@ -17,6 +17,7 @@ import {
   horizonDaysSchema,
   providerConnectionStatusSchema,
   publicActionNameSchema,
+  responseProvenanceSchema,
   scenarioEventSchema,
   workStateSchema,
 } from "@/lib/contracts/enums";
@@ -249,6 +250,9 @@ export const assistantResponseSchema = z
     evidenceRefs: z.array(z.string()),
     modelStatus: z.enum(["completed", "unavailable", "timed_out"]),
     requestId: requestIdSchema,
+    /** Copied from the adapter. Absent only on a handler that has not been wired yet. */
+    provenance: responseProvenanceSchema.optional(),
+    fallbackReason: z.string().min(1).optional(),
   })
   .strict();
 
@@ -272,6 +276,8 @@ export const startRecoveryResponseSchema = z
     recoveryRunId: idSchema,
     providerStatus: z.enum(["pending", "failed"]),
     requestId: requestIdSchema,
+    provenance: responseProvenanceSchema.optional(),
+    fallbackReason: z.string().min(1).optional(),
   })
   .strict();
 
@@ -301,6 +307,8 @@ export const recoveryStatusResponseSchema = z
     proposedCandidateId: idSchema.optional(),
     evidenceRefs: z.array(z.string()),
     requestId: requestIdSchema,
+    provenance: responseProvenanceSchema.optional(),
+    fallbackReason: z.string().min(1).optional(),
   })
   .strict();
 
@@ -314,6 +322,8 @@ export const providerStatusRowSchema = z
     status: providerConnectionStatusSchema,
     lastVerifiedAt: z.string().datetime({ offset: true }).optional(),
     purpose: z.string().min(1),
+    provenance: responseProvenanceSchema.optional(),
+    fallbackReason: z.string().min(1).optional(),
   })
   .strict();
 

@@ -222,6 +222,16 @@ export const providerNameSchema = z.enum(PROVIDER_NAMES);
 /** See `PROVIDER_NAMES`. */
 export type ProviderName = z.infer<typeof providerNameSchema>;
 
+/**
+ * Whether an adapter result came from a sponsor call or from the offline fixture.
+ * This is not the financial `Provenance` object. A fixture result must not be
+ * shown as a live sponsor response.
+ */
+export const RESPONSE_PROVENANCES = ["live", "fixture"] as const;
+export const responseProvenanceSchema = z.enum(RESPONSE_PROVENANCES);
+/** See `RESPONSE_PROVENANCES`. */
+export type ResponseProvenance = z.infer<typeof responseProvenanceSchema>;
+
 /** Coarse health shown in the UI. `not_configured` is the scaffold default. */
 export const PROVIDER_CONNECTION_STATUSES = [
   "connected",

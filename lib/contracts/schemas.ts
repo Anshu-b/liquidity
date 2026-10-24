@@ -26,6 +26,7 @@ export {
   transactionKindSchema,
   baselineIdSchema,
   providerNameSchema,
+  responseProvenanceSchema,
   providerConnectionStatusSchema,
   providerRunStatusSchema,
   scenarioEventSchema,
