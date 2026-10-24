@@ -4,12 +4,14 @@
  */
 import { Button } from "@/components/ui";
 import { AssetPanel } from "@/components/demo/AssetPanel";
+import { LiquidationComparison } from "@/components/demo/LiquidationComparison";
 import { MoneyFigure } from "@/components/demo/MoneyFigure";
 import { StrategyComparison } from "@/components/demo/StrategyComparison";
 import { ValuationBadge } from "@/components/demo/ValuationBadge";
 import { eyebrowClass, panelClass } from "@/components/demo/chrome";
 import type { DemoAction } from "@/components/demo/state/types";
 import type { CapitalModel } from "@/components/demo/view-model/types";
+import type { DemoPersonaId } from "@/lib/contracts";
 
 /**
  * Capital Studio layout.
@@ -21,9 +23,16 @@ import type { CapitalModel } from "@/components/demo/view-model/types";
 export function CapitalStudioSection({
   capital,
   dispatch,
+  liquidation,
 }: {
   capital: CapitalModel;
   dispatch: (action: DemoAction) => void;
+  /** Session fields for the modeled sale panel. Omitted only when the screen has no persona. */
+  liquidation?: {
+    personaId: DemoPersonaId;
+    snapshotVersion: number;
+    netCashNeedCents: number;
+  };
 }) {
   return (
     <div className="grid gap-5 lg:grid-cols-[minmax(16rem,0.72fr)_minmax(0,1.4fr)]">
@@ -225,6 +234,13 @@ export function CapitalStudioSection({
           ) : null}
           <p className="mt-3 text-sm text-muted">{capital.stress.rankNote}</p>
         </section>
+        {liquidation ? (
+          <LiquidationComparison
+            personaId={liquidation.personaId}
+            snapshotVersion={liquidation.snapshotVersion}
+            netCashNeedCents={liquidation.netCashNeedCents}
+          />
+        ) : null}
         <div>
           <Button
             variant="secondary"

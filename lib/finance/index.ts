@@ -40,6 +40,41 @@ export { estimateCashCost } from "@/lib/finance/costs";
 export type { CostBreakdown, CostContext } from "@/lib/finance/costs";
 export { planSpecificLotSale, quantityForProceeds } from "@/lib/finance/taxLots";
 export type { LotSale } from "@/lib/finance/taxLots";
+export {
+  ANNUALIZATION_CRYPTO,
+  ANNUALIZATION_EQUITY,
+  MIN_LOG_RETURNS,
+  annualizationFactor,
+  annualizedVolatilityFromCloses,
+  portfolioAnnualizedVolatility,
+} from "@/lib/finance/marketMetrics";
+export type {
+  AssetVolatility,
+  CloseSeries,
+  PortfolioVolatility,
+} from "@/lib/finance/marketMetrics";
+export { herfindahlIndex } from "@/lib/finance/portfolioRisk";
+export type { Concentration, MarkedWeight } from "@/lib/finance/portfolioRisk";
+export {
+  LONG_TERM_HOLDING_DAYS,
+  MAX_LIQUIDATION_CANDIDATES,
+  instrumentKeyForHolding,
+  rankLiquidationCandidates,
+} from "@/lib/finance/liquidation";
+export type {
+  LiquidationCandidate,
+  LiquidationCollateralCheck,
+  LiquidationCollateralLine,
+  LiquidationHoldingSummary,
+  LiquidationMarketObservation,
+  LiquidationObjective,
+  LiquidationPledge,
+  LiquidationRanking,
+  LiquidationRestriction,
+  LiquidationSaleLeg,
+  LiquidationScoreComponents,
+  RankLiquidationInput,
+} from "@/lib/finance/liquidation";
 export { quoteExistingDraw } from "@/lib/finance/borrow";
 export type { BorrowQuote, CollateralPosition } from "@/lib/finance/borrow";
 export { estimatePropertyValue } from "@/lib/finance/valuation";
