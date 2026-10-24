@@ -1,0 +1,13 @@
+{
+  "id": "msg_01test",
+  "type": "message",
+  "role": "assistant",
+  "model": "claude-sonnet-5-5",
+  "stop_reason": "end_turn",
+  "content": [
+    {
+      "type": "text",
+      "text": "{\"summary\":\"Modeled incremental cash cost is $1,519.00.\",\"tradeoff\":\"The engine already chose this path.\",\"citedFacts\":[\"Modeled incremental cash cost is $1,519.00.\"]}"
+    }
+  ]
+}

@@ -1,16 +1,6 @@
 /**
  * @module
- * Claude adapter factory. Agent D implements the Anthropic Messages call.
- * The stub throws. It does not return a canned explanation.
+ * Claude adapter factory. The implementation lives in `lib/agents/explainer`.
+ * Explanations only. There is no execution tool.
  */
-import type { ClaudeAdapter } from "@/lib/contracts";
-import { notImplemented } from "@/lib/stub";
-
-/**
- * @returns An adapter that can explain and cannot execute.
- * @throws Always, until Agent D replaces this stub.
- * Side effects: none.
- */
-export function createClaudeAdapter(): ClaudeAdapter {
-  return notImplemented("lib/agents/claude.ts");
-}
+export { createClaudeAdapter } from "@/lib/agents/explainer/adapter";

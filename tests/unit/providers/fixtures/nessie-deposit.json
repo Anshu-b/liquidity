@@ -1,0 +1,9 @@
+{
+  "_id": "55555555-5555-4555-8555-555555555555",
+  "type": "deposit",
+  "transaction_date": "2026-10-01",
+  "status": "completed",
+  "medium": "balance",
+  "amount": 20,
+  "description": "Recorded deposit"
+}

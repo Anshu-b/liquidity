@@ -10,7 +10,11 @@
  * not raise these ceilings without a contract change.
  */
 import { z } from "zod";
-import { providerConnectionStatusSchema, providerNameSchema } from "@/lib/contracts/enums";
+import {
+  providerConnectionStatusSchema,
+  providerNameSchema,
+  responseProvenanceSchema,
+} from "@/lib/contracts/enums";
 import { centsSchema } from "@/lib/contracts/money";
 import { idSchema } from "@/lib/contracts/common";
 
@@ -51,6 +55,13 @@ export const providerHealthSchema = z
     /** One sentence describing what this provider is allowed to do in Liquidity. */
     purpose: z.string().min(1),
     liveCallVerified: z.boolean(),
+    /**
+     * `live` only after this process made a sponsor call. `fixture` is the offline
+     * path. Omitted by stored rows that predate the field; adapters always set it.
+     */
+    provenance: responseProvenanceSchema.optional(),
+    /** Why a fixture or unverified result was returned. Never a secret or a raw body. */
+    fallbackReason: z.string().min(1).optional(),
   })
   .strict();
 
@@ -99,6 +110,10 @@ export const claudeExplainResultSchema = z
     evidenceRefs: z.array(z.string()),
     modelStatus: z.enum(["completed", "unavailable", "timed_out"]),
     requestId: z.string().min(1),
+    /** `live` only when the answer text came from the Messages API and passed the citation check. */
+    provenance: responseProvenanceSchema,
+    /** Set when the answer is the deterministic template instead of model text. */
+    fallbackReason: z.string().min(1).optional(),
   })
   .strict();
 
@@ -142,8 +157,23 @@ export const creaoRunHandleSchema = z
     analysis: z.string().optional(),
     proposedCandidateId: idSchema.optional(),
     evidenceRefs: z.array(z.string()),
+    /**
+     * `completed` together with `provenance: "fixture"` is invalid: a fixture is
+     * not a finished sponsor run. Callers reject that pair.
+     */
+    provenance: responseProvenanceSchema,
+    fallbackReason: z.string().min(1).optional(),
   })
-  .strict();
+  .strict()
+  .superRefine((handle, context) => {
+    if (handle.providerStatus === "completed" && handle.provenance === "fixture") {
+      context.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: "a fixture CREAO handle cannot be completed; that status is a sponsor result",
+        path: ["providerStatus"],
+      });
+    }
+  });
 
 /** See `creaoRunHandleSchema`. */
 export type CreaoRunHandle = z.infer<typeof creaoRunHandleSchema>;
@@ -160,6 +190,9 @@ export const nessieAccountSnapshotSchema = z
     providerAccountId: z.string().min(1),
     balanceCents: centsSchema,
     observedAt: z.string().datetime({ offset: true }),
+    /** `fixture` means `providerAccountId` is not a Nessie sandbox id. */
+    provenance: responseProvenanceSchema,
+    fallbackReason: z.string().min(1).optional(),
   })
   .strict();
 
@@ -193,8 +226,20 @@ export const nessieTransferResultSchema = z
     status: z.enum(["posted", "pending", "unknown", "failed"]),
     providerReference: z.string().min(1).optional(),
     readBack: z.array(nessieAccountSnapshotSchema).optional(),
+    /** A fixture result never uses `posted`. `unknown` is not a completed payment. */
+    provenance: responseProvenanceSchema,
+    fallbackReason: z.string().min(1).optional(),
   })
-  .strict();
+  .strict()
+  .superRefine((result, context) => {
+    if (result.provenance === "fixture" && result.status === "posted") {
+      context.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: "a fixture transfer cannot be posted; that status needs a sponsor acknowledgement",
+        path: ["status"],
+      });
+    }
+  });
 
 /** See `nessieTransferResultSchema`. */
 export type NessieTransferResult = z.infer<typeof nessieTransferResultSchema>;

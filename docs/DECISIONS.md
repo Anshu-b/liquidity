@@ -235,3 +235,43 @@ arithmetic is in `lib/finance/README.md`. No contract type was added.
 44. **Shared savings floors apply to the sum of savings balances.** Multiple checking accounts use
     the lowest id with `includedInForecast`. Collateral sets that only partially overlap are
     separate pools.
+
+## Provider adapters (Agent D)
+
+45. **Adapter results carry `provenance: "live" | "fixture"`.** This string is not the financial
+    `Provenance` object (`origin`, `observedAt`, `verification`). It is required on Claude
+    explanations, CREAO run handles, and Nessie account and transfer results. `fallbackReason` is
+    optional and is set when the offline path replaced a sponsor call. The same two fields are
+    optional on the assistant, recovery, and provider-status HTTP bodies so a handler that has not
+    copied them still validates. A fixture must not use `origin: "nessie_sandbox"`, and a CREAO
+    handle must not pair `providerStatus: "completed"` with `provenance: "fixture"`.
+
+46. **Provider mode is `LIQUIDITY_PROVIDER_MODE`.** `fixture` never calls the network. `live`
+    without that provider's key falls back to fixture. An empty value is live only when the key is
+    set. The wall-clock budget for one operation, including a single retry, is 8 seconds. That is
+    under Claude's 12 second contract ceiling. Nessie still uses its 6 second attempt ceiling.
+    Nessie transfers are not retried when the response is lost. CREAO `POST /v2/runs` is retried
+    only on 429 or 503, and a failed `/v2` call is not sent to `/v1`.
+
+47. **Claude is `claude-sonnet-5-5` on `POST /v1/messages`, called with `fetch`.** The model id
+    lives in `lib/agents/explainer/config.ts` and can be overridden with `ANTHROPIC_MODEL`. The
+    request sends no tools. `evidenceRefs` are the `explanationFacts` strings. A dollar figure that
+    is not in those facts is discarded and the deterministic template is returned with
+    `provenance: "fixture"`. `healthCheck` does not spend a model call.
+
+48. **CREAO uses the published `/v2` origin `https://developer.creao.ai`.** The default agent id is
+    `dddee649-9517-4da1-9f1b-86acefb366b3` when `CREAO_AGENT_ID` is empty. No live call was made.
+    The run-object text field and the agent's input schema are unverified and recorded in
+    `docs/providers.md`. The adapter does not choose a funding candidate from the prose.
+    `buildIncidentPacket` takes the summaries from the caller.
+
+49. **Nessie's API host is `https://api.nessieisreal.com` and the key is the `key` query
+    parameter.** An invalid key returned HTTP 200 and an empty array on the collection routes, so an
+    empty list does not mark the adapter connected. Purchase, deposit, and transfer bodies were not
+    confirmed with a valid key. Fixture transfers are never `posted`. `pnpm nessie:seed` is optional
+    and is not part of `pnpm verify`.
+
+50. **CRS, market prices, and FHFA are cut.** The factories return `not_configured` and throw
+    `ProviderCutError` on use. They do not invent a score, a quote, or an index.
+    `pnpm smoke:providers` is the opt-in live probe and is not part of `pnpm verify`. A skip is not
+    a pass. The script does not print credential values.

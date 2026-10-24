@@ -1,25 +1,26 @@
 # `lib/providers`
 
-Bank, credit, price, and index adapters. Agent D implements them. Types are re-exported from
-`@/lib/contracts` so this folder does not define a second payload.
+Sponsor adapters. The long note for Agent E is `docs/providers.md`.
 
 ## Owns
 
-| Factory                     | Adapter                | Notes                                                              |
-| --------------------------- | ---------------------- | ------------------------------------------------------------------ |
-| `createNessieAdapter`       | Accounts and transfers | Sandbox only. 6s timeout. No blind retry. `unknown` is not posted. |
-| `createCrsAdapter`          | Authorized test report | Optional. No real SSN. No invented score.                          |
-| `createMarketPricesAdapter` | Quotes                 | Optional. Scenario marks do not go through here.                   |
-| `createFhfaAdapter`         | Index series           | Optional. No series file is in the repo.                           |
+| Factory                     | Folder          | Notes                                                               |
+| --------------------------- | --------------- | ------------------------------------------------------------------- |
+| `createNessieAdapter`       | `nessie/`       | Sandbox reads. Transfers are not retried when the response is lost. |
+| `createCreaoAdapter`        | `creao/`        | `/v2` only. Also re-exported from `@/lib/agents`.                   |
+| `createCrsAdapter`          | `crs/`          | Cut. Throws rather than inventing a score.                          |
+| `createMarketPricesAdapter` | `marketPrices/` | Cut. Scenario marks stay on the seed.                               |
+| `createFhfaAdapter`         | `fhfa/`         | Cut. No index series.                                               |
+| `createProviderRegistry`    | `registry.ts`   | Builds all of the above, plus Claude.                               |
 
-`types.ts` re-exports `NessieAdapter`, `CrsAdapter`, `MarketPricesAdapter`, `FhfaAdapter`,
-`ProviderAdapter`, `ProviderHealth`, and the payload types.
+`types.ts` re-exports the contract payload types. New fields belong in `lib/contracts`.
 
-## Public interface
+## Mode
 
-The factories. Each returns the interface from the contract. Today they throw.
+`LIQUIDITY_PROVIDER_MODE=live|fixture`. A missing key selects fixture. Every result carries
+`provenance: "live" | "fixture"`.
 
 ## Must not import
 
-`lib/finance`, `lib/demo`, React, Next, Convex, UI. Do not label a fixture number as a Nessie
-balance inside this folder.
+`lib/finance`, `lib/demo`, React, Next, Convex, UI. Do not label a fixture balance as a Nessie
+observation. Live accounts use `origin: "nessie_sandbox"` and `executionEnabled: false`.
