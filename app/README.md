@@ -4,11 +4,11 @@ Next.js App Router shell. The only pages are `/`, `/demo`, and `/how-built`.
 
 ## Owns
 
-- `layout.tsx` — fonts, skip link, `Nav`, the fictional-demo footer. Shared. Change the disclaimer
-  only in a contract pull request.
+- `layout.tsx` — fonts, skip link, `Nav`, the fictional-demo footer. Shared. The main element is
+  full width so each page can set its own measure. The disclaimer stays here.
 - `globals.css` — design tokens. Shared.
-- `page.tsx`, `demo/page.tsx`, `how-built/page.tsx` — placeholder routes. Agent C owns the content
-  after this scaffold.
+- `page.tsx`, `demo/page.tsx`, `how-built/page.tsx` — the three product routes. Agent C owns the
+  content. `/demo` passes fixtures into the client shell. It does not fetch.
 
 ## Public interface
 

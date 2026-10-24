@@ -1,25 +1,50 @@
 # `components/landing`
 
-Empty on purpose. Agent C adds the landing sections. The scaffold page in `app/page.tsx` is a
-placeholder that already uses the headline and the tokens.
+The `/` page. Fraunces is used for the hero headline and the closing line. Everything else is DM
+Sans. The page does not import the demo shell.
 
-## Owns
+## Figma map
 
-These files, when they are created:
+Frame 01, top to bottom:
 
-| Component           | Responsibility                                                                                                        |
-| ------------------- | --------------------------------------------------------------------------------------------------------------------- |
-| `Hero.tsx`          | Headline, subhead, primary `ButtonLink` to `/demo`, secondary link to how it works.                                   |
-| `WorkflowStory.tsx` | Three steps: see capital, plan ahead, move with permission.                                                           |
-| `TrustSection.tsx`  | No real transactions in the public demo. Approvals and an audit trail. Not a lender, not tax advice, not a brokerage. |
-| `Footer.tsx`        | Link to `/how-built` and the disclaimer. The layout footer is the scaffold version.                                   |
+| Band                                 | Component           |
+| ------------------------------------ | ------------------- |
+| Hero and the obligation illustration | `Hero.tsx`          |
+| How it works, three steps            | `WorkflowStory.tsx` |
+| Month-to-month and major purchase    | `ScenarioCards.tsx` |
+| Safety by design                     | `TrustSection.tsx`  |
+| Designed for, plus FAQ               | `AudienceFaq.tsx`   |
+| Mint closing band                    | `ClosingCta.tsx`    |
+| Wordmark and disclaimer              | `Footer.tsx`        |
 
-## Public interface
+The header is `components/brand/Nav`, not a landing component. It links Product and How it works to
+the anchors on this page.
 
-Each component is a server component unless it needs state. Props should be plain data, not a Convex
-client. The hero illustration is labeled as an illustration. It is not Alex's ledger.
+## Props
+
+`app/page.tsx` reads the Alex and Jordan fixtures and passes plain numbers.
+
+`Hero` takes `HeroFigures`: checking, savings, savings floor, paycheck, paycheck label, statement.
+The card is captioned as an illustration. It is not a live ledger.
+
+`ScenarioCards` takes `ScenarioFacts`: the two Alex funding identities, the paycheck dates, Jordan's
+need, horizon, and APR label. The APR string is formatted in `format.ts` from the decimal rate. Do
+not pass `9.5` when the oracle says `0.095`.
+
+`WorkflowStory`, `TrustSection`, `AudienceFaq`, `ClosingCta`, and `Footer` take no props. Their copy
+is the plan's product story, not a balance.
+
+## Adding or removing a section
+
+Add a component, render it from `app/page.tsx` in the order you want, and give the section an `id`
+if the header should link to it. Update `components/brand/Nav.tsx` when the anchor changes. Removing
+a section means deleting the render and the nav link that pointed at it. Do not leave a link to a
+missing id.
+
+If a new section shows money, pass cents from the page. Format them with `formatUsd` from
+`@/lib/contracts`. Do not type a dollar amount into the component.
 
 ## Must not import
 
-`convex`, `lib/finance`, `lib/providers`, `lib/agents`, `lib/auth`. Do not import sponsor logos as
-customer endorsements. Do not use Inter.
+`convex`, `lib/finance`, `lib/providers`, `lib/agents`, `lib/auth`. Do not put sponsor logos on this
+page. Sponsor status lives on `/how-built`.

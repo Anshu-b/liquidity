@@ -1,0 +1,226 @@
+/**
+ * @module
+ * Jordan's capital studio. Frame 07, with unpublished costs left unpublished.
+ */
+import { Button } from "@/components/ui";
+import { AssetPanel } from "@/components/demo/AssetPanel";
+import { MoneyFigure } from "@/components/demo/MoneyFigure";
+import { StrategyComparison } from "@/components/demo/StrategyComparison";
+import { ValuationBadge } from "@/components/demo/ValuationBadge";
+import { eyebrowClass, panelClass } from "@/components/demo/chrome";
+import type { DemoAction } from "@/components/demo/state/types";
+import type { CapitalModel } from "@/components/demo/view-model/types";
+
+/**
+ * Capital Studio layout.
+ *
+ * @param props - Capital model and dispatcher. Editing inputs marks them dirty.
+ * @returns The section. It does not price a strategy.
+ * Side effects: none beyond the input handlers.
+ */
+export function CapitalStudioSection({
+  capital,
+  dispatch,
+}: {
+  capital: CapitalModel;
+  dispatch: (action: DemoAction) => void;
+}) {
+  return (
+    <div className="grid gap-5 lg:grid-cols-[minmax(16rem,0.72fr)_minmax(0,1.4fr)]">
+      <AssetPanel assets={capital.assets} />
+      <div className="space-y-5">
+        <header className={`${panelClass} p-5 sm:p-6`}>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <p className={eyebrowClass}>Capital Studio · Scenario B</p>
+            {capital.valuation ? (
+              <ValuationBadge method={capital.valuation.method} date={capital.valuation.date} />
+            ) : null}
+          </div>
+          <h2 className="mt-3 max-w-xl text-4xl font-semibold leading-tight tracking-tight text-ink sm:text-5xl">
+            {capital.heading}
+          </h2>
+          <p className="mt-3 text-sm text-muted">
+            As of {capital.asOfLabel}. {capital.dirtyNote} {capital.recommendedLabel}
+          </p>
+          <form
+            className="mt-5 grid gap-3 sm:grid-cols-2 xl:grid-cols-4"
+            onSubmit={(event) => event.preventDefault()}
+          >
+            <label className="text-sm">
+              <span className={eyebrowClass}>Amount (dollars)</span>
+              <input
+                className="mt-1 w-full rounded-xl border border-line bg-canvas px-3 py-2 font-mono tabular-nums"
+                inputMode="decimal"
+                aria-label="Funding amount in dollars"
+                value={capital.amountCents / 100}
+                onChange={(event) => {
+                  const dollars = Number(event.target.value);
+                  if (!Number.isFinite(dollars)) {
+                    return;
+                  }
+                  dispatch({
+                    type: "edit-jordan",
+                    patch: { amountCents: Math.round(dollars * 100) },
+                  });
+                }}
+              />
+            </label>
+            <label className="text-sm">
+              <span className={eyebrowClass}>Horizon</span>
+              <select
+                className="mt-1 w-full rounded-xl border border-line bg-canvas px-3 py-2"
+                aria-label="Horizon in days"
+                value={capital.horizonDays}
+                onChange={(event) => {
+                  const horizonDays = event.target.value === "180" ? 180 : 60;
+                  dispatch({ type: "edit-jordan", patch: { horizonDays } });
+                }}
+              >
+                <option value={60}>60 days</option>
+                <option value={180}>180 days</option>
+              </select>
+            </label>
+            <label className="text-sm">
+              <span className={eyebrowClass}>Repayment months</span>
+              <input
+                className="mt-1 w-full rounded-xl border border-line bg-canvas px-3 py-2 font-mono tabular-nums"
+                inputMode="numeric"
+                aria-label="Repayment months"
+                value={capital.repaymentMonths}
+                onChange={(event) => {
+                  const months = Number(event.target.value);
+                  if (!Number.isFinite(months)) {
+                    return;
+                  }
+                  dispatch({
+                    type: "edit-jordan",
+                    patch: { repaymentMonths: Math.max(1, Math.round(months)) },
+                  });
+                }}
+              />
+            </label>
+            <label className="flex items-end gap-2 pb-2 text-sm">
+              <input
+                type="checkbox"
+                checked={capital.keepFloors}
+                onChange={(event) =>
+                  dispatch({ type: "edit-jordan", patch: { keepFloors: event.target.checked } })
+                }
+              />
+              Keep reserve floors
+            </label>
+          </form>
+        </header>
+        <StrategyComparison strategies={capital.strategies} heading="Ways to fund the need" />
+        <section className={`${panelClass} p-4 sm:p-5`}>
+          <h3 className="text-base font-semibold text-ink">Common comparison</h3>
+          <p className="mt-1 text-sm text-muted">
+            Loan interest versus a one-off illustrative tax cost needs a shared horizon. Those costs
+            are not in the oracle. Principal on a draw would remain owed, and collateral would move
+            with the market.
+          </p>
+          <table className="mt-4 w-full text-left text-sm">
+            <thead>
+              <tr className="text-muted">
+                <th className="py-2 font-medium">Strategy</th>
+                <th className="py-2 font-medium">Cash cost</th>
+                <th className="py-2 font-medium">Risk</th>
+                <th className="py-2 font-medium">Status</th>
+              </tr>
+            </thead>
+            <tbody>
+              {capital.comparison.map((row) => (
+                <tr key={row.id} className="border-t border-line align-top">
+                  <td className="py-3 pr-3 font-medium text-ink">{row.strategy}</td>
+                  <td className="py-3 pr-3">
+                    <MoneyFigure
+                      amountCents={row.cost.amountCents}
+                      size="sm"
+                      label={`${row.strategy} cost`}
+                    />
+                  </td>
+                  <td className="py-3 pr-3 text-muted">{row.risk}</td>
+                  <td className="py-3 text-muted">{row.status}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <p className="mt-3 text-sm text-copper">{capital.helocLabel}</p>
+        </section>
+        <section className={`${panelClass} p-4 sm:p-5`}>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <h3 className="text-base font-semibold text-ink">Stress · 25% market drop</h3>
+            <Button
+              variant={capital.stress.active ? "primary" : "secondary"}
+              onClick={() => dispatch({ type: "toggle-market-drop" })}
+            >
+              {capital.stress.active ? "Clear 25% drop" : "Simulate 25% market drop"}
+            </Button>
+          </div>
+          <p className="mt-2 text-sm text-muted">{capital.stress.note}</p>
+          {capital.stress.active ? (
+            <dl className="mt-4 grid gap-3 sm:grid-cols-2">
+              <div>
+                <dt className={eyebrowClass}>Eligible portfolio</dt>
+                <dd className="mt-1 text-sm text-ink">
+                  <MoneyFigure
+                    amountCents={capital.stress.securitiesBefore}
+                    size="sm"
+                    label="Securities before"
+                  />
+                  <span className="px-2 text-muted">→</span>
+                  <MoneyFigure
+                    amountCents={capital.stress.securitiesAfter}
+                    size="sm"
+                    label="Securities after"
+                  />
+                </dd>
+              </div>
+              <div>
+                <dt className={eyebrowClass}>Illustrative LTV if the full need is drawn</dt>
+                <dd className="mt-1 font-mono text-sm tabular-nums text-ink">
+                  {capital.stress.ltvBeforeLabel} → {capital.stress.ltvAfterLabel}
+                </dd>
+              </div>
+              <div>
+                <dt className={eyebrowClass}>Borrowing capacity</dt>
+                <dd className="mt-1 text-sm">
+                  <MoneyFigure
+                    amountCents={capital.stress.borrowingBefore}
+                    size="sm"
+                    label="Capacity before"
+                  />
+                  <span className="px-2 text-muted">→</span>
+                  <MoneyFigure
+                    amountCents={capital.stress.borrowingAfter}
+                    size="sm"
+                    label="Capacity after"
+                  />
+                </dd>
+              </div>
+              <div>
+                <dt className={eyebrowClass}>Headroom to {capital.stress.thresholdLabel}</dt>
+                <dd className="mt-1">
+                  <MoneyFigure
+                    amountCents={capital.stress.headroomAfter}
+                    size="sm"
+                    label="Headroom after the drop"
+                  />
+                </dd>
+              </div>
+            </dl>
+          ) : null}
+          <p className="mt-3 text-sm text-muted">{capital.stress.rankNote}</p>
+        </section>
+        <div>
+          <Button
+            variant="secondary"
+            onClick={() => dispatch({ type: "ask", promptId: capital.askPromptId })}
+          >
+            Ask why
+          </Button>
+        </div>
+      </div>
+    </div>
+  );
+}

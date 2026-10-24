@@ -6,9 +6,10 @@ cash-flow demo (Alex Morgan) and a larger funding comparison (Jordan Lee). A det
 TypeScript engine owns every dollar figure. Language models may explain a result. They may not
 calculate the authoritative amount or move money.
 
-This repository is the **scaffold**. It has the app shell, the shared types, the design tokens, and
-the demo fixtures. It does not forecast cash, it does not persist a session, and it does not call
-Claude, CREAO, Nessie, or any other provider. Nothing here moves real money.
+The app shell, shared types, design tokens, and demo fixtures are in place. `/`, `/demo`, and
+`/how-built` are built. `/demo` runs the golden path on fixtures: it does not forecast through
+`lib/finance`, it does not persist a session, and it does not call Claude, CREAO, Nessie, or any
+other provider. Nothing here moves real money.
 
 The product specification is [`docs/PLAN.md`](docs/PLAN.md). Decisions that depart from that plan
 are in [`docs/DECISIONS.md`](docs/DECISIONS.md). Who may edit which files is in
@@ -18,11 +19,11 @@ are in [`docs/DECISIONS.md`](docs/DECISIONS.md). Who may edit which files is in
 
 `pnpm dev` serves three pages with no credentials and no database:
 
-| Route        | What it is                                                                                     |
-| ------------ | ---------------------------------------------------------------------------------------------- |
-| `/`          | Landing placeholder. The headline and the token palette are real. The story is not.            |
-| `/demo`      | Shows the committed Alex and Jordan oracles. Those numbers are fixtures, not an engine result. |
-| `/how-built` | Says, honestly, that no sponsor API is connected.                                              |
+| Route        | What it is                                                                                                             |
+| ------------ | ---------------------------------------------------------------------------------------------------------------------- |
+| `/`          | Product landing page. Fraunces headline. Illustration numbers come from Alex's fixture.                                |
+| `/demo`      | Autopilot, Capital Studio, Activity, and Ask. Fixture oracles, a local reducer, honest "not configured" provider rows. |
+| `/how-built` | Architecture essay. Every sponsor card says not configured.                                                            |
 
 There is no login. There is no API route yet. The pages do not read `.env`.
 
@@ -66,7 +67,7 @@ provider and it does not launch a browser.
 | `pnpm check:providers`             | Prints `SET` or `MISSING` for every variable in `.env.example`. Never prints a value. Exit 0. |
 | `pnpm check:providers -- --strict` | Same report, exit 1 when a sponsor-path variable is missing.                                  |
 | `pnpm test:integration`            | Stub. Exit 2. Not a provider pass. Agent E owns the real suite.                               |
-| `pnpm test:e2e`                    | Playwright. Installed, not run by CI, and the only spec is skipped.                           |
+| `pnpm test:e2e`                    | Playwright golden path. Not part of `pnpm verify` or CI. See below.                           |
 | `pnpm benchmark`                   | Stub. Exit 2. Does not write fake metrics. Agent A owns it.                                   |
 | `pnpm reset-demo`                  | Stub. Exit 2. Does not delete anything.                                                       |
 | `pnpm evidence-report`             | Stub. Exit 2. No sponsor evidence exists.                                                     |
@@ -123,7 +124,40 @@ rejects the usual export extensions.
 - No route handlers under `app/api`.
 - No live or mocked sponsor call. A stub throws rather than returning a fake success.
 - No Auth0 requirement. `/demo` must stay anonymous when auth is added later.
-- Playwright is a dependency and a config. CI does not install a browser or run it.
+- Playwright covers the golden demo path. CI does not install a browser or run it. Use
+  `pnpm test:e2e`.
+
+## Presenter shortcuts on `/demo`
+
+Keys do nothing while a field is focused.
+
+| Key       | Action                                                               |
+| --------- | -------------------------------------------------------------------- |
+| `1`–`4`   | Autopilot, Capital Studio, Activity, Ask                             |
+| `A` / `B` | Alex (Scenario A) / Jordan (Scenario B)                              |
+| `D`       | Delay the October 30 paycheck by 8 days                              |
+| `E`       | Unexpected expense. The plan needs review. No new total is invented. |
+| `T`       | Reject the current transfer                                          |
+| `R`       | Reset the fixture                                                    |
+| `P`       | Open or close approval                                               |
+| `?`       | Shortcut card                                                        |
+| `Esc`     | Close overlays                                                       |
+
+`D`, then Review and approve, then `3`, is the golden path. The delayed total is the oracle's
+$3,709. Approving records the decision and withholds execution, because Nessie is not configured.
+The audit row says `NESSIE_NOT_CONFIGURED`. It does not say the sandbox posted.
+
+## End-to-end test
+
+```bash
+pnpm exec playwright install chromium
+pnpm test:e2e
+```
+
+`playwright.config.ts` starts `next dev` on port 3000. The spec loads `/demo`, delays payroll,
+expects `$3,709.00`, approves, and expects the audit row. CI does not run this command.
+`pnpm verify` does not either. A view-model unit test in `tests/demo/view-model.test.ts` does run
+under `pnpm test`, and it locks the same oracle figures.
 
 ## Further reading
 
