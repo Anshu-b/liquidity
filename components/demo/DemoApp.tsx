@@ -12,6 +12,7 @@ import { AskPanel } from "@/components/demo/AskPanel";
 import { AutopilotSection } from "@/components/demo/AutopilotSection";
 import { CapitalStudioSection } from "@/components/demo/CapitalStudioSection";
 import { DemoShell } from "@/components/demo/DemoShell";
+import { PresenterRail } from "@/components/demo/presenter/PresenterRail";
 import { ShortcutHelp } from "@/components/demo/ShortcutHelp";
 import { useLiveDemo } from "@/components/demo/state/useLiveDemo";
 import { useDemoController, type DemoControllerInput } from "@/components/demo/useDemoController";
@@ -25,21 +26,56 @@ import type { DemoScreenModel } from "@/components/demo/view-model/types";
  * @returns The shell and the active section.
  * Side effects: a session and a plan request, or the fixture reducer.
  */
-export function DemoApp(props: DemoControllerInput) {
-  const live = useLiveDemo();
-  if (live.status === "live" && live.model)
-    return <DemoFrame model={live.model} dispatch={live.dispatch} />;
+export function DemoApp({
+  presenter = false,
+  ...props
+}: DemoControllerInput & { presenter?: boolean }) {
+  const live = useLiveDemo({ initialPresenter: presenter });
+  if (live.status === "live" && live.model) {
+    return (
+      <>
+        <DemoFrame model={live.model} dispatch={live.dispatch} />
+        {live.presenter ? (
+          <PresenterRail
+            step={live.step}
+            onNext={live.advance}
+            onBack={live.retreat}
+            onClose={live.closePresenter}
+          />
+        ) : null}
+      </>
+    );
+  }
   if (live.status === "fixture") return <FixtureDemo {...props} />;
   return (
-    <p className="px-6 py-10 text-sm text-muted" role="status">
-      Opening the finance engine…
-    </p>
+    <div className="px-6 py-16" role="status" data-testid="demo-opening">
+      <p className="font-mono text-[11px] uppercase tracking-[0.14em] text-muted">Liquidity</p>
+      <h1 className="mt-3 text-3xl font-semibold tracking-tight text-ink">
+        Opening the finance engine
+      </h1>
+      <p className="mt-3 max-w-xl text-sm text-muted">
+        Starting Alex&apos;s session and computing the conditional plan. Totals appear when
+        optimizeFunding returns.
+      </p>
+    </div>
   );
 }
 
 function FixtureDemo(props: DemoControllerInput) {
   const { model, dispatch } = useDemoController(props);
-  return <DemoFrame model={model} dispatch={dispatch} />;
+  return (
+    <>
+      <p
+        className="border-b border-copper/40 bg-copper/10 px-4 py-2 text-sm text-ink"
+        role="status"
+        data-testid="fixture-fallback"
+      >
+        Offline fixture. The finance engine session did not open. Dollar totals on this screen are
+        the committed oracle, not a live recompute.
+      </p>
+      <DemoFrame model={model} dispatch={dispatch} />
+    </>
+  );
 }
 
 function DemoFrame({

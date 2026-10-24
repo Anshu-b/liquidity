@@ -183,6 +183,8 @@ export interface CapitalModel {
   strategies: StrategyColumnModel[];
   comparison: ComparisonRowModel[];
   helocLabel: string;
+  /** Protected-lane figure from `assessSafeToSpend`. Null when the engine did not publish one. */
+  safeToSpend: MoneySlot;
   valuation: { method: string; date: string } | null;
   stress: StressModel;
   askPromptId: string;
@@ -273,6 +275,8 @@ export interface DemoScreenModel {
   helpOpen: boolean;
   emergencyActive: boolean;
   emergencyNote: string | null;
+  /** Busy or failure line. Null when nothing is in flight. */
+  statusNote: string | null;
   /** Presenter controls. The dollar in the expense row is the plan's named input. */
   stressItems: {
     id: string;

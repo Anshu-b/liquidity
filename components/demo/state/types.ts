@@ -103,6 +103,10 @@ export interface LiveChrome {
   replanPulse: boolean;
   /** True after the presenter delays payroll. The engine applies the eight days. */
   payrollDelayed: boolean;
+  /** True while the delayed plan is still the pre-delay plan. The funding total stays unpublished. */
+  replanning: boolean;
+  /** One-line busy or failure note. Null when the screen is idle. */
+  statusNote: string | null;
   emergency: boolean;
   decision: PlanDecision;
   jordan: JordanDemoState;

@@ -20,6 +20,9 @@ const SHORTCUTS = [
   ["R", "Reset profile"],
   ["P", "Open or close approval"],
   ["?", "This card"],
+  ["]", "Show or hide presenter steps"],
+  ["→", "Next presenter step"],
+  ["←", "Previous presenter step"],
   ["Esc", "Close overlays"],
 ] as const;
 
@@ -58,7 +61,8 @@ export function ShortcutHelp({
           Presenter shortcuts
         </h2>
         <p className="mt-2 text-sm text-muted">
-          Keys are ignored while a field is focused. They drive the local fixture state machine.
+          Keys are ignored while a field is focused. Arrow keys move the presenter when it is on.
+          Press ] to show or hide it. Open /demo?presenter=1 to start on step 1.
         </p>
         <ul className="mt-4 divide-y divide-line">
           {SHORTCUTS.map(([key, label]) => (

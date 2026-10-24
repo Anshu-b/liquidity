@@ -20,9 +20,16 @@ export const metadata: Metadata = {
  * @returns The client demo, seeded from `@/lib/demo`.
  * Side effects: none. Importing the fixtures parses them.
  */
-export default function DemoPage() {
+export default async function DemoPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ presenter?: string | string[] }>;
+}) {
+  const params = await searchParams;
+  const presenter = params.presenter === "1";
   return (
     <DemoApp
+      presenter={presenter}
       alexSeed={alexPersona}
       alexOracle={alexOracle}
       jordanSeed={jordanPersona}

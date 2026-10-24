@@ -63,10 +63,42 @@ export interface LiveScreenInput {
   previousNetCents: number | null;
   /** Actions the delay replaced. Shown as invalidated rows. */
   superseded: FundingAction[];
+  /** Where the session rows live. Omitted means the in-memory gateway. */
+  store?: "memory" | "convex-http";
 }
 
 const CREAO_PENDING =
   "The chip is pending so the recovery path is visible. CREAO is not configured, no request was sent, and there is no run id. This is not a completed agent run. Approval does not wait on it.";
+
+function sourceLine(input: LiveScreenInput): string {
+  const store = input.store === "convex-http" ? "Convex deployment" : "in-memory Convex";
+  const live = input.providers.filter((row) => row.provenance === "live").map((row) => row.name);
+  const sponsors =
+    live.length > 0 ? `live calls: ${live.join(", ")}` : "provider provenance fixture";
+  return `Finance engine · optimizeFunding · ${store} · ${sponsors}`;
+}
+
+function payrollShift(snapshot: WorkspaceSnapshot): { from: string; to: string } {
+  const inflow = snapshot.inflows
+    .filter((row) => !row.verified)
+    .sort((left, right) => (left.expectedOn < right.expectedOn ? -1 : 1))[0];
+  if (!inflow) return { from: "the expected date", to: "eight days later" };
+  return {
+    from: formatShortDate(inflow.expectedOn),
+    to: formatShortDate(addCalendarDays(inflow.expectedOn, 8)),
+  };
+}
+
+function addCalendarDays(iso: string, days: number): string {
+  const parts = iso.split("-").map(Number);
+  const year = parts[0];
+  const month = parts[1];
+  const day = parts[2];
+  if (!year || !month || !day) return iso;
+  const date = new Date(Date.UTC(year, month - 1, day));
+  date.setUTCDate(date.getUTCDate() + days);
+  return date.toISOString().slice(0, 10);
+}
 
 /**
  * Maps a workspace and a plan onto the demo screen.
@@ -90,7 +122,8 @@ export function buildLiveScreenModel(input: LiveScreenInput): DemoScreenModel {
   const horizonDays = chrome.personaId === "jordan" ? chrome.jordan.horizonDays : 60;
 
   return {
-    sourceLabel: "Finance engine · optimizeFunding · Convex session · providers not configured",
+    sourceLabel: sourceLine(input),
+    statusNote: chrome.statusNote,
     personaId: chrome.personaId,
     displayName: persona.displayName,
     scenarioLabel: persona.scenarioLabel,
@@ -167,6 +200,8 @@ function buildAutopilot(input: LiveScreenInput): AutopilotModel {
     }
   }
   const before = input.previousNetCents;
+  const waiting = delayed && chrome.replanning;
+  const shift = payrollShift(alex.snapshot);
   return {
     kicker: delayed
       ? `Replanned · plan v${plan.version}`
@@ -177,21 +212,31 @@ function buildAutopilot(input: LiveScreenInput): AutopilotModel {
     lede: delayed
       ? "Plan actions come from optimizeFunding. Approval is still required. Nothing is posted."
       : "Unverified payroll stays out of the protected lane. Every transfer still needs approval.",
-    planLabel: delayed
-      ? `Funding plan v${plan.version} · replanned`
-      : `Funding plan v${plan.version} · ${plan.status}`,
-    net: engineSlot(
-      net,
-      delayed ? "Delayed savings transfers from the engine." : "Savings transfers from the engine.",
-    ),
+    planLabel: waiting
+      ? "Funding plan · recomputing"
+      : delayed
+        ? `Funding plan v${plan.version} · replanned`
+        : `Funding plan v${plan.version} · ${plan.status}`,
+    net: waiting
+      ? engineSlot(null, "Recomputing savings transfers after the paycheck delay.")
+      : engineSlot(
+          net,
+          delayed
+            ? "Delayed savings transfers from the engine."
+            : "Savings transfers from the engine.",
+        ),
     banner:
       delayed && before !== null
         ? {
             tone: "risk",
-            title: "Payroll delayed eight days. The engine recomputed the savings funding.",
-            body: "Rent, utilities, and the statement stay in the plan. Checking and savings floors are the seed floors. This total is optimizeFunding, not the fixture oracle.",
+            title: `Payroll projected ${shift.from} → now ${shift.to}. The original plan depends on an inflow that is not there.`,
+            body: waiting
+              ? "The scenario is recorded and optimizeFunding is running. Rent, utilities, and the statement stay in the plan."
+              : `Rent, utilities, and the statement stay protected. Checking floor ${usd(floor)} and savings floor ${usd(savingsFloor)} are the policy floors.`,
             before: engineSlot(before, "Savings transfers before the delay."),
-            after: engineSlot(net, "Savings transfers after the delay."),
+            after: waiting
+              ? engineSlot(null, "The delayed total is not published until the engine returns.")
+              : engineSlot(net, "Savings transfers after the delay."),
           }
         : null,
     accounts: accountCards(alex.snapshot),
@@ -295,23 +340,34 @@ function buildCapital(input: LiveScreenInput): CapitalModel {
         ? "The engine did not publish a cost for the chosen plan."
         : `Chosen plan ${usd(plan.estimatedCostCents)} modeled cash cost.`,
     strategies,
-    comparison: strategies.map((strategy) => ({
-      id: strategy.id,
-      strategy: strategy.title,
-      cost: strategy.cost,
-      risk:
-        strategy.tone === "excluded"
-          ? "Not an existing facility"
-          : "Engine risk flags stay on the plan",
-      status:
-        strategy.tone === "selected"
-          ? "Chosen"
-          : strategy.tone === "excluded"
-            ? "Excluded"
-            : "Compared",
-      excluded: strategy.tone === "excluded",
-    })) satisfies ComparisonRowModel[],
+    comparison: [
+      ...strategies.map((strategy) => ({
+        id: strategy.id,
+        strategy: strategy.title,
+        cost: strategy.cost,
+        risk:
+          strategy.tone === "excluded"
+            ? "Not an existing facility"
+            : "Engine risk flags stay on the plan. Loan principal would remain owed.",
+        status:
+          strategy.tone === "selected"
+            ? "Chosen"
+            : strategy.tone === "excluded"
+              ? "Excluded"
+              : "Compared",
+        excluded: strategy.tone === "excluded",
+      })),
+      {
+        id: "heloc-excluded",
+        strategy: "Home equity",
+        cost: engineSlot(null, "Not ranked. A hypothetical facility cannot fund a due date."),
+        risk: "Requires an application",
+        status: "Excluded",
+        excluded: true,
+      },
+    ] satisfies ComparisonRowModel[],
     helocLabel: heloc?.reason ?? "Not an existing facility—requires application",
+    safeToSpend: safeSlot(plan),
     valuation: property
       ? {
           method: property.valuationMethod.replaceAll("_", " "),
@@ -356,6 +412,7 @@ function emptyCapital(chrome: LiveChrome["jordan"]): CapitalModel {
     strategies: [],
     comparison: [],
     helocLabel: "Not an existing facility—requires application",
+    safeToSpend: engineSlot(null, "Jordan's session is still opening."),
     valuation: null,
     stress: {
       active: chrome.marketDrop,

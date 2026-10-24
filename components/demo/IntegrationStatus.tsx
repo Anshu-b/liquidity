@@ -43,6 +43,7 @@ export function IntegrationStatus({
       </div>
       <p className={bodyClass}>{health.purpose}</p>
       <p className={bodyClass}>Provenance: {health.provenance === "live" ? "live" : "fixture"}</p>
+      {health.fallbackReason ? <p className={bodyClass}>{health.fallbackReason}</p> : null}
     </div>
   );
 }

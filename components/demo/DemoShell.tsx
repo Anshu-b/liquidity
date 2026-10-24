@@ -9,6 +9,7 @@ import { ScenarioToolbar } from "@/components/demo/ScenarioToolbar";
 import type { ReactNode } from "react";
 import type { DemoAction, DemoSection } from "@/components/demo/state/types";
 import type { DemoScreenModel } from "@/components/demo/view-model/types";
+import type { ProviderHealth } from "@/lib/contracts";
 
 const NAV: { id: DemoSection; label: string; countKey: keyof DemoScreenModel["navCounts"] }[] = [
   { id: "autopilot", label: "Autopilot", countKey: "autopilot" },
@@ -99,6 +100,12 @@ export function DemoShell({
             <span className="rounded-full border border-line bg-surface px-3 py-1 text-xs text-ink">
               Fictional scenario
             </span>
+            <span
+              className="rounded-full border border-line bg-surface px-3 py-1 text-xs text-ink"
+              data-testid="provenance-chip"
+            >
+              {provenanceLabel(model.providers)}
+            </span>
             <PersonaSwitch
               personaId={model.personaId}
               onSelect={(personaId) => dispatch({ type: "set-persona", personaId })}
@@ -117,6 +124,15 @@ export function DemoShell({
         <p className="border-b border-line px-4 py-2 text-xs text-muted sm:px-6">
           {model.sourceLabel}
         </p>
+        {model.statusNote ? (
+          <p
+            className="border-b border-line bg-mint/40 px-4 py-2 text-sm text-ink sm:px-6"
+            role="status"
+            data-testid="demo-status"
+          >
+            {model.statusNote}
+          </p>
+        ) : null}
         <ul className="grid gap-3 border-b border-line px-4 py-3 lg:hidden">
           {model.providers.map((health) => (
             <li key={health.name}>
@@ -124,10 +140,17 @@ export function DemoShell({
             </li>
           ))}
         </ul>
-        <div className="flex-1 px-4 py-5 sm:px-6 lg:px-8">{children}</div>
+        <div className="flex-1 px-4 py-5 pb-28 sm:px-6 lg:px-8">{children}</div>
       </div>
     </div>
   );
+}
+
+function provenanceLabel(providers: ProviderHealth[]): string {
+  const live = providers.filter((row) => row.provenance === "live").length;
+  if (providers.length === 0 || live === 0) return "Provenance: fixture";
+  if (live === providers.length) return "Provenance: live";
+  return "Provenance: mixed";
 }
 
 function SectionButton({

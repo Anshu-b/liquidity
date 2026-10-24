@@ -34,6 +34,11 @@ export function StrategyComparison({
         </h3>
         <p className={eyebrowClass}>Ranked only when the engine publishes a cost</p>
       </div>
+      {strategies.length === 0 ? (
+        <p className="text-sm text-muted">
+          No strategy columns yet. The engine has not returned a plan.
+        </p>
+      ) : null}
       <ul className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
         {strategies.map((strategy) => (
           <li key={strategy.id} className={`${panelClass} border p-4 ${TONE_CLASS[strategy.tone]}`}>

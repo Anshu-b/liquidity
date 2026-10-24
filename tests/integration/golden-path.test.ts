@@ -71,6 +71,8 @@ describe("engine golden path through the memory gateway", () => {
       approvalOpen: true,
       replanPulse: false,
       payrollDelayed: true,
+      replanning: false,
+      statusNote: null,
       emergency: false,
       decision: "pending",
       askPromptId: null,

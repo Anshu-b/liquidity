@@ -26,6 +26,7 @@ import { subscribeWorkspace } from "@/lib/api/live";
 import type { LiveChrome } from "@/components/demo/state/types";
 import type { DemoAction } from "@/components/demo/state/types";
 import { buildLiveScreenModel, type PersonaBundle } from "@/components/demo/view-model/fromEngine";
+import { PRESENTER_STEPS, type PresenterCue } from "@/components/demo/presenter/script";
 import { workspaceSnapshotSchema } from "@/lib/contracts";
 
 const ASK_TEXT: Record<string, string> = {
@@ -71,7 +72,10 @@ interface BootPayload {
  *   and `status: "fixture"` when the routes cannot be reached.
  * Side effects: session, plan, and audit subscription requests.
  */
-export function useLiveDemo() {
+export function useLiveDemo(options?: { initialPresenter?: boolean }) {
+  const [presenter, setPresenter] = useState(options?.initialPresenter === true);
+  const [step, setStep] = useState(0);
+  const stepRef = useRef(0);
   const [data, setData] = useState<LiveData>(() => ({
     status: "loading",
     alex: null,
@@ -267,6 +271,22 @@ export function useLiveDemo() {
     if (data.status !== "live") return;
     const onKey = (event: KeyboardEvent) => {
       if (isTypingTarget(event.target) || event.metaKey || event.ctrlKey || event.altKey) return;
+      if (event.key === "]") {
+        event.preventDefault();
+        setPresenter((current) => !current);
+        return;
+      }
+      if (presenter && (event.key === "ArrowRight" || event.key === " ")) {
+        if (event.key === " " && event.target instanceof HTMLButtonElement) return;
+        event.preventDefault();
+        advance();
+        return;
+      }
+      if (presenter && event.key === "ArrowLeft") {
+        event.preventDefault();
+        retreat();
+        return;
+      }
       const command = commandForKey(event.key.toLowerCase(), dataRef.current.chrome.approvalOpen);
       if (!command) return;
       event.preventDefault();
@@ -274,7 +294,9 @@ export function useLiveDemo() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [data.status, dispatch]);
+    // `advance` and `retreat` read `stepRef` and the stable `dispatch`.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [data.status, dispatch, presenter]);
 
   const model = useMemo(() => {
     if (data.status !== "live" || !data.alex) return null;
@@ -286,10 +308,68 @@ export function useLiveDemo() {
       auditEvents: data.alex.snapshot.auditEvents,
       previousNetCents: data.previousNetCents,
       superseded: data.superseded,
+      store: data.subscription?.convexUrl ? "convex-http" : "memory",
     });
   }, [data]);
 
-  return { status: data.status, model, dispatch };
+  return {
+    status: data.status,
+    model,
+    dispatch,
+    presenter,
+    step,
+    advance,
+    retreat,
+    closePresenter: () => setPresenter(false),
+  };
+
+  function advance() {
+    const next = Math.min(stepRef.current + 1, PRESENTER_STEPS.length - 1);
+    stepRef.current = next;
+    setStep(next);
+    runCue(PRESENTER_STEPS[next]?.forward);
+  }
+
+  function retreat() {
+    const next = Math.max(stepRef.current - 1, 0);
+    stepRef.current = next;
+    setStep(next);
+    const id = PRESENTER_STEPS[next]?.id;
+    if (id === "audit") dispatch({ type: "set-section", section: "activity" });
+    else if (id === "jordan" || id === "stress" || id === "heloc") {
+      dispatch({ type: "set-persona", personaId: "jordan" });
+    } else dispatch({ type: "set-section", section: "autopilot" });
+  }
+
+  function runCue(cue: PresenterCue | undefined) {
+    if (!cue) return;
+    const chrome = dataRef.current.chrome;
+    if (cue === "delay-payroll") {
+      if (!chrome.payrollDelayed) dispatch({ type: "delay-payroll" });
+      return;
+    }
+    if (cue === "open-approval") {
+      if (!chrome.approvalOpen) dispatch({ type: "open-approval" });
+      return;
+    }
+    if (cue === "approve") {
+      if (chrome.decision !== "approved") dispatch({ type: "approve" });
+      return;
+    }
+    if (cue === "activity") {
+      dispatch({ type: "set-section", section: "activity" });
+      return;
+    }
+    if (cue === "jordan") {
+      dispatch({ type: "set-persona", personaId: "jordan" });
+      return;
+    }
+    if (cue === "market-drop") {
+      if (!chrome.jordan.marketDrop) dispatch({ type: "toggle-market-drop" });
+      return;
+    }
+    dispatch({ type: "set-section", section: "capital" });
+  }
 
   function patchChrome(patch: Partial<LiveChrome>) {
     setData((current) => ({ ...current, chrome: { ...current.chrome, ...patch } }));
@@ -301,6 +381,7 @@ export function useLiveDemo() {
       section: personaId === "jordan" ? "capital" : "autopilot",
       stressMenuOpen: false,
       approvalOpen: false,
+      statusNote: personaId === "jordan" ? "Opening Jordan's session…" : null,
     });
     if (personaId === "jordan" && !dataRef.current.jordan) {
       const jordan = await loadPersona("jordan", dataRef.current.chrome);
@@ -318,12 +399,17 @@ export function useLiveDemo() {
             amountCents: purchaseCents(jordan) ?? current.chrome.jordan.amountCents,
             inputsDirty: false,
           },
+          statusNote: null,
         },
       }));
       return;
     }
     const session = await createDemoSession(personaId);
-    setData((current) => ({ ...current, subscription: session.live ?? current.subscription }));
+    setData((current) => ({
+      ...current,
+      subscription: session.live ?? current.subscription,
+      chrome: { ...current.chrome, statusNote: null },
+    }));
   }
 
   async function delayPayroll() {
@@ -346,18 +432,39 @@ export function useLiveDemo() {
         section: "autopilot",
         stressMenuOpen: false,
         payrollDelayed: true,
+        replanning: true,
         replanPulse: true,
         decision: "pending",
         approvalOpen: false,
+        statusNote: "Recomputing the funding plan…",
       },
     }));
-    await createDemoSession("alex");
-    const injected = await injectScenario({
-      event: "payroll_delayed",
-      expectedSnapshotVersion: current.alex.snapshot.snapshotVersion,
-    });
-    const alex = await planPersona("alex", injected.body.snapshotVersion, 60, 0, undefined);
-    setData((state) => ({ ...state, alex, subscription: injected.live ?? state.subscription }));
+    try {
+      await createDemoSession("alex");
+      const injected = await injectScenario({
+        event: "payroll_delayed",
+        expectedSnapshotVersion: current.alex.snapshot.snapshotVersion,
+      });
+      const alex = await planPersona("alex", injected.body.snapshotVersion, 60, 0, undefined);
+      setData((state) => ({
+        ...state,
+        alex,
+        subscription: injected.live ?? state.subscription,
+        chrome: { ...state.chrome, replanning: false, statusNote: null },
+      }));
+    } catch (error) {
+      const message =
+        error instanceof ApiClientError ? error.message : "The replan did not finish.";
+      setData((state) => ({
+        ...state,
+        chrome: {
+          ...state.chrome,
+          payrollDelayed: false,
+          replanning: false,
+          statusNote: message,
+        },
+      }));
+    }
   }
 
   async function runScenario(event: "emergency_expense" | "payroll_delayed") {
@@ -390,6 +497,7 @@ export function useLiveDemo() {
       (item) => item.planId === current.alex?.plan.plan.id && item.state === "PROPOSED",
     );
     if (!work) return;
+    patchChrome({ statusNote: "Recording the approval…" });
     await createDemoSession("alex");
     await postWorkAction({
       workItemId: work.id,
@@ -407,7 +515,12 @@ export function useLiveDemo() {
         ? {
             ...state,
             alex: { ...state.alex, snapshot },
-            chrome: { ...state.chrome, decision: "approved", approvalOpen: false },
+            chrome: {
+              ...state.chrome,
+              decision: "approved",
+              approvalOpen: false,
+              statusNote: null,
+            },
           }
         : state,
     );
@@ -468,6 +581,8 @@ export function useLiveDemo() {
         approvalOpen: false,
         stressMenuOpen: false,
         replanPulse: false,
+        replanning: false,
+        statusNote: null,
         jordan:
           persona === "jordan"
             ? { ...state.chrome.jordan, marketDrop: false, inputsDirty: false }
@@ -487,6 +602,7 @@ export function useLiveDemo() {
         personaId: "jordan",
         section: "capital",
         jordan: { ...state.chrome.jordan, marketDrop: next },
+        statusNote: next ? "Applying the 25% haircut…" : "Restoring unstressed marks…",
       },
     }));
     await createDemoSession("jordan");
@@ -504,7 +620,10 @@ export function useLiveDemo() {
       version = injected.body.snapshotVersion;
       patchChrome({ marketDropRecorded: true });
     }
-    if (version === undefined) return;
+    if (version === undefined) {
+      patchChrome({ statusNote: "Jordan's session did not open." });
+      return;
+    }
     const jordan = await planPersona(
       "jordan",
       version,
@@ -512,7 +631,11 @@ export function useLiveDemo() {
       next ? 0.25 : 0,
       overrideFrom(dataRef.current.chrome),
     );
-    setData((state) => ({ ...state, jordan }));
+    setData((state) => ({
+      ...state,
+      jordan,
+      chrome: { ...state.chrome, statusNote: null },
+    }));
   }
 
   async function recomputeJordan(useOverride: boolean) {
@@ -534,7 +657,11 @@ export function useLiveDemo() {
     setData((state) => ({
       ...state,
       jordan,
-      chrome: { ...state.chrome, jordan: { ...state.chrome.jordan, inputsDirty: false } },
+      chrome: {
+        ...state.chrome,
+        statusNote: null,
+        jordan: { ...state.chrome.jordan, inputsDirty: false },
+      },
     }));
   }
 
@@ -699,6 +826,8 @@ function initialChrome(): LiveChrome {
     approvalOpen: false,
     replanPulse: false,
     payrollDelayed: false,
+    replanning: false,
+    statusNote: null,
     emergency: false,
     decision: "pending",
     askPromptId: null,

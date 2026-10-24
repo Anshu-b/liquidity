@@ -23,6 +23,7 @@
     "benchmark": "tsx scripts/benchmark.ts",
     "validate-seeds": "tsx scripts/validate-seeds.ts",
     "reset-demo": "tsx scripts/reset-demo.ts",
+    "demo:reset": "tsx scripts/demo-reset.ts",
     "evidence-report": "tsx scripts/evidence-report.ts",
     "check:providers": "tsx scripts/credentials-check.ts",
     "smoke:providers": "tsx scripts/smoke-providers.ts",

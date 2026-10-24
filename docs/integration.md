@@ -53,15 +53,22 @@ talking to a deployment that exports the functions. The in-memory gateway sets
 
 ## Where the process stores data
 
-`getGateway` uses `ConvexHttpClient` when `NEXT_PUBLIC_CONVEX_URL` is set and
-`sessions:readDemoSession` exists on that deployment. A missing URL,
-`LIQUIDITY_CONVEX_DRIVER=memory`, or the Convex message "Could not find public function" uses
-`convex-test` in this process. That client lives on `globalThis` so every route handler shares it.
-It is not a deploy, and it does not mark a provider connected.
+`getGateway` uses `ConvexHttpClient` whenever `NEXT_PUBLIC_CONVEX_URL` is set. It does not fall back
+to memory when that deployment has no functions. Force the in-memory gateway with one command:
 
-The dev deployment `https://polite-shark-948.convex.cloud` did not export the functions when this
-was wired. Leave `NEXT_PUBLIC_CONVEX_URL` empty to run the demo. Do not put a deploy key in the
-repo.
+```bash
+LIQUIDITY_CONVEX_DRIVER=memory pnpm dev
+```
+
+Leave the driver unset and set the URL to use the deployment:
+
+```bash
+NEXT_PUBLIC_CONVEX_URL=https://<deployment>.convex.cloud pnpm dev
+```
+
+The memory client lives on `globalThis` so every route handler shares it. It is not a deploy, and it
+does not mark a provider connected. `POST /api/demo/reset` (`pnpm demo:reset`) discards that memory,
+or resets the cookie sessions when the driver is HTTP. Reload `/demo` afterward.
 
 ## API routes
 
@@ -71,6 +78,7 @@ Money fields are integer cents. Dates are `YYYY-MM-DD`. Errors use
 | Route                              | Body                                                                                                              | Success                                                                              | Failure                                              |
 | ---------------------------------- | ----------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ | ---------------------------------------------------- |
 | `POST /api/session`                | `{ personaId, reset? }`                                                                                           | `{ sessionId, personaId, snapshotVersion, requestId }` and the cookie                | 400 invalid body, 401 reset without a cookie         |
+| `POST /api/demo/reset`             | none. Memory mode ignores the cookie                                                                              | `{ applied, mode, detail, requestId }`                                               | 500 when Convex refuses a cookie reset               |
 | `GET /api/session`                 | cookie                                                                                                            | `{ sessionId, personaId, expiresAt, requestId }`                                     | 401                                                  |
 | `GET /api/workspace`               | cookie                                                                                                            | `WorkspaceSnapshot`                                                                  | 401                                                  |
 | `POST /api/scenarios`              | `{ event, expectedSnapshotVersion }`                                                                              | new counter and invalidated plan ids                                                 | 409 stale counter                                    |
