@@ -101,9 +101,13 @@ export async function openPersona(
   }
   const held = existing.sessions[personaId];
   if (held) {
-    const read = await gateway.readSession(held);
-    const jar: DemoCookieJar = { ...existing, active: personaId };
-    return pack(jar, held, read.snapshotVersion, read.personaId, read.expiresAt);
+    try {
+      const read = await gateway.readSession(held);
+      const jar: DemoCookieJar = { ...existing, active: personaId };
+      return pack(jar, held, read.snapshotVersion, read.personaId, read.expiresAt);
+    } catch (error) {
+      if (!(error instanceof GatewayCallError) || error.code !== "UNAUTHENTICATED") throw error;
+    }
   }
   const created = await gateway.createSession(personaId);
   if (!created.ok) throw new RouteFailure(created.code, created.message);

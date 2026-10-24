@@ -145,7 +145,20 @@ export function CapitalStudioSection({
               ))}
             </tbody>
           </table>
-          <p className="mt-3 text-sm text-copper">{capital.helocLabel}</p>
+          <p className="mt-3 text-sm text-copper" data-testid="heloc-excluded">
+            {capital.helocLabel}
+          </p>
+          <div className="mt-4 border-t border-line pt-4" data-testid="safe-to-spend">
+            <p className={eyebrowClass}>Safe to spend</p>
+            <div className="mt-2">
+              <MoneyFigure
+                amountCents={capital.safeToSpend.amountCents}
+                size="md"
+                label="Safe to spend"
+              />
+            </div>
+            <p className="mt-2 text-sm text-muted">{capital.safeToSpend.note}</p>
+          </div>
         </section>
         <section className={`${panelClass} p-4 sm:p-5`}>
           <div className="flex flex-wrap items-center justify-between gap-3">

@@ -43,8 +43,9 @@ pnpm validate-seeds
 ```
 
 `pnpm test:integration` runs `tests/integration` against the in-memory gateway. It is not a live
-provider pass. `pnpm benchmark`, `pnpm reset-demo`, and `pnpm evidence-report` exit 2 on purpose
-until their owners implement them. Do not make those exit 0 by printing a fake success.
+provider pass. `pnpm demo:reset` tells a running `pnpm dev` to discard in-memory sessions.
+`pnpm benchmark`, `pnpm reset-demo`, and `pnpm evidence-report` exit 2 on purpose until their owners
+implement them. Do not make those exit 0 by printing a fake success.
 
 <!-- prettier-ignore-start -->
 <!-- BEGIN:nextjs-agent-rules -->

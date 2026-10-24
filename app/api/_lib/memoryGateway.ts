@@ -47,6 +47,18 @@ function sharedClient(): TestClient {
 }
 
 /**
+ * Drops the shared in-memory backend.
+ *
+ * @returns Nothing.
+ * Side effects: the next shared gateway starts empty. Callers that already hold
+ *   the old client keep it until `discardProcessGateway` makes the process build a new one.
+ */
+export function discardSharedMemory(): void {
+  const holder = globalThis as unknown as Record<string, TestClient | undefined>;
+  delete holder[MEMORY_KEY];
+}
+
+/**
  * Builds a gateway over `convex-test`.
  *
  * @param options.isolated - When true, the data is a fresh backend. The server

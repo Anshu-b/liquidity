@@ -114,6 +114,7 @@ export function buildDemoScreenModel(input: DemoScreenInput): DemoScreenModel {
     emergencyNote: input.state.alex.emergencyExpense
       ? `Unexpected expense of ${usd(cents(EMERGENCY_EXPENSE_CENTS))} is the plan's stress input. The oracle does not reprice it, so approval is blocked.`
       : null,
+    statusNote: null,
     stressItems: [
       {
         id: "payroll_delayed",
@@ -735,6 +736,9 @@ function buildCapital(input: DemoScreenInput): CapitalModel {
     strategies,
     comparison,
     helocLabel: oracle.hypotheticalHeloc.requiredLabel,
+    safeToSpend: pendingSlot(
+      "Safe to spend is an engine figure. This fixture screen does not publish it.",
+    ),
     valuation: property
       ? {
           method: property.valuationMethod.replaceAll("_", " "),

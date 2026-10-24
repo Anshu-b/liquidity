@@ -23,6 +23,12 @@ export function AuditTimeline({ rows }: { rows: AuditRowModel[] }) {
         <p className={eyebrowClass}>Append-only · newest first</p>
       </div>
       <ol className="mt-4 space-y-4" data-testid="audit-log">
+        {rows.length === 0 ? (
+          <li className="text-sm text-muted">
+            No events yet. A scenario injection or an approval appends a row. Reset starts a new
+            session instead of deleting this log.
+          </li>
+        ) : null}
         {rows.map((row) => (
           <li key={row.id} className="grid grid-cols-[auto_1fr] gap-3">
             <span
