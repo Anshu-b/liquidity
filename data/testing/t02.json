@@ -1,0 +1,76 @@
+{
+  "schemaVersion": "2026-10-24.1",
+  "asOfDate": "2026-10-24",
+  "holdings": [],
+  "properties": [],
+  "inflows": [
+    {
+      "id": "t02-gig",
+      "title": "Unverified gig payment",
+      "amountCents": 200000,
+      "expectedOn": "2026-10-30",
+      "verified": false
+    }
+  ],
+  "transactions": [],
+  "hypotheticalFacilities": [],
+  "id": "t02",
+  "displayName": "T02 Gig income",
+  "scenarioLabel": "T02",
+  "summary": "Checking $500 and savings $200 cannot cover a $1,500 bill due 2026-11-06 without an unverified $2,000 gig payment on 2026-10-30. That inflow is not cleared cash.",
+  "accounts": [
+    {
+      "id": "t02-checking",
+      "personaId": "t02",
+      "kind": "checking",
+      "name": "Checking",
+      "institution": "Fictional Community Bank",
+      "observation": {
+        "origin": "scenario",
+        "observedAt": "2026-10-24T00:00:00.000Z",
+        "verification": "confirmed"
+      },
+      "includedInForecast": true,
+      "fundingEligible": true,
+      "executionEnabled": false,
+      "balanceCents": 50000
+    },
+    {
+      "id": "t02-savings",
+      "personaId": "t02",
+      "kind": "savings",
+      "name": "Savings",
+      "balanceCents": 20000,
+      "institution": "Fictional Community Bank",
+      "observation": {
+        "origin": "scenario",
+        "observedAt": "2026-10-24T00:00:00.000Z",
+        "verification": "confirmed"
+      },
+      "includedInForecast": true,
+      "fundingEligible": true,
+      "executionEnabled": false
+    }
+  ],
+  "obligations": [
+    {
+      "id": "t02-bill",
+      "type": "invoice",
+      "title": "Gig bill",
+      "amountCents": 150000,
+      "dueDate": "2026-11-06",
+      "status": "upcoming",
+      "verified": true
+    }
+  ],
+  "policy": {
+    "checkingFloorCents": 10000,
+    "savingsFloorCents": 5000,
+    "requireApprovalForEveryTransfer": true,
+    "allowSales": false,
+    "allowBorrowing": false,
+    "protectRetirementAccounts": true,
+    "paymentBufferDays": 2,
+    "notifyThresholdCents": 0
+  }
+}

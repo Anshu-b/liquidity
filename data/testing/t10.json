@@ -1,0 +1,212 @@
+{
+  "schemaVersion": "2026-10-24.1",
+  "asOfDate": "2026-10-24",
+  "holdings": [
+    {
+      "id": "t10-holding",
+      "accountId": "t10-brokerage",
+      "assetKind": "etf",
+      "symbol": "SCN-COLL",
+      "units": "100",
+      "unitPriceCents": 100000,
+      "estimatedMarketValueCents": 10000000,
+      "lots": [
+        {
+          "id": "t10-lot",
+          "acquiredOn": "2021-04-12",
+          "quantity": "100",
+          "remainingCostBasisCents": 10000000,
+          "eligibleForSpecificIdentification": true
+        }
+      ],
+      "collateralPledged": false,
+      "observation": {
+        "origin": "scenario",
+        "observedAt": "2026-10-24T00:00:00.000Z",
+        "verification": "estimated"
+      }
+    }
+  ],
+  "properties": [],
+  "inflows": [
+    {
+      "id": "t10-bonus",
+      "title": "Unverified bonus",
+      "amountCents": 10000000,
+      "expectedOn": "2026-12-18",
+      "verified": false
+    }
+  ],
+  "transactions": [
+    {
+      "id": "t10-card-pay",
+      "personaId": "t10",
+      "bookedOn": "2026-11-05",
+      "eventPriority": 1,
+      "description": "Scheduled card payment",
+      "kind": "card_payment",
+      "legs": [
+        {
+          "id": "t10-card-pay-checking",
+          "accountId": "t10-checking",
+          "amountCents": -50000,
+          "memo": "Card payment"
+        },
+        {
+          "id": "t10-card-pay-card",
+          "accountId": "t10-card",
+          "amountCents": -50000,
+          "memo": "Statement payment"
+        }
+      ],
+      "observation": {
+        "origin": "scenario",
+        "observedAt": "2026-10-24T00:00:00.000Z",
+        "verification": "confirmed"
+      }
+    }
+  ],
+  "hypotheticalFacilities": [],
+  "id": "t10",
+  "displayName": "T10 Shared collateral",
+  "scenarioLabel": "T10",
+  "summary": "Two $40,000 lines share one $100,000 brokerage at 50% LTV. Sales are off. A future card-payment transaction duplicates the statement obligation and must not leave checking twice. An unverified inflow is not cleared cash.",
+  "accounts": [
+    {
+      "id": "t10-checking",
+      "personaId": "t10",
+      "kind": "checking",
+      "name": "Checking",
+      "institution": "Fictional Community Bank",
+      "observation": {
+        "origin": "scenario",
+        "observedAt": "2026-10-24T00:00:00.000Z",
+        "verification": "confirmed"
+      },
+      "includedInForecast": true,
+      "fundingEligible": true,
+      "executionEnabled": false,
+      "balanceCents": 200000
+    },
+    {
+      "id": "t10-brokerage",
+      "personaId": "t10",
+      "kind": "brokerage",
+      "name": "Brokerage",
+      "marketValueCents": 10000000,
+      "institution": "Fictional Brokerage",
+      "observation": {
+        "origin": "scenario",
+        "observedAt": "2026-10-24T00:00:00.000Z",
+        "verification": "estimated"
+      },
+      "includedInForecast": true,
+      "fundingEligible": true,
+      "executionEnabled": false
+    },
+    {
+      "id": "t10-line-a",
+      "personaId": "t10",
+      "kind": "line_of_credit",
+      "name": "Line A",
+      "creditLimitCents": 4000000,
+      "availableCreditCents": 4000000,
+      "outstandingBalanceCents": 0,
+      "apr": 0.095,
+      "creditFacility": "sbloc",
+      "creditTerms": {
+        "rateVariability": "variable",
+        "maxLtv": 0.5,
+        "collateralAccountIds": ["t10-brokerage"]
+      },
+      "institution": "Fictional Brokerage Credit",
+      "observation": {
+        "origin": "scenario",
+        "observedAt": "2026-10-24T00:00:00.000Z",
+        "verification": "estimated"
+      },
+      "includedInForecast": true,
+      "fundingEligible": true,
+      "executionEnabled": false
+    },
+    {
+      "id": "t10-line-b",
+      "personaId": "t10",
+      "kind": "line_of_credit",
+      "name": "Line B",
+      "creditLimitCents": 4000000,
+      "availableCreditCents": 4000000,
+      "outstandingBalanceCents": 0,
+      "apr": 0.095,
+      "creditFacility": "sbloc",
+      "creditTerms": {
+        "rateVariability": "variable",
+        "maxLtv": 0.5,
+        "collateralAccountIds": ["t10-brokerage"]
+      },
+      "institution": "Fictional Brokerage Credit",
+      "observation": {
+        "origin": "scenario",
+        "observedAt": "2026-10-24T00:00:00.000Z",
+        "verification": "estimated"
+      },
+      "includedInForecast": true,
+      "fundingEligible": true,
+      "executionEnabled": false
+    },
+    {
+      "id": "t10-card",
+      "personaId": "t10",
+      "kind": "credit_card",
+      "name": "Credit card",
+      "currentBalanceCents": 50000,
+      "statementBalanceCents": 50000,
+      "minimumDueCents": 2500,
+      "apr": 0.2499,
+      "dueDate": "2026-11-05",
+      "gracePeriodAssumed": true,
+      "creditFacility": "credit_card",
+      "institution": "Fictional Card Issuer",
+      "observation": {
+        "origin": "scenario",
+        "observedAt": "2026-10-24T00:00:00.000Z",
+        "verification": "confirmed"
+      },
+      "includedInForecast": true,
+      "fundingEligible": false,
+      "executionEnabled": false
+    }
+  ],
+  "obligations": [
+    {
+      "id": "t10-card-statement",
+      "type": "credit_card_statement",
+      "title": "Card statement",
+      "amountCents": 50000,
+      "dueDate": "2026-11-05",
+      "status": "upcoming",
+      "verified": true,
+      "accountId": "t10-card",
+      "minimumPaymentCents": 2500
+    },
+    {
+      "id": "t10-purchase",
+      "type": "purchase",
+      "title": "Purchase",
+      "amountCents": 5000000,
+      "dueDate": "2026-12-23",
+      "status": "upcoming",
+      "verified": true
+    }
+  ],
+  "policy": {
+    "checkingFloorCents": 50000,
+    "savingsFloorCents": 0,
+    "requireApprovalForEveryTransfer": true,
+    "allowSales": false,
+    "allowBorrowing": true,
+    "protectRetirementAccounts": true,
+    "paymentBufferDays": 2,
+    "notifyThresholdCents": 0
+  }
+}

@@ -1,0 +1,61 @@
+{
+  "schemaVersion": "2026-10-24.1",
+  "asOfDate": "2026-10-24",
+  "holdings": [],
+  "properties": [],
+  "inflows": [],
+  "transactions": [],
+  "hypotheticalFacilities": [
+    {
+      "id": "t05-heloc-hypothetical",
+      "kind": "hypothetical_heloc",
+      "title": "Hypothetical HELOC",
+      "disclosure": "Not an existing facility—requires application",
+      "eligibleForDueDateFeasibility": false,
+      "scenarioOnly": true
+    }
+  ],
+  "id": "t05",
+  "displayName": "T05 No capacity",
+  "scenarioLabel": "T05",
+  "summary": "Checking surplus cannot cover a $5,000 bill due 2026-11-16. The only other instrument is a hypothetical HELOC, which must stay excluded.",
+  "accounts": [
+    {
+      "id": "t05-checking",
+      "personaId": "t05",
+      "kind": "checking",
+      "name": "Checking",
+      "institution": "Fictional Community Bank",
+      "observation": {
+        "origin": "scenario",
+        "observedAt": "2026-10-24T00:00:00.000Z",
+        "verification": "confirmed"
+      },
+      "includedInForecast": true,
+      "fundingEligible": true,
+      "executionEnabled": false,
+      "balanceCents": 100000
+    }
+  ],
+  "obligations": [
+    {
+      "id": "t05-bill",
+      "type": "invoice",
+      "title": "Unfunded bill",
+      "amountCents": 500000,
+      "dueDate": "2026-11-16",
+      "status": "upcoming",
+      "verified": true
+    }
+  ],
+  "policy": {
+    "checkingFloorCents": 50000,
+    "savingsFloorCents": 0,
+    "requireApprovalForEveryTransfer": true,
+    "allowSales": false,
+    "allowBorrowing": false,
+    "protectRetirementAccounts": true,
+    "paymentBufferDays": 2,
+    "notifyThresholdCents": 0
+  }
+}

@@ -1,0 +1,93 @@
+{
+  "schemaVersion": "2026-10-24.1",
+  "asOfDate": "2026-10-24",
+  "holdings": [],
+  "properties": [],
+  "inflows": [],
+  "transactions": [],
+  "hypotheticalFacilities": [],
+  "id": "t03",
+  "displayName": "T03 Revolving card",
+  "scenarioLabel": "T03",
+  "summary": "A $3,000 statement due 2026-12-15 is already revolving: gracePeriodAssumed is false and APR is 24.99%. Paying on the next business day accrues less interest than waiting for the buffer.",
+  "accounts": [
+    {
+      "id": "t03-checking",
+      "personaId": "t03",
+      "kind": "checking",
+      "name": "Checking",
+      "institution": "Fictional Community Bank",
+      "observation": {
+        "origin": "scenario",
+        "observedAt": "2026-10-24T00:00:00.000Z",
+        "verification": "confirmed"
+      },
+      "includedInForecast": true,
+      "fundingEligible": true,
+      "executionEnabled": false,
+      "balanceCents": 800000
+    },
+    {
+      "id": "t03-savings",
+      "personaId": "t03",
+      "kind": "savings",
+      "name": "Savings",
+      "balanceCents": 500000,
+      "institution": "Fictional Community Bank",
+      "observation": {
+        "origin": "scenario",
+        "observedAt": "2026-10-24T00:00:00.000Z",
+        "verification": "confirmed"
+      },
+      "includedInForecast": true,
+      "fundingEligible": true,
+      "executionEnabled": false,
+      "apy": 0.01
+    },
+    {
+      "id": "t03-card",
+      "personaId": "t03",
+      "kind": "credit_card",
+      "name": "Credit card",
+      "currentBalanceCents": 300000,
+      "statementBalanceCents": 300000,
+      "minimumDueCents": 2500,
+      "apr": 0.2499,
+      "dueDate": "2026-12-15",
+      "gracePeriodAssumed": false,
+      "creditFacility": "credit_card",
+      "institution": "Fictional Card Issuer",
+      "observation": {
+        "origin": "scenario",
+        "observedAt": "2026-10-24T00:00:00.000Z",
+        "verification": "confirmed"
+      },
+      "includedInForecast": true,
+      "fundingEligible": false,
+      "executionEnabled": false
+    }
+  ],
+  "obligations": [
+    {
+      "id": "t03-card-statement",
+      "type": "credit_card_statement",
+      "title": "Card statement",
+      "amountCents": 300000,
+      "dueDate": "2026-12-15",
+      "status": "upcoming",
+      "verified": true,
+      "accountId": "t03-card",
+      "minimumPaymentCents": 2500
+    }
+  ],
+  "policy": {
+    "checkingFloorCents": 100000,
+    "savingsFloorCents": 100000,
+    "requireApprovalForEveryTransfer": true,
+    "allowSales": false,
+    "allowBorrowing": false,
+    "protectRetirementAccounts": true,
+    "paymentBufferDays": 2,
+    "notifyThresholdCents": 0
+  }
+}

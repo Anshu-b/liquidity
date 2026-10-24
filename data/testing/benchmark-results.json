@@ -1,0 +1,496 @@
+{
+  "generatedAt": "2026-10-24T00:00:00.000Z",
+  "scenarioAsOf": "2026-10-24",
+  "note": "generatedAt is the scenario instant, not the wall clock. costDeltaCents is omitted when either side is infeasible.",
+  "reserveCompliance": {
+    "feasiblePlans": 12,
+    "plansWithFloorBreach": 0,
+    "ratio": 1
+  },
+  "timeToReplan": {
+    "alexForecastHash": "0272829d03dee1c2",
+    "delayedForecastHash": "7e415bd243d44a11",
+    "hashesDiffer": true,
+    "elapsedMs": 20.468,
+    "onTimeSavingsTransferCents": 151900,
+    "delayedSavingsTransferCents": 370900
+  },
+  "fixtures": [
+    {
+      "id": "alex-on-time",
+      "status": "conditional",
+      "feasible": true,
+      "estimatedCostCents": 15,
+      "savingsTransferCents": 151900,
+      "floorBreaches": 0,
+      "elapsedMs": 4.392,
+      "baselines": [
+        {
+          "id": "checking_only",
+          "status": "infeasible",
+          "feasible": false,
+          "estimatedCostCents": null
+        },
+        {
+          "id": "checking_then_savings",
+          "status": "conditional",
+          "feasible": true,
+          "estimatedCostCents": 15,
+          "costDeltaCents": 0
+        },
+        {
+          "id": "fixed_due_date",
+          "status": "infeasible",
+          "feasible": false,
+          "estimatedCostCents": null
+        }
+      ]
+    },
+    {
+      "id": "alex-payroll-delayed",
+      "status": "needs_approval",
+      "feasible": true,
+      "estimatedCostCents": 39,
+      "savingsTransferCents": 370900,
+      "floorBreaches": 0,
+      "elapsedMs": 5.001,
+      "baselines": [
+        {
+          "id": "checking_only",
+          "status": "infeasible",
+          "feasible": false,
+          "estimatedCostCents": null
+        },
+        {
+          "id": "checking_then_savings",
+          "status": "needs_approval",
+          "feasible": true,
+          "estimatedCostCents": 39,
+          "costDeltaCents": 0
+        },
+        {
+          "id": "fixed_due_date",
+          "status": "infeasible",
+          "feasible": false,
+          "estimatedCostCents": null
+        }
+      ]
+    },
+    {
+      "id": "jordan",
+      "status": "needs_approval",
+      "feasible": true,
+      "estimatedCostCents": 17000,
+      "savingsTransferCents": 300000,
+      "floorBreaches": 0,
+      "elapsedMs": 8.324,
+      "baselines": [
+        {
+          "id": "checking_only",
+          "status": "infeasible",
+          "feasible": false,
+          "estimatedCostCents": null
+        },
+        {
+          "id": "checking_then_savings",
+          "status": "infeasible",
+          "feasible": false,
+          "estimatedCostCents": null
+        },
+        {
+          "id": "fixed_due_date",
+          "status": "infeasible",
+          "feasible": false,
+          "estimatedCostCents": null
+        }
+      ]
+    },
+    {
+      "id": "jordan-stress-25",
+      "status": "needs_approval",
+      "feasible": true,
+      "estimatedCostCents": 0,
+      "savingsTransferCents": 300000,
+      "floorBreaches": 0,
+      "elapsedMs": 5.178,
+      "baselines": [
+        {
+          "id": "checking_only",
+          "status": "infeasible",
+          "feasible": false,
+          "estimatedCostCents": null
+        },
+        {
+          "id": "checking_then_savings",
+          "status": "infeasible",
+          "feasible": false,
+          "estimatedCostCents": null
+        },
+        {
+          "id": "fixed_due_date",
+          "status": "infeasible",
+          "feasible": false,
+          "estimatedCostCents": null
+        }
+      ]
+    },
+    {
+      "id": "t01",
+      "status": "needs_approval",
+      "feasible": true,
+      "estimatedCostCents": 0,
+      "savingsTransferCents": 0,
+      "floorBreaches": 0,
+      "elapsedMs": 2.942,
+      "baselines": [
+        {
+          "id": "checking_only",
+          "status": "needs_approval",
+          "feasible": true,
+          "estimatedCostCents": 0,
+          "costDeltaCents": 0
+        },
+        {
+          "id": "checking_then_savings",
+          "status": "needs_approval",
+          "feasible": true,
+          "estimatedCostCents": 0,
+          "costDeltaCents": 0
+        },
+        {
+          "id": "fixed_due_date",
+          "status": "infeasible",
+          "feasible": false,
+          "estimatedCostCents": null
+        }
+      ]
+    },
+    {
+      "id": "t02",
+      "status": "conditional",
+      "feasible": true,
+      "estimatedCostCents": 0,
+      "savingsTransferCents": 0,
+      "floorBreaches": 0,
+      "elapsedMs": 1.804,
+      "baselines": [
+        {
+          "id": "checking_only",
+          "status": "conditional",
+          "feasible": true,
+          "estimatedCostCents": 0,
+          "costDeltaCents": 0
+        },
+        {
+          "id": "checking_then_savings",
+          "status": "conditional",
+          "feasible": true,
+          "estimatedCostCents": 0,
+          "costDeltaCents": 0
+        },
+        {
+          "id": "fixed_due_date",
+          "status": "infeasible",
+          "feasible": false,
+          "estimatedCostCents": null
+        }
+      ]
+    },
+    {
+      "id": "t03",
+      "status": "needs_approval",
+      "feasible": true,
+      "estimatedCostCents": 411,
+      "savingsTransferCents": 0,
+      "floorBreaches": 0,
+      "elapsedMs": 2.894,
+      "baselines": [
+        {
+          "id": "checking_only",
+          "status": "needs_approval",
+          "feasible": true,
+          "estimatedCostCents": 9859,
+          "costDeltaCents": 9448
+        },
+        {
+          "id": "checking_then_savings",
+          "status": "needs_approval",
+          "feasible": true,
+          "estimatedCostCents": 9859,
+          "costDeltaCents": 9448
+        },
+        {
+          "id": "fixed_due_date",
+          "status": "infeasible",
+          "feasible": false,
+          "estimatedCostCents": null
+        }
+      ]
+    },
+    {
+      "id": "t04",
+      "status": "infeasible",
+      "feasible": false,
+      "estimatedCostCents": null,
+      "savingsTransferCents": 0,
+      "floorBreaches": 2,
+      "elapsedMs": 1.569,
+      "baselines": [
+        {
+          "id": "checking_only",
+          "status": "infeasible",
+          "feasible": false,
+          "estimatedCostCents": null
+        },
+        {
+          "id": "checking_then_savings",
+          "status": "infeasible",
+          "feasible": false,
+          "estimatedCostCents": null
+        },
+        {
+          "id": "fixed_due_date",
+          "status": "infeasible",
+          "feasible": false,
+          "estimatedCostCents": null
+        }
+      ]
+    },
+    {
+      "id": "t05",
+      "status": "infeasible",
+      "feasible": false,
+      "estimatedCostCents": null,
+      "savingsTransferCents": 0,
+      "floorBreaches": 2,
+      "elapsedMs": 1.74,
+      "baselines": [
+        {
+          "id": "checking_only",
+          "status": "infeasible",
+          "feasible": false,
+          "estimatedCostCents": null
+        },
+        {
+          "id": "checking_then_savings",
+          "status": "infeasible",
+          "feasible": false,
+          "estimatedCostCents": null
+        },
+        {
+          "id": "fixed_due_date",
+          "status": "infeasible",
+          "feasible": false,
+          "estimatedCostCents": null
+        }
+      ]
+    },
+    {
+      "id": "t06",
+      "status": "needs_approval",
+      "feasible": true,
+      "estimatedCostCents": 7125,
+      "savingsTransferCents": 0,
+      "floorBreaches": 0,
+      "elapsedMs": 2.151,
+      "baselines": [
+        {
+          "id": "checking_only",
+          "status": "infeasible",
+          "feasible": false,
+          "estimatedCostCents": null
+        },
+        {
+          "id": "checking_then_savings",
+          "status": "infeasible",
+          "feasible": false,
+          "estimatedCostCents": null
+        },
+        {
+          "id": "fixed_due_date",
+          "status": "infeasible",
+          "feasible": false,
+          "estimatedCostCents": null
+        }
+      ]
+    },
+    {
+      "id": "t07",
+      "status": "needs_approval",
+      "feasible": true,
+      "estimatedCostCents": 0,
+      "savingsTransferCents": 0,
+      "floorBreaches": 0,
+      "elapsedMs": 2.391,
+      "baselines": [
+        {
+          "id": "checking_only",
+          "status": "infeasible",
+          "feasible": false,
+          "estimatedCostCents": null
+        },
+        {
+          "id": "checking_then_savings",
+          "status": "infeasible",
+          "feasible": false,
+          "estimatedCostCents": null
+        },
+        {
+          "id": "fixed_due_date",
+          "status": "infeasible",
+          "feasible": false,
+          "estimatedCostCents": null
+        }
+      ]
+    },
+    {
+      "id": "t08",
+      "status": "needs_approval",
+      "feasible": true,
+      "estimatedCostCents": 0,
+      "savingsTransferCents": 0,
+      "floorBreaches": 0,
+      "elapsedMs": 2.631,
+      "baselines": [
+        {
+          "id": "checking_only",
+          "status": "infeasible",
+          "feasible": false,
+          "estimatedCostCents": null
+        },
+        {
+          "id": "checking_then_savings",
+          "status": "infeasible",
+          "feasible": false,
+          "estimatedCostCents": null
+        },
+        {
+          "id": "fixed_due_date",
+          "status": "infeasible",
+          "feasible": false,
+          "estimatedCostCents": null
+        }
+      ]
+    },
+    {
+      "id": "t09",
+      "status": "infeasible",
+      "feasible": false,
+      "estimatedCostCents": null,
+      "savingsTransferCents": 0,
+      "floorBreaches": 2,
+      "elapsedMs": 2.383,
+      "baselines": [
+        {
+          "id": "checking_only",
+          "status": "infeasible",
+          "feasible": false,
+          "estimatedCostCents": null
+        },
+        {
+          "id": "checking_then_savings",
+          "status": "infeasible",
+          "feasible": false,
+          "estimatedCostCents": null
+        },
+        {
+          "id": "fixed_due_date",
+          "status": "infeasible",
+          "feasible": false,
+          "estimatedCostCents": null
+        }
+      ]
+    },
+    {
+      "id": "t10",
+      "status": "conditional",
+      "feasible": true,
+      "estimatedCostCents": 0,
+      "savingsTransferCents": 0,
+      "floorBreaches": 0,
+      "elapsedMs": 3.072,
+      "baselines": [
+        {
+          "id": "checking_only",
+          "status": "conditional",
+          "feasible": true,
+          "estimatedCostCents": 0,
+          "costDeltaCents": 0
+        },
+        {
+          "id": "checking_then_savings",
+          "status": "conditional",
+          "feasible": true,
+          "estimatedCostCents": 0,
+          "costDeltaCents": 0
+        },
+        {
+          "id": "fixed_due_date",
+          "status": "infeasible",
+          "feasible": false,
+          "estimatedCostCents": null
+        }
+      ]
+    },
+    {
+      "id": "t11",
+      "status": "infeasible",
+      "feasible": false,
+      "estimatedCostCents": null,
+      "savingsTransferCents": 0,
+      "floorBreaches": 0,
+      "elapsedMs": 0.267,
+      "baselines": [
+        {
+          "id": "checking_only",
+          "status": "infeasible",
+          "feasible": false,
+          "estimatedCostCents": null
+        },
+        {
+          "id": "checking_then_savings",
+          "status": "infeasible",
+          "feasible": false,
+          "estimatedCostCents": null
+        },
+        {
+          "id": "fixed_due_date",
+          "status": "infeasible",
+          "feasible": false,
+          "estimatedCostCents": null
+        }
+      ]
+    },
+    {
+      "id": "t12",
+      "status": "needs_approval",
+      "feasible": true,
+      "estimatedCostCents": 0,
+      "savingsTransferCents": 0,
+      "floorBreaches": 0,
+      "elapsedMs": 3.797,
+      "baselines": [
+        {
+          "id": "checking_only",
+          "status": "needs_approval",
+          "feasible": true,
+          "estimatedCostCents": 0,
+          "costDeltaCents": 0
+        },
+        {
+          "id": "checking_then_savings",
+          "status": "needs_approval",
+          "feasible": true,
+          "estimatedCostCents": 0,
+          "costDeltaCents": 0
+        },
+        {
+          "id": "fixed_due_date",
+          "status": "infeasible",
+          "feasible": false,
+          "estimatedCostCents": null
+        }
+      ]
+    }
+  ]
+}

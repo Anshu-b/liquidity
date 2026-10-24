@@ -1,0 +1,92 @@
+{
+  "schemaVersion": "2026-10-24.1",
+  "asOfDate": "2026-10-24",
+  "holdings": [
+    {
+      "id": "t11-holding",
+      "accountId": "t11-brokerage",
+      "assetKind": "etf",
+      "symbol": "SCN-STALE",
+      "units": "100",
+      "unitPriceCents": 10000,
+      "estimatedMarketValueCents": 1000000,
+      "lots": [
+        {
+          "id": "t11-lot",
+          "acquiredOn": "2021-04-12",
+          "quantity": "100",
+          "remainingCostBasisCents": 1000000,
+          "eligibleForSpecificIdentification": true
+        }
+      ],
+      "collateralPledged": false,
+      "observation": {
+        "origin": "scenario",
+        "observedAt": "2026-10-24T00:00:00.000Z",
+        "verification": "stale"
+      }
+    }
+  ],
+  "properties": [],
+  "inflows": [],
+  "transactions": [],
+  "hypotheticalFacilities": [],
+  "id": "t11",
+  "displayName": "T11 Stale inputs",
+  "scenarioLabel": "T11",
+  "summary": "Checking balance is omitted and its verification is unavailable. The brokerage mark is stale. The engine must not invent a safe-to-spend figure.",
+  "accounts": [
+    {
+      "id": "t11-checking",
+      "personaId": "t11",
+      "kind": "checking",
+      "name": "Checking",
+      "institution": "Fictional Community Bank",
+      "observation": {
+        "origin": "scenario",
+        "observedAt": "2026-10-24T00:00:00.000Z",
+        "verification": "unavailable"
+      },
+      "includedInForecast": true,
+      "fundingEligible": true,
+      "executionEnabled": false
+    },
+    {
+      "id": "t11-brokerage",
+      "personaId": "t11",
+      "kind": "brokerage",
+      "name": "Brokerage",
+      "marketValueCents": 1000000,
+      "institution": "Fictional Brokerage",
+      "observation": {
+        "origin": "scenario",
+        "observedAt": "2026-10-24T00:00:00.000Z",
+        "verification": "estimated"
+      },
+      "includedInForecast": true,
+      "fundingEligible": true,
+      "executionEnabled": false
+    }
+  ],
+  "obligations": [
+    {
+      "id": "t11-rent",
+      "type": "rent",
+      "title": "Rent",
+      "amountCents": 10000,
+      "dueDate": "2026-11-16",
+      "status": "upcoming",
+      "verified": true
+    }
+  ],
+  "policy": {
+    "checkingFloorCents": 0,
+    "savingsFloorCents": 0,
+    "requireApprovalForEveryTransfer": true,
+    "allowSales": false,
+    "allowBorrowing": false,
+    "protectRetirementAccounts": true,
+    "paymentBufferDays": 2,
+    "notifyThresholdCents": 0
+  }
+}

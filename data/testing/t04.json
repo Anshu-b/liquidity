@@ -1,0 +1,69 @@
+{
+  "schemaVersion": "2026-10-24.1",
+  "asOfDate": "2026-10-24",
+  "holdings": [],
+  "properties": [],
+  "inflows": [],
+  "transactions": [],
+  "hypotheticalFacilities": [],
+  "id": "t04",
+  "displayName": "T04 Transfer lag",
+  "scenarioLabel": "T04",
+  "summary": "A $5,000 bill is due 2026-10-26. The two-business-day buffer already elapsed on 2026-10-22. Savings cannot settle before that due date, so a late transfer does not fund it.",
+  "accounts": [
+    {
+      "id": "t04-checking",
+      "personaId": "t04",
+      "kind": "checking",
+      "name": "Checking",
+      "institution": "Fictional Community Bank",
+      "observation": {
+        "origin": "scenario",
+        "observedAt": "2026-10-24T00:00:00.000Z",
+        "verification": "confirmed"
+      },
+      "includedInForecast": true,
+      "fundingEligible": true,
+      "executionEnabled": false,
+      "balanceCents": 10000
+    },
+    {
+      "id": "t04-savings",
+      "personaId": "t04",
+      "kind": "savings",
+      "name": "Savings",
+      "balanceCents": 5000000,
+      "institution": "Fictional Community Bank",
+      "observation": {
+        "origin": "scenario",
+        "observedAt": "2026-10-24T00:00:00.000Z",
+        "verification": "confirmed"
+      },
+      "includedInForecast": true,
+      "fundingEligible": true,
+      "executionEnabled": false,
+      "apy": 0.0375
+    }
+  ],
+  "obligations": [
+    {
+      "id": "t04-bill",
+      "type": "invoice",
+      "title": "Due tomorrow",
+      "amountCents": 500000,
+      "dueDate": "2026-10-26",
+      "status": "upcoming",
+      "verified": true
+    }
+  ],
+  "policy": {
+    "checkingFloorCents": 0,
+    "savingsFloorCents": 100000,
+    "requireApprovalForEveryTransfer": true,
+    "allowSales": false,
+    "allowBorrowing": false,
+    "protectRetirementAccounts": true,
+    "paymentBufferDays": 2,
+    "notifyThresholdCents": 0
+  }
+}

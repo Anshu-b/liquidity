@@ -1,0 +1,117 @@
+{
+  "schemaVersion": "2026-10-24.1",
+  "asOfDate": "2026-10-24",
+  "holdings": [
+    {
+      "id": "t06-holding-low",
+      "accountId": "t06-brokerage",
+      "assetKind": "etf",
+      "symbol": "SCN-LOW",
+      "units": "100",
+      "unitPriceCents": 20000,
+      "estimatedMarketValueCents": 2000000,
+      "lots": [
+        {
+          "id": "t06-lot-low",
+          "acquiredOn": "2021-04-12",
+          "quantity": "100",
+          "remainingCostBasisCents": 1900000,
+          "eligibleForSpecificIdentification": true
+        }
+      ],
+      "collateralPledged": false,
+      "observation": {
+        "origin": "scenario",
+        "observedAt": "2026-10-24T00:00:00.000Z",
+        "verification": "estimated"
+      }
+    },
+    {
+      "id": "t06-holding-high",
+      "accountId": "t06-brokerage",
+      "assetKind": "etf",
+      "symbol": "SCN-HIGH",
+      "units": "100",
+      "unitPriceCents": 20000,
+      "estimatedMarketValueCents": 2000000,
+      "lots": [
+        {
+          "id": "t06-lot-high",
+          "acquiredOn": "2021-04-12",
+          "quantity": "100",
+          "remainingCostBasisCents": 500000,
+          "eligibleForSpecificIdentification": true
+        }
+      ],
+      "collateralPledged": false,
+      "observation": {
+        "origin": "scenario",
+        "observedAt": "2026-10-24T00:00:00.000Z",
+        "verification": "estimated"
+      }
+    }
+  ],
+  "properties": [],
+  "inflows": [],
+  "transactions": [],
+  "hypotheticalFacilities": [],
+  "id": "t06",
+  "displayName": "T06 Embedded gain",
+  "scenarioLabel": "T06",
+  "summary": "A $10,000 purchase on 2026-12-23. Two $20,000 lots: low embedded gain (basis $19,000) and high embedded gain (basis $5,000). Specific-lot order should sell the lower-tax lot. Basis is not the tax.",
+  "accounts": [
+    {
+      "id": "t06-checking",
+      "personaId": "t06",
+      "kind": "checking",
+      "name": "Checking",
+      "institution": "Fictional Community Bank",
+      "observation": {
+        "origin": "scenario",
+        "observedAt": "2026-10-24T00:00:00.000Z",
+        "verification": "confirmed"
+      },
+      "includedInForecast": true,
+      "fundingEligible": true,
+      "executionEnabled": false,
+      "balanceCents": 100000
+    },
+    {
+      "id": "t06-brokerage",
+      "personaId": "t06",
+      "kind": "brokerage",
+      "name": "Brokerage",
+      "marketValueCents": 4000000,
+      "institution": "Fictional Brokerage",
+      "observation": {
+        "origin": "scenario",
+        "observedAt": "2026-10-24T00:00:00.000Z",
+        "verification": "estimated"
+      },
+      "includedInForecast": true,
+      "fundingEligible": true,
+      "executionEnabled": false
+    }
+  ],
+  "obligations": [
+    {
+      "id": "t06-purchase",
+      "type": "purchase",
+      "title": "Purchase",
+      "amountCents": 1000000,
+      "dueDate": "2026-12-23",
+      "status": "upcoming",
+      "verified": true
+    }
+  ],
+  "policy": {
+    "checkingFloorCents": 50000,
+    "savingsFloorCents": 0,
+    "requireApprovalForEveryTransfer": true,
+    "allowSales": true,
+    "allowBorrowing": false,
+    "protectRetirementAccounts": true,
+    "paymentBufferDays": 2,
+    "notifyThresholdCents": 0
+  }
+}
