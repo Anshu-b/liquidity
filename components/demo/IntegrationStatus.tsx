@@ -42,6 +42,7 @@ export function IntegrationStatus({
         <StatusPill label={presentation.label} tone={presentation.tone} />
       </div>
       <p className={bodyClass}>{health.purpose}</p>
+      <p className={bodyClass}>Provenance: {health.provenance === "live" ? "live" : "fixture"}</p>
     </div>
   );
 }

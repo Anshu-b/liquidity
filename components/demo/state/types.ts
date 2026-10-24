@@ -90,6 +90,36 @@ export type DemoAction =
     }
   | { type: "ask"; promptId: string };
 
+/**
+ * UI flags for the wired demo.
+ * Dollar totals are not stored here. They come from the plan response.
+ */
+export interface LiveChrome {
+  personaId: DemoPersonaId;
+  section: DemoSection;
+  stressMenuOpen: boolean;
+  helpOpen: boolean;
+  approvalOpen: boolean;
+  replanPulse: boolean;
+  /** True after the presenter delays payroll. The engine applies the eight days. */
+  payrollDelayed: boolean;
+  emergency: boolean;
+  decision: PlanDecision;
+  jordan: JordanDemoState;
+  askPromptId: string | null;
+  /** True once `market_drop_25pct` has been recorded. The control can still turn off. */
+  marketDropRecorded: boolean;
+  /** Last assistant reply. Provenance is `fixture` or `live`. The answer is not a plan. */
+  assistant: {
+    promptId: string;
+    provenance: "live" | "fixture";
+    modelStatus: "completed" | "unavailable" | "timed_out";
+    answer: string;
+    evidence: string[];
+    fallbackReason?: string;
+  } | null;
+}
+
 /** Numbers the initial state needs from the Jordan oracle. Not Alex funding totals. */
 export interface DemoSeedContext {
   jordanNeedCents: number;

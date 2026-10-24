@@ -10,7 +10,7 @@ benchmark or a finished provider check.
 | `validate-seeds.ts`      | `pnpm validate-seeds`   | 0 when the oracles match, 1 otherwise.                                                                     |
 | `credentials-check.ts`   | `pnpm check:providers`  | 0. Prints `SET` or `MISSING` only. `--strict` exits 1 if a sponsor-path variable is missing.               |
 | `smoke-providers.ts`     | `pnpm smoke:providers`  | 0 when each configured provider passes or is skipped. 1 when a live call fails. Not part of `pnpm verify`. |
-| `integration-pending.ts` | `pnpm test:integration` | 2. Agent E replaces this with a real suite.                                                                |
+| `integration-pending.ts` | `pnpm test:integration` | 0 when `tests/integration` passes. Not a live provider pass.                                               |
 | `benchmark.ts`           | `pnpm benchmark`        | 0. Writes `data/testing/benchmark-results.json`.                                                           |
 | `reset-demo.ts`          | `pnpm reset-demo`       | 2. Agent B and E reset a session. This script deletes nothing.                                             |
 | `evidence-report.ts`     | `pnpm evidence-report`  | 2. Nothing is written.                                                                                     |

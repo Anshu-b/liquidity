@@ -1,0 +1,178 @@
+/**
+ * @module
+ * In-process Convex gateway.
+ *
+ * Runs the same modules `convex/` exports, through `convex-test`. No network
+ * and no deploy key. The Next server uses one instance when the configured
+ * deployment does not export the functions. Tests pass `isolated: true`.
+ */
+import { defineTestApp } from "convex-test";
+import schema from "@/convex/schema";
+import * as actions from "@/convex/actions";
+import * as audit from "@/convex/audit";
+import * as personas from "@/convex/personas";
+import * as plans from "@/convex/plans";
+import * as providers from "@/convex/providers";
+import * as scenarios from "@/convex/scenarios";
+import * as sessions from "@/convex/sessions";
+import * as workspace from "@/convex/workspace";
+import type { AuditEvent, DemoPersonaId } from "@/lib/contracts";
+import { auditEventSchema } from "@/lib/contracts";
+import type { ConvexGateway, GatewaySession } from "@/lib/api/gateway";
+import { asDenial, rethrowGateway, toStoredPlan } from "@/app/api/_lib/convexArgs";
+import { parseGatewayWorkspace } from "@/app/api/_lib/parseWorkspace";
+
+const { api, createTest } = defineTestApp({ schema }).defineModules({
+  actions,
+  audit,
+  personas,
+  plans,
+  providers,
+  scenarios,
+  sessions,
+  workspace,
+});
+
+type TestClient = ReturnType<typeof createTest>;
+
+const MEMORY_KEY = "__liquidityMemoryConvex";
+
+function sharedClient(): TestClient {
+  const holder = globalThis as unknown as Record<string, TestClient | undefined>;
+  const existing = holder[MEMORY_KEY];
+  if (existing) return existing;
+  const created = createTest();
+  holder[MEMORY_KEY] = created;
+  return created;
+}
+
+/**
+ * Builds a gateway over `convex-test`.
+ *
+ * @param options.isolated - When true, the data is a fresh backend. The server
+ *   singleton is used when this is omitted or false.
+ * @returns A gateway whose `mode` is `memory`.
+ * Side effects: the shared instance keeps rows until the process exits.
+ */
+export function createMemoryGateway(options?: { isolated?: boolean }): ConvexGateway {
+  const client = options?.isolated ? createTest() : sharedClient();
+  return bindMemory(client);
+}
+
+function bindMemory(client: TestClient): ConvexGateway {
+  return {
+    mode: "memory",
+    convexUrl: null,
+
+    async createSession(personaId: DemoPersonaId) {
+      const result: unknown = await client.mutation(api.sessions.createDemoSession, { personaId });
+      const denial = asDenial(result);
+      if (denial) return denial;
+      return result as Awaited<ReturnType<ConvexGateway["createSession"]>>;
+    },
+
+    async readSession(session: GatewaySession) {
+      try {
+        return await client.query(api.sessions.readDemoSession, session);
+      } catch (error) {
+        rethrowGateway(error);
+      }
+    },
+
+    async resetSession(session, expectedSnapshotVersion) {
+      const result: unknown = await client.mutation(api.sessions.resetDemoSession, {
+        ...session,
+        expectedSnapshotVersion,
+      });
+      return (asDenial(result) ?? result) as Awaited<ReturnType<ConvexGateway["resetSession"]>>;
+    },
+
+    async getWorkspace(session) {
+      try {
+        const raw: unknown = await client.query(api.workspace.getWorkspaceSnapshot, session);
+        return parseGatewayWorkspace(raw);
+      } catch (error) {
+        rethrowGateway(error);
+      }
+    },
+
+    async injectScenario(session, expectedSnapshotVersion, event) {
+      const result: unknown = await client.mutation(api.scenarios.injectScenarioEvent, {
+        ...session,
+        expectedSnapshotVersion,
+        event,
+      });
+      return (asDenial(result) ?? result) as Awaited<ReturnType<ConvexGateway["injectScenario"]>>;
+    },
+
+    async storePlan(session, expectedSnapshotVersion, plan, forecast, candidates) {
+      const result: unknown = await client.mutation(api.plans.storeFundingPlan, {
+        ...session,
+        expectedSnapshotVersion,
+        plan: toStoredPlan(plan, forecast),
+        candidates: candidates.map((candidate) => toStoredPlan(candidate, [])),
+      });
+      return (asDenial(result) ?? result) as Awaited<ReturnType<ConvexGateway["storePlan"]>>;
+    },
+
+    async createWorkItem(session, expectedSnapshotVersion, title, obligationIds, planId) {
+      const result: unknown = await client.mutation(api.actions.createWorkItem, {
+        ...session,
+        expectedSnapshotVersion,
+        title,
+        obligationIds,
+        planId,
+      });
+      return (asDenial(result) ?? result) as Awaited<ReturnType<ConvexGateway["createWorkItem"]>>;
+    },
+
+    async transitionWorkItem(session, input) {
+      const result: unknown = await client.mutation(api.actions.transitionWorkItem, {
+        ...session,
+        ...input,
+      });
+      return (asDenial(result) ?? result) as Awaited<
+        ReturnType<ConvexGateway["transitionWorkItem"]>
+      >;
+    },
+
+    async appendNote(session, input) {
+      const result: unknown = await client.mutation(api.audit.appendAuditEvent, {
+        ...session,
+        ...input,
+      });
+      return (asDenial(result) ?? result) as Awaited<ReturnType<ConvexGateway["appendNote"]>>;
+    },
+
+    async listAudit(session) {
+      try {
+        const raw: unknown = await client.query(api.audit.listAuditEvents, session);
+        const parsed = raw as { events: unknown; chainIntact: boolean };
+        return {
+          events: auditEventSchema.array().parse(parsed.events) as AuditEvent[],
+          chainIntact: parsed.chainIntact,
+        };
+      } catch (error) {
+        rethrowGateway(error);
+      }
+    },
+
+    async startProviderRun(session, input) {
+      const result: unknown = await client.mutation(api.providers.startProviderRun, {
+        ...session,
+        ...input,
+      });
+      return (asDenial(result) ?? result) as Awaited<ReturnType<ConvexGateway["startProviderRun"]>>;
+    },
+
+    async finishProviderRun(session, input) {
+      const result: unknown = await client.mutation(api.providers.finishProviderRun, {
+        ...session,
+        ...input,
+      });
+      return (asDenial(result) ?? result) as Awaited<
+        ReturnType<ConvexGateway["finishProviderRun"]>
+      >;
+    },
+  };
+}

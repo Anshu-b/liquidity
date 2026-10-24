@@ -10,6 +10,9 @@ import type { NextConfig } from "next";
 const nextConfig: NextConfig = {
   reactStrictMode: true,
   poweredByHeader: false,
+  // The in-memory gateway runs `convex-test` inside route handlers when the
+  // deployment does not export functions. Leave both packages unbundled.
+  serverExternalPackages: ["convex", "convex-test"],
   // `next dev` allows localhost and blocks 127.0.0.1 as a cross-origin
   // dev host. The README and Playwright use 127.0.0.1. Without this
   // entry the document renders, the client bundle never hydrates, and
