@@ -1,7 +1,7 @@
 /**
  * @module
  * Demo route `/demo`.
- * The default screen is Jeronimo's party story. Ishayu's Capital Studio is
+ * The default screen is Jeronimo's group dinner. Ishayu's Capital Studio is
  * `?persona=ishayu` or `?studio=ishayu`. `?persona=jordan` and `?studio=jordan`
  * open the same screen. `?persona=alex` and `?presenter=1` fall through to Jeronimo.
  */
@@ -12,7 +12,7 @@ import { JeronimoDemo } from "@/components/jeronimo/JeronimoDemo";
 export const metadata: Metadata = {
   title: "Demo",
   description:
-    "Jeronimo's fictional party purchase, plus Ishayu's Capital Studio. No real money moves.",
+    "Jeronimo's fictional group dinner at BJ's Restaurant & Brewhouse, and Ishayu's Capital Studio. No real money moves.",
 };
 
 /**
