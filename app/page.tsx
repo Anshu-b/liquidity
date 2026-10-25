@@ -12,6 +12,7 @@ import { ScenarioCards } from "@/components/landing/ScenarioCards";
 import { TrustSection } from "@/components/landing/TrustSection";
 import { WorkflowStory } from "@/components/landing/WorkflowStory";
 import { formatAnnualRate, formatShortDate } from "@/components/landing/format";
+import { illustrativeTaxFacts, taxAdviceAnswer } from "@/app/illustrativeTaxCopy";
 import { alexOracle, alexPersona, jordanOracle } from "@/lib/demo";
 
 export const metadata: Metadata = {
@@ -59,7 +60,7 @@ export default function HomePage() {
         }}
       />
       <TrustSection />
-      <AudienceFaq />
+      <AudienceFaq taxAnswer={taxAdviceAnswer(illustrativeTaxFacts())} />
       <ClosingCta />
       <Footer />
     </>

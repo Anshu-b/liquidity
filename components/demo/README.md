@@ -115,30 +115,30 @@ Ignored while an input, textarea, or select is focused. Also ignored with a modi
 
 ## Components
 
-| File                       | Props                                               | What to edit                                                                  |
-| -------------------------- | --------------------------------------------------- | ----------------------------------------------------------------------------- |
-| `DemoApp.tsx`              | `DemoControllerInput` (both seeds and both oracles) | Wiring only.                                                                  |
-| `DemoShell.tsx`            | `model`, `dispatch`, `children`                     | Sidebar, top bar, mobile tabs.                                                |
-| `PersonaSwitch.tsx`        | `personaId`, `onSelect`                             | Alex and Jordan only. Do not add T01–T12.                                     |
-| `ScenarioToolbar.tsx`      | `model`, `dispatch`                                 | Menu chrome. Labels come from `model.stressItems`.                            |
-| `AutopilotSection.tsx`     | `autopilot`, `emergencyNote`, `dispatch`            | Section layout.                                                               |
-| `AccountGrid.tsx`          | `accounts`                                          | Four tiles.                                                                   |
-| `CashForecast.tsx`         | `forecast`                                          | SVG scale only. Do not invent points here.                                    |
-| `ObligationsPanel.tsx`     | `rows`, `total`                                     | Bill list.                                                                    |
-| `PlanCard.tsx`             | `autopilot`                                         | Funding total. `data-testid="funding-total"` lives here.                      |
-| `FundingStack.tsx`         | `works`, `pulse`                                    | The flow graphic.                                                             |
-| `StrategyComparison.tsx`   | `strategies`, optional `heading`                    | Shared by Autopilot and Capital Studio.                                       |
-| `AgentPanel.tsx`           | `autopilot`                                         | Safe-to-spend gap and the CREAO chip.                                         |
-| `ApprovalDrawer.tsx`       | `approval`, `dispatch`                              | Dialog. Approve dispatches `approve`.                                         |
-| `CapitalStudioSection.tsx` | `capital`, `dispatch`                               | Jordan. Inputs mark the form dirty and do not reprice.                        |
-| `AssetPanel.tsx`           | `assets`                                            | Left column. Property badge says not spendable.                               |
-| `ValuationBadge.tsx`       | `method`, `date`                                    | Method and date only.                                                         |
-| `ActivitySection.tsx`      | `activity`, `dispatch`                              | Audit plus proof.                                                             |
-| `AuditTimeline.tsx`        | `rows`                                              | Newest first. `data-testid="audit-log"`.                                      |
-| `AskPanel.tsx`             | `ask`, `dispatch`                                   | Three prompts. Answers are quotations, not Claude.                            |
-| `IntegrationStatus.tsx`    | `health`, optional `tone`                           | "Connected" only when `status` is `connected` and `liveCallVerified` is true. |
-| `ShortcutHelp.tsx`         | `open`, `dispatch`                                  | The key card.                                                                 |
-| `MoneyFigure.tsx`          | cents, size, tone, label                            | Null renders "Not computed".                                                  |
+| File                       | Props                                               | What to edit                                                                            |
+| -------------------------- | --------------------------------------------------- | --------------------------------------------------------------------------------------- |
+| `DemoApp.tsx`              | `DemoControllerInput` (both seeds and both oracles) | Wiring only.                                                                            |
+| `DemoShell.tsx`            | `model`, `dispatch`, `children`                     | Sidebar, top bar, mobile tabs.                                                          |
+| `PersonaSwitch.tsx`        | `personaId`, `onSelect`                             | Alex and Jordan only. Do not add T01–T12.                                               |
+| `ScenarioToolbar.tsx`      | `model`, `dispatch`                                 | Menu chrome. Labels come from `model.stressItems`.                                      |
+| `AutopilotSection.tsx`     | `autopilot`, `emergencyNote`, `dispatch`            | Section layout.                                                                         |
+| `AccountGrid.tsx`          | `accounts`                                          | Four tiles.                                                                             |
+| `CashForecast.tsx`         | `forecast`                                          | SVG scale only. Do not invent points here.                                              |
+| `ObligationsPanel.tsx`     | `rows`, `total`                                     | Bill list.                                                                              |
+| `PlanCard.tsx`             | `autopilot`                                         | Funding total. `data-testid="funding-total"` lives here.                                |
+| `FundingStack.tsx`         | `works`, `pulse`                                    | The flow graphic.                                                                       |
+| `StrategyComparison.tsx`   | `strategies`, optional `heading`                    | Shared by Autopilot and Capital Studio.                                                 |
+| `AgentPanel.tsx`           | `autopilot`                                         | Safe-to-spend gap and the CREAO chip.                                                   |
+| `ApprovalDrawer.tsx`       | `approval`, `dispatch`                              | Dialog. Approve dispatches `approve`.                                                   |
+| `CapitalStudioSection.tsx` | `capital`, `dispatch`, optional session fields      | Jordan. Inputs recompute a live session. The fixture fallback leaves costs unpublished. |
+| `AssetPanel.tsx`           | `assets`                                            | Left column. Property badge says not spendable.                                         |
+| `ValuationBadge.tsx`       | `method`, `date`                                    | Method and date only.                                                                   |
+| `ActivitySection.tsx`      | `activity`, `dispatch`                              | Audit plus proof.                                                                       |
+| `AuditTimeline.tsx`        | `rows`                                              | Newest first. `data-testid="audit-log"`.                                                |
+| `AskPanel.tsx`             | `ask`, `dispatch`                                   | Three prompts. Answers are quotations, not Claude.                                      |
+| `IntegrationStatus.tsx`    | `health`, optional `tone`                           | "Connected" only when `status` is `connected` and `liveCallVerified` is true.           |
+| `ShortcutHelp.tsx`         | `open`, `dispatch`                                  | The key card.                                                                           |
+| `MoneyFigure.tsx`          | cents, size, tone, label                            | Null renders "Not computed".                                                            |
 
 ## Adding or removing a section
 

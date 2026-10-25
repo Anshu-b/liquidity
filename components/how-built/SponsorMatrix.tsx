@@ -1,73 +1,101 @@
 /**
  * @module
- * One card per adapter. Status words match ProviderConnectionStatus.
- * Nothing here is marked connected.
+ * One card per adapter. Status words describe when that adapter can run.
+ * This page does not call health checks, and it does not say Connected.
  */
-import { StatusPill } from "@/components/ui";
+import { StatusPill, type StatusTone } from "@/components/ui";
 
-const SPONSORS = [
+const SPONSORS: readonly {
+  service: string;
+  status: string;
+  tone: StatusTone;
+  why: string;
+  operation: string;
+  reference: string;
+  simulated: string;
+}[] = [
   {
     service: "Claude",
+    status: "Live when verified",
+    tone: "attention",
     why: "Explain a plan a person can already see. It must not calculate or approve.",
-    operation: "None. Messages API was not called.",
-    reference: "No request id",
-    simulated: "Ask answers are deterministic quotations of fixture ids.",
+    operation: "Messages API when a key is set. Otherwise Ask quotes the plan's explanation facts.",
+    reference: "A live answer names its request. A fixture answer does not.",
+    simulated: "Fixture answers are deterministic quotations. They are labeled fixture.",
   },
   {
     service: "CREAO",
+    status: "Live when verified",
+    tone: "attention",
     why: "Investigate a broken plan without blocking approval.",
-    operation: "None. No v2 run was started.",
-    reference: "No run id",
-    simulated: "The demo shows a pending chip and an audit row that says the call was not sent.",
+    operation:
+      "A v2 run when a key and agent id are set. Otherwise the chip stays fixture or failed.",
+    reference: "A finished live run stores an external reference. A fixture does not.",
+    simulated: "A pending or fixture chip is not a completed agent run.",
   },
   {
     service: "Nessie",
+    status: "Live when verified",
+    tone: "attention",
     why: "Read a sandbox account and, after approval, post a transfer.",
-    operation: "None. No sandbox GET or POST.",
-    reference: "No provider reference",
-    simulated: "Approval withholds execution and labels the result simulation only.",
+    operation:
+      "Sandbox read and transfer only after a live acknowledgement. A missing credential stays not configured.",
+    reference: "A posted transfer names a provider reference. Simulation does not.",
+    simulated: "Approval without that acknowledgement is labeled simulation only.",
   },
   {
     service: "Convex",
+    status: "Memory or deployment",
+    tone: "attention",
     why: "Session-scoped accounts, plans, work items, and an append-only audit.",
-    operation: "None. No deployment and no generated client.",
-    reference: "No document id",
-    simulated: "A local reducer keeps the audit for the demo session.",
+    operation: "Session rows when a deployment URL is set. Otherwise the in-memory gateway.",
+    reference: "A deployment row has a document id. Memory does not claim one.",
+    simulated: "The in-memory gateway keeps the audit for the demo session and says so.",
   },
   {
     service: "CRS",
+    status: "Not configured",
+    tone: "neutral",
     why: "Optional credit context. Not required for the Alex path.",
-    operation: "None.",
+    operation: "Cut. No test credit report is read and no score is invented.",
     reference: "No report id",
     simulated: "Not simulated. The row stays unavailable.",
   },
   {
     service: "Auth0",
+    status: "Not configured",
+    tone: "neutral",
     why: "Optional sign-in. It must not gate /demo.",
-    operation: "None.",
+    operation: "Not wired. The demo stays anonymous.",
     reference: "No login callback",
-    simulated: "Not simulated. The demo stays anonymous.",
+    simulated: "Not simulated.",
   },
   {
     service: "Market prices",
-    why: "Optional marks for securities and crypto.",
-    operation: "None.",
-    reference: "No quote id",
-    simulated: "Jordan's marks are scenario assumptions, labeled as such.",
+    status: "Live when the gate is open",
+    tone: "attention",
+    why: "Optional daily bars for volatility. Sale marks stay the scenario seed.",
+    operation:
+      "Alpaca daily bars when the market-data gate is open and keys are set. Otherwise scenario marks.",
+    reference: "A live bar is labeled live. A seed mark is labeled scenario.",
+    simulated:
+      "Jordan's sale prices are scenario assumptions unless the value observation is live.",
   },
   {
     service: "FHFA",
+    status: "Not configured",
+    tone: "neutral",
     why: "Optional house-price index. Only with a sourced series.",
-    operation: "None. No index series is shipped.",
+    operation: "Cut. No house-price index is fetched.",
     reference: "No observation",
-    simulated: "The property uses valuation method scenario_assumption. No index ratio is applied.",
+    simulated: "The property uses valuation method scenario assumption. No index ratio is applied.",
   },
-] as const;
+];
 
 /**
  * Sponsor evidence grid.
  *
- * @returns Cards whose status is Not configured.
+ * @returns One card per adapter. CRS, Auth0, and FHFA stay not configured.
  * Side effects: none.
  */
 export function SponsorMatrix() {
@@ -78,15 +106,16 @@ export function SponsorMatrix() {
       </h2>
       <p className="mt-2 max-w-3xl text-sm leading-relaxed text-muted">
         Hyphenate, Visa, and Microsoft name challenge tracks. They are not runtime APIs in this
-        repository. The cards below are the adapters. A card is listed only to say it was not
-        called.
+        repository. Claude, CREAO, Nessie, and market prices run when their credentials and gates
+        are set. CRS, Auth0, and FHFA stay not configured. This page does not mark any card
+        Connected.
       </p>
       <ul className="mt-6 grid gap-3 md:grid-cols-2">
         {SPONSORS.map((sponsor) => (
           <li key={sponsor.service} className="rounded-2xl border border-line bg-surface p-5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h3 className="text-lg font-semibold text-ink">{sponsor.service}</h3>
-              <StatusPill label="Not configured" tone="neutral" />
+              <StatusPill label={sponsor.status} tone={sponsor.tone} />
             </div>
             <dl className="mt-4 space-y-2 text-sm">
               <div>

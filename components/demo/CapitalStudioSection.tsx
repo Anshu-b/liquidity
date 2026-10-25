@@ -8,6 +8,7 @@ import { LiquidationComparison } from "@/components/demo/LiquidationComparison";
 import { PortfolioGuardrails } from "@/components/demo/PortfolioGuardrails";
 import { MoneyFigure } from "@/components/demo/MoneyFigure";
 import { CountUpMoney } from "@/components/motion";
+import { PortfolioBreakdownPanel } from "@/components/demo/portfolio/PortfolioBreakdownPanel";
 import { StrategyComparison } from "@/components/demo/StrategyComparison";
 import { ValuationBadge } from "@/components/demo/ValuationBadge";
 import { eyebrowClass, panelClass } from "@/components/demo/chrome";
@@ -122,6 +123,17 @@ export function CapitalStudioSection({
             </label>
           </form>
         </header>
+        {liquidation ? (
+          <PortfolioBreakdownPanel
+            personaId={liquidation.personaId}
+            snapshotVersion={liquidation.snapshotVersion}
+            horizonDays={capital.horizonDays}
+            amountCents={capital.amountCents}
+            repaymentMonths={capital.repaymentMonths}
+            keepFloors={capital.keepFloors}
+            marketDrop={capital.stress.active}
+          />
+        ) : null}
         <StrategyComparison strategies={capital.strategies} heading="Ways to fund the need" />
         {capital.guardrails ? (
           <PortfolioGuardrails guardrails={capital.guardrails} dispatch={dispatch} />
@@ -129,15 +141,16 @@ export function CapitalStudioSection({
         <section className={`${panelClass} p-4 sm:p-5`}>
           <h3 className="text-base font-semibold text-ink">Common comparison</h3>
           <p className="mt-1 text-sm text-muted">
-            Loan interest versus a one-off illustrative tax cost needs a shared horizon. Those costs
-            are not in the oracle. Principal on a draw would remain owed, and collateral would move
-            with the market.
+            When the engine publishes a cash cost, illustrative federal tax on a sale is already
+            inside it. Tax drag repeats that component. It is not a second charge. Principal on a
+            draw would remain owed, and collateral would move with the market.
           </p>
           <table className="mt-4 w-full text-left text-sm">
             <thead>
               <tr className="text-muted">
                 <th className="py-2 font-medium">Strategy</th>
                 <th className="py-2 font-medium">Cash cost</th>
+                <th className="py-2 font-medium">Tax drag (included)</th>
                 <th className="py-2 font-medium">Risk</th>
                 <th className="py-2 font-medium">Status</th>
               </tr>
@@ -152,6 +165,17 @@ export function CapitalStudioSection({
                       size="sm"
                       label={`${row.strategy} cost`}
                     />
+                  </td>
+                  <td className="py-3 pr-3">
+                    {row.taxDragCents === null ? (
+                      <span className="text-muted">—</span>
+                    ) : (
+                      <MoneyFigure
+                        amountCents={row.taxDragCents}
+                        size="sm"
+                        label={`${row.strategy} tax drag`}
+                      />
+                    )}
                   </td>
                   <td className="py-3 pr-3 text-muted">{row.risk}</td>
                   <td className="py-3 text-muted">{row.status}</td>

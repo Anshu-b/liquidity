@@ -88,6 +88,11 @@ export interface StrategyColumnModel {
   body: string;
   tone: "selected" | "plain" | "excluded";
   cost: MoneySlot;
+  /**
+   * Illustrative federal tax already inside `cost` when the plan sells.
+   * Null when the plan does not sell. Zero is a computed tax of $0, not a gap.
+   */
+  taxDragCents: number | null;
 }
 
 export interface BannerModel {
@@ -165,6 +170,11 @@ export interface ComparisonRowModel {
   id: string;
   strategy: string;
   cost: MoneySlot;
+  /**
+   * Illustrative federal tax already inside `cost` when the plan sells.
+   * Null when the plan does not sell.
+   */
+  taxDragCents: number | null;
   risk: string;
   status: string;
   excluded: boolean;

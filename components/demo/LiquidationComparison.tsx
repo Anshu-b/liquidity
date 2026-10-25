@@ -12,6 +12,7 @@ import { Badge, Button } from "@/components/ui";
 import { HoldingRiskBadge } from "@/components/demo/HoldingRiskBadge";
 import { Shake, StaggerCard, StaggerGroup } from "@/components/motion";
 import { MoneyFigure } from "@/components/demo/MoneyFigure";
+import { TaxSummary, type TaxSummaryModel } from "@/components/demo/portfolio/TaxSummary";
 import {
   humanizeEngineText,
   policyErrorCopy,
@@ -58,6 +59,8 @@ interface CandidateView {
   softPolicyWarnings: string[];
   scoreExplanation: string[];
   simulated: true;
+  /** Present when the route attached an illustrative summary. Absent on an older payload. */
+  taxSummary?: unknown;
 }
 
 interface HoldingView {
@@ -343,6 +346,7 @@ export function LiquidationComparison({
                           {humanizeEngineText(code)}
                         </p>
                       ))}
+                      <CandidateTax value={candidate.taxSummary} />
                     </article>
                   </Shake>
                 </StaggerCard>
@@ -618,6 +622,31 @@ function provenancePriceWord(provenance: "fixture" | "live"): string {
  * @returns True when the fields the panel reads are present and fixture-tagged.
  * Side effects: none.
  */
+function CandidateTax({ value }: { value: unknown }) {
+  const summary = readTaxSummary(value);
+  if (!summary) return null;
+  return (
+    <div className="mt-3 border-t border-line pt-3">
+      <TaxSummary summary={summary} heading="Illustrative tax" />
+    </div>
+  );
+}
+
+/**
+ * @param value - Optional `taxSummary` on a liquidation candidate.
+ * @returns The summary when the fields the panel reads are present.
+ * Side effects: none.
+ */
+function readTaxSummary(value: unknown): TaxSummaryModel | null {
+  if (!value || typeof value !== "object") return null;
+  const row = value as Partial<TaxSummaryModel>;
+  if (typeof row.disclaimer !== "string" || !Array.isArray(row.lots)) return null;
+  if (typeof row.grossProceedsCents !== "number") return null;
+  if (typeof row.federalLongTermRate !== "number") return null;
+  if (typeof row.sizesToAfterTaxNet !== "boolean") return null;
+  return row as TaxSummaryModel;
+}
+
 function isAnalysis(payload: unknown): payload is AnalysisView {
   if (!payload || typeof payload !== "object") return false;
   const row = payload as Partial<AnalysisView>;

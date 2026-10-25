@@ -60,6 +60,16 @@ export function StrategyComparison({
                   label={`${strategy.title} cost`}
                 />
               </div>
+              {strategy.taxDragCents !== null ? (
+                <p className="mt-2 text-sm text-muted" data-testid="tax-drag">
+                  Tax drag (included){" "}
+                  <MoneyFigure
+                    amountCents={strategy.taxDragCents}
+                    size="sm"
+                    label={`${strategy.title} tax drag`}
+                  />
+                </p>
+              ) : null}
               <p className="mt-2 text-sm leading-relaxed text-muted">{strategy.body}</p>
               <p className="mt-3 text-xs text-muted">{strategy.cost.note}</p>
             </StaggerItem>
