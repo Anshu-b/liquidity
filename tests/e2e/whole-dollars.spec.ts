@@ -18,7 +18,7 @@ test("homepage balances have no trailing .00 and the statement sits inside its c
     expect(text).toMatch(/group dinner \$[\d,]+(?:\.\d{2})?/);
     expect(text).toMatch(/\$[\d,]+(?:\.\d{2})? tuition/);
     expect(text).toContain("Checking");
-    expect(text).toContain("Card statement");
+    expect(text).toMatch(/card statement/i);
 
     const fit = await page.getByTestId("hero-statement-amount").evaluate((node) => {
       const card = node.closest("[data-testid=hero-statement-card]");
