@@ -2,8 +2,8 @@
  * @module
  * Landing hero. The right-hand card is an illustration of the fixture, not a live ledger.
  */
+import { formatIllustrationUsd } from "@/components/landing/format";
 import { ButtonLink } from "@/components/ui";
-import { formatWholeDollars } from "@/components/landing/format";
 
 /** Figures the hero illustration is allowed to quote. All of them are fixture cents. */
 export interface HeroFigures {
@@ -50,26 +50,29 @@ export function Hero({ figures }: { figures: HeroFigures }) {
 
 function Illustration({ figures }: { figures: HeroFigures }) {
   return (
-    <figure className="glass-card hero-rise rounded-[20px] border border-line p-4 sm:p-5">
+    <figure
+      data-testid="hero-obligation"
+      className="glass-card hero-rise rounded-[20px] border border-line p-4 sm:p-5"
+    >
       <figcaption className="flex items-center justify-between gap-3 font-mono text-[11px] uppercase tracking-[0.14em] text-muted">
         <span>Next obligation</span>
         <span>Fictional · illustration</span>
       </figcaption>
-      <div className="mt-4 grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto_minmax(0,0.8fr)] sm:items-center">
-        <ul className="space-y-2">
+      <div className="mt-4 grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto_auto] sm:items-center">
+        <ul className="min-w-0 space-y-2">
           <IllustrationRow
             label="Checking"
-            value={formatWholeDollars(figures.checkingCents)}
+            value={formatIllustrationUsd(figures.checkingCents)}
             detail="Confirmed balance"
           />
           <IllustrationRow
             label="Savings"
-            value={formatWholeDollars(figures.savingsCents)}
-            detail={`Above the ${formatWholeDollars(figures.savingsFloorCents)} floor`}
+            value={formatIllustrationUsd(figures.savingsCents)}
+            detail={`Above the ${formatIllustrationUsd(figures.savingsFloorCents)} floor`}
           />
           <IllustrationRow
             label="Paycheck"
-            value={formatWholeDollars(figures.paycheckCents)}
+            value={formatIllustrationUsd(figures.paycheckCents)}
             detail={`${figures.paycheckLabel} · unconfirmed`}
           />
         </ul>
@@ -92,12 +95,18 @@ function Illustration({ figures }: { figures: HeroFigures }) {
             strokeWidth="1.5"
           />
         </svg>
-        <div className="rounded-2xl bg-ink p-4 text-canvas">
+        <div
+          data-testid="hero-statement-card"
+          className="w-max max-w-full rounded-2xl bg-ink p-4 text-canvas"
+        >
           <p className="font-mono text-[11px] uppercase tracking-[0.14em] text-canvas/70">
             Card statement
           </p>
-          <p className="mt-2 font-mono text-3xl font-medium tabular-nums">
-            {formatWholeDollars(figures.statementCents)}
+          <p
+            data-testid="hero-statement-amount"
+            className="mt-2 whitespace-nowrap font-mono text-3xl font-medium tabular-nums"
+          >
+            {formatIllustrationUsd(figures.statementCents)}
           </p>
           <p className="mt-2 text-sm text-canvas/70">Paying cash alone would press the floor.</p>
         </div>

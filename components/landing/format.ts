@@ -1,9 +1,14 @@
 /**
  * @module
- * Landing date and rate labels.
+ * Landing date, rate, and illustration labels.
  * Copied in spirit from the demo formatters so this feature does not import the demo.
  * Dates are calendar dates, not local-timezone instants.
+ * Money stays integer cents until a formatter runs. The homepage uses
+ * `formatIllustrationUsd`, which drops a trailing `.00` and keeps a remainder.
+ * `formatWholeDollars` drops leftover cents and does not throw.
  */
+import { cents, formatUsd } from "@/lib/contracts";
+
 const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"] as const;
 const MONTHS = [
   "Jan",
@@ -75,4 +80,17 @@ export function formatAnnualRate(rate: number): string {
     return `${whole}.${fraction / 10}%`;
   }
   return `${whole}.${fraction.toString().padStart(2, "0")}%`;
+}
+
+/**
+ * Formats fixture cents for a homepage balance, floor, paycheck, or scenario amount.
+ *
+ * @param amountCents - Integer cents from a fixture. `180000` is `$1,800`. `21150` is `$211.50`.
+ * @returns Whole dollars with no trailing `.00`. A remainder keeps two digits, including `$0.05`.
+ * @throws If `amountCents` is not a safe integer.
+ * Side effects: none.
+ */
+export function formatIllustrationUsd(amountCents: number): string {
+  const text = formatUsd(cents(amountCents));
+  return text.endsWith(".00") ? text.slice(0, -3) : text;
 }

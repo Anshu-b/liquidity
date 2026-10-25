@@ -4,7 +4,11 @@
  * This file does not reprice a plan or drop a published sentence's meaning.
  */
 import { cents, formatUsd } from "@/lib/contracts";
-import { formatCents, formatScenarioDate } from "@/components/jeronimo/motion/format";
+import {
+  formatCents,
+  formatDisplayCents,
+  formatScenarioDate,
+} from "@/components/jeronimo/motion/format";
 import { jeronimoPersona } from "@/lib/demo/jeronimo/fixture";
 
 const HOLDING_WORD: Record<string, string> = {
@@ -36,7 +40,8 @@ export function plainTicker(key: string): string {
  * @param text - A published reason, note, or policy label.
  * @returns Plain copy. A protected holding becomes
  *   `You chose to never sell NVIDIA, so this plan leaves it alone.`
- *   A reserve shortfall becomes `This path would leave you $1,785.00 short of your safety cushion.`
+ *   A reserve shortfall becomes `This path would leave you $1,785 short of your safety cushion.`
+ *   Whole-dollar shortfalls omit `.00`. A remainder such as `$194.99` keeps cents.
  *   Dates render as `Oct 24`. Cent amounts render as dollars. The result has no raw code.
  * Side effects: none.
  */
@@ -56,7 +61,7 @@ export function plainSentence(text: string): string {
   if (short) {
     const value = Number(short[1]!.replace(/,/g, ""));
     if (Number.isSafeInteger(value)) {
-      return `This path would leave you ${formatUsd(cents(value))} short of your safety cushion.`;
+      return `This path would leave you ${formatDisplayCents(value)} short of your safety cushion.`;
     }
   }
   const rewritten = text

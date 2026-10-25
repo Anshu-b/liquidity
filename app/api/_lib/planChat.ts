@@ -29,15 +29,28 @@ const MAX_BODY_CHARS = 48_000;
 
 const stampsByClient = new Map<string, number[]>();
 
-const questionSchema = z.string().trim().min(1).max(500);
+/** A new question, and a user turn in history. Characters, after trim. */
+const QUESTION_MAX_CHARS = 500;
+/** An assistant turn. Same cap as `responseSchema.answer`. Characters, after trim. */
+const ANSWER_MAX_CHARS = 1_200;
+
+const questionSchema = z.string().trim().min(1).max(QUESTION_MAX_CHARS);
 const historySchema = z
   .array(
-    z
-      .object({
-        role: z.enum(["user", "assistant"]),
-        content: z.string().trim().min(1).max(500),
-      })
-      .strict(),
+    z.discriminatedUnion("role", [
+      z
+        .object({
+          role: z.literal("user"),
+          content: z.string().trim().min(1).max(QUESTION_MAX_CHARS),
+        })
+        .strict(),
+      z
+        .object({
+          role: z.literal("assistant"),
+          content: z.string().trim().min(1).max(ANSWER_MAX_CHARS),
+        })
+        .strict(),
+    ]),
   )
   .max(6);
 
@@ -89,7 +102,7 @@ type ChatBody = z.infer<typeof bodySchema>;
 const responseSchema = z
   .object({
     status: z.enum(["answered", "refused_scope", "refused_sensitive", "unavailable"]),
-    answer: z.string().min(1).max(1_200),
+    answer: z.string().min(1).max(ANSWER_MAX_CHARS),
   })
   .strict();
 
@@ -107,9 +120,13 @@ export function resetPlanChatWindow(): void {
  * Answers one question about the plan on screen.
  *
  * @param request - JSON body. Jeronimo and Ishayu send knobs, not dollar totals.
+ *   The question is at most 500 characters. History is at most six turns. A user
+ *   turn is at most 500 characters. An assistant turn is at most 1,200 characters,
+ *   the same cap as an answer. A longer turn is a bad body.
  * @param now - Clock for the rate limit. Defaults to `Date.now()`.
  * @returns 200 with an answer or a refusal, 400 for a bad body, 403 for another
- *   origin, or 429 when the window is full. The response has no
+ *   origin, or 429 when the window is full. Sensitive and off-topic user turns are
+ *   refused before the model runs. The response has no
  *   `Access-Control-Allow-Origin` header.
  * Side effects: updates the rate window. May call Claude. Does not log the question.
  */
