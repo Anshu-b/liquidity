@@ -8,6 +8,7 @@ import { clickedTokenIsInstallment, isFormControl, readDomPrices } from "./dom";
 import { jsonLdCandidates, readJsonLd } from "./jsonld";
 import { findMoneyTokens } from "./money";
 import { merchantFromOrigin, originOfPage, sanitizeProductText, scenarioToday } from "./sanitize";
+import { centsFromPriceBlock, readStructuredPrices } from "./structured";
 import type { ExtractionOutcome, PriceCandidate } from "./types";
 
 export type { ExtractionOutcome, PriceCandidate } from "./types";
@@ -30,8 +31,9 @@ export function extractPurchase(
   const warnings: string[] = [];
   const json = readJsonLd(document);
   warnings.push(...json.warnings);
+  const structured = readStructuredPrices(document);
   const dom = readDomPrices(document);
-  let candidates = [...jsonLdCandidates(json.offers), ...dom.candidates];
+  let candidates = [...jsonLdCandidates(json.offers), ...structured.candidates, ...dom.candidates];
   candidates = demoteListPrice(candidates);
   const unsupportedCurrencies = unique(
     candidates
@@ -43,7 +45,7 @@ export function extractPurchase(
     return empty(candidates, warnings, unsupportedCurrencies, dom.skippedSensitiveFields);
   }
   if (dom.skippedSensitiveFields > 0) {
-    warnings.push("Payment fields on this page were ignored.");
+    warnings.push("Payment, login, and address fields on this page were ignored.");
   }
   const eligible = candidates.filter(
     (candidate) =>
@@ -67,22 +69,12 @@ export function extractPurchase(
     }
     return empty(candidates, warnings, unsupportedCurrencies, dom.skippedSensitiveFields);
   }
-  eligible.sort((left, right) => right.score - left.score || left.amountCents - right.amountCents);
-  const best = eligible[0];
-  const second = eligible[1];
-  if (!best) return empty(candidates, warnings, unsupportedCurrencies, dom.skippedSensitiveFields);
-  const clearTotal =
-    best.score >= 80 &&
-    (!second || best.score - second.score >= 20 || second.amountCents === best.amountCents);
-  const ambiguous =
-    !clearTotal &&
-    second !== undefined &&
-    second.amountCents !== best.amountCents &&
-    best.score - second.score < 20;
-  if (ambiguous) {
-    warnings.push("More than one price is visible. Select or type the amount.");
+  const chosen = choosePrice(eligible, warnings);
+  if (chosen.ambiguous) {
     return empty(candidates, warnings, unsupportedCurrencies, dom.skippedSensitiveFields);
   }
+  const best = chosen.best;
+  if (!best) return empty(candidates, warnings, unsupportedCurrencies, dom.skippedSensitiveFields);
   const agreed = candidates.some(
     (candidate) =>
       candidate.source === "json_ld" &&
@@ -104,10 +96,10 @@ export function extractPurchase(
     taxAndShippingIncluded = false;
   }
   if (amountKind === "subtotal") taxAndShippingIncluded = false;
-  const title = productTitle(
-    document,
-    json.offers.map((offer) => offer.title),
-  );
+  const title = productTitle(document, [
+    ...json.offers.map((offer) => offer.title),
+    ...structured.titles,
+  ]);
   const confidence = confidenceFor(best, agreed);
   const draft = buildDraft({
     merchant: merchantFromOrigin(origin),
@@ -128,7 +120,7 @@ export function extractPurchase(
   return {
     draft,
     candidates,
-    warnings,
+    warnings: unique(warnings),
     unsupportedCurrencies,
     skippedSensitiveFields: dom.skippedSensitiveFields,
   };
@@ -156,6 +148,33 @@ export function extractFromElement(
       warnings: ["Form fields are not read."],
       unsupportedCurrencies: [],
       skippedSensitiveFields: 1,
+    };
+  }
+  const blocked = element.matches("[class*='priceView-customer-price'], [class*='customer-price']");
+  const blockedCents = blocked ? centsFromPriceBlock(element) : null;
+  if (blocked && blockedCents !== null && origin) {
+    const title = sanitizeProductText(
+      element.closest("article, main, body")?.querySelector("h1")?.textContent ?? "",
+      160,
+    );
+    const draft = buildDraft({
+      merchant: merchantFromOrigin(origin),
+      siteOrigin: origin,
+      ...(title ? { title } : {}),
+      amountCents: blockedCents,
+      currency: "USD" as const,
+      amountKind: "item_price",
+      taxAndShippingIncluded: "unknown",
+      extractionMethod: "user_selected",
+      confidence: "needs_confirmation",
+      intendedPurchaseOn: scenarioToday(now),
+    });
+    return {
+      draft,
+      candidates: [],
+      warnings: draft ? [] : ["The selected amount could not be used."],
+      unsupportedCurrencies: [],
+      skippedSensitiveFields: 0,
     };
   }
   const text = (element.textContent ?? "").replace(/\s+/g, " ").trim();
@@ -289,7 +308,74 @@ function empty(
   unsupportedCurrencies: string[],
   skippedSensitiveFields: number,
 ): ExtractionOutcome {
-  return { draft: null, candidates, warnings, unsupportedCurrencies, skippedSensitiveFields };
+  return {
+    draft: null,
+    candidates,
+    warnings: unique(warnings),
+    unsupportedCurrencies,
+    skippedSensitiveFields,
+  };
+}
+
+/**
+ * Picks one USD price.
+ * A single structured amount wins over other visible prices. Ambiguity is
+ * reported only when structured data is absent and those visible prices disagree,
+ * or when the structured amounts themselves disagree.
+ *
+ * @param eligible - USD candidates that are not installments, crossed out, or below the score floor.
+ * @param warnings - Mutated with one sentence when the page cannot be grounded.
+ * @returns The chosen candidate. `ambiguous` means the caller should not build a draft.
+ * Side effects: appends to `warnings`.
+ */
+function choosePrice(
+  eligible: readonly PriceCandidate[],
+  warnings: string[],
+): { best: PriceCandidate | null; ambiguous: boolean } {
+  const structured = eligible.filter((candidate) => candidate.structured);
+  const structuredAmounts = unique(
+    structured.map((candidate) => String(candidate.amountCents)),
+  ).map((amount) => Number(amount));
+  if (structuredAmounts.length > 1) {
+    warnings.push("Structured prices on this page disagree. Select or type the amount.");
+    return { best: null, ambiguous: true };
+  }
+  if (structuredAmounts.length === 1) {
+    const structuredAmount = structuredAmounts[0];
+    const labeledTotal = [...eligible]
+      .filter((candidate) => !candidate.structured && candidate.score >= 80)
+      .sort((left, right) => right.score - left.score)[0];
+    if (
+      labeledTotal &&
+      structuredAmount !== undefined &&
+      labeledTotal.amountCents !== structuredAmount
+    ) {
+      return { best: labeledTotal, ambiguous: false };
+    }
+    const best = [...structured].sort(
+      (left, right) => right.score - left.score || left.amountCents - right.amountCents,
+    )[0];
+    return { best: best ?? null, ambiguous: false };
+  }
+  const ranked = [...eligible].sort(
+    (left, right) => right.score - left.score || left.amountCents - right.amountCents,
+  );
+  const best = ranked[0];
+  const second = ranked[1];
+  if (!best) return { best: null, ambiguous: false };
+  const clearTotal =
+    best.score >= 80 &&
+    (!second || best.score - second.score >= 20 || second.amountCents === best.amountCents);
+  const ambiguous =
+    !clearTotal &&
+    second !== undefined &&
+    second.amountCents !== best.amountCents &&
+    best.score - second.score < 20;
+  if (ambiguous) {
+    warnings.push("More than one price is visible. Select or type the amount.");
+    return { best: null, ambiguous: true };
+  }
+  return { best, ambiguous: false };
 }
 
 function unique(values: readonly string[]): string[] {

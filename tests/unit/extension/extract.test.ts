@@ -166,6 +166,50 @@ describe("purchase extraction", () => {
     });
   });
 
+  it("prefers a Nike-like JSON-LD price over other visible amounts", () => {
+    const outcome = extractPurchase(load("nike-like.html"), PAGE, NOW);
+    expect(outcome.draft).toMatchObject({
+      title: "Court Low",
+      amountCents: 16_500,
+      currency: "USD",
+      extractionMethod: "json_ld",
+    });
+    expect(outcome.warnings.join(" ")).not.toMatch(/more than one price/i);
+  });
+
+  it("prefers Shopify meta and product JSON over a compare-at price", () => {
+    const outcome = extractPurchase(load("shopify-like.html"), PAGE, NOW);
+    expect(outcome.draft).toMatchObject({
+      title: "Tree Runner",
+      amountCents: 10_000,
+      currency: "USD",
+    });
+    expect(outcome.draft?.amountCents).not.toBe(12_800);
+    expect(outcome.draft?.amountCents).not.toBe(7_500);
+    expect(outcome.warnings.filter((warning) => warning.includes("ignored"))).toHaveLength(1);
+    expect(JSON.stringify(outcome)).not.toContain("4242424242424242");
+  });
+
+  it("reads a Best Buy-like split customer price", () => {
+    const outcome = extractPurchase(load("bestbuy-like.html"), PAGE, NOW);
+    expect(outcome.draft).toMatchObject({
+      title: "Studio headphones",
+      amountCents: 19_999,
+      currency: "USD",
+    });
+    expect(outcome.draft?.amountCents).not.toBe(1_999_900);
+    expect(outcome.draft?.amountCents).not.toBe(5_000);
+    expect(outcome.warnings.join(" ")).not.toMatch(/more than one price/i);
+    expect(JSON.stringify(outcome)).not.toContain("1 Test Street");
+    const block = load("bestbuy-like.html").querySelector(".priceView-customer-price");
+    expect(block).not.toBeNull();
+    if (!block) return;
+    expect(extractFromElement(block, PAGE, NOW).draft).toMatchObject({
+      amountCents: 19_999,
+      extractionMethod: "user_selected",
+    });
+  });
+
   it("does not read element values in the extractor sources", () => {
     const dir = path.join(fixtures, "../src/extract");
     const offenders: string[] = [];

@@ -52,6 +52,7 @@ export function readDomPrices(document: Document): {
         score,
         installment,
         crossedOut,
+        structured: false,
       });
     }
   }
@@ -79,6 +80,46 @@ export function isFormControl(element: Element): boolean {
  */
 export function clickedTokenIsInstallment(text: string, token: MoneyToken): boolean {
   return tokenIsInstallment(text, token);
+}
+
+/**
+ * Elements a price-select overlay may highlight.
+ * Form controls are omitted so a card, login, or address field cannot be picked.
+ *
+ * @param document - The shopping document.
+ * @returns At most 40 elements whose own text is one visible USD amount, plus merchant price blocks.
+ * Side effects: none. Does not read input values.
+ */
+export function collectPriceTargets(document: Document): Element[] {
+  const found: Element[] = [];
+  const seen = new Set<Element>();
+  const add = (element: Element | null) => {
+    if (!element || seen.has(element) || found.length >= 40) return;
+    if (isFormControl(element) || isHidden(element)) return;
+    if (element.closest("input, textarea, select")) return;
+    seen.add(element);
+    found.push(element);
+  };
+  for (const element of document.querySelectorAll(
+    "[itemprop='price'], [class*='priceView-customer-price'], [class*='customer-price']",
+  )) {
+    const compact = (element.textContent ?? "").replace(/\s+/g, "");
+    if (compact.length > 40) continue;
+    add(element);
+  }
+  const root = document.body ?? document.documentElement;
+  if (!root) return found;
+  for (const element of root.querySelectorAll("*")) {
+    if (found.length >= 40) break;
+    if (SKIP_TAGS.has(element.tagName) || FORM_TAGS.has(element.tagName)) continue;
+    if (isHidden(element)) continue;
+    const own = ownText(element);
+    if (!own || own.length > 80) continue;
+    const usd = findMoneyTokens(own).filter((token) => token.currency === "USD");
+    if (usd.length !== 1) continue;
+    add(element);
+  }
+  return found;
 }
 
 function scoreLabel(context: string): {
@@ -183,5 +224,7 @@ function isSensitiveControl(element: Element): boolean {
   ]
     .join(" ")
     .toLowerCase();
-  return /password|cvv|cvc|cc-number|cc-exp|cc-csc|card|credit|ssn|social/.test(blob);
+  return /password|cvv|cvc|cc-number|cc-exp|cc-csc|card|credit|ssn|social|address|email|login|username/.test(
+    blob,
+  );
 }

@@ -234,6 +234,21 @@ export const purchaseImpactResultSchema = z
     candidateSummaries: z.array(purchaseCandidateSummarySchema).max(8),
     rejectionReasons: z.array(z.string().min(1).max(200)).max(24),
     warningCodes: z.array(z.string().min(1).max(80)).max(24),
+    /**
+     * Protected-lane safe to spend copied from the evaluator.
+     * `beforeCents` is the workspace before this purchase. `afterCents` is the
+     * remaining figure after it. Null means verified checking data was missing.
+     * A negative `afterCents` is only used for a checking debit that exceeds
+     * `beforeCents`: it is the excess, not a cash balance. Card purchases do
+     * not use that signed gap. Checking on the purchase date stays unchanged
+     * for a card.
+     */
+    safeToSpend: z
+      .object({
+        beforeCents: centsSchema.nullable(),
+        afterCents: centsSchema.nullable(),
+      })
+      .strict(),
   })
   .strict();
 

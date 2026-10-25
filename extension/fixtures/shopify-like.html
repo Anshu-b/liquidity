@@ -1,0 +1,37 @@
+<!doctype html>
+<html>
+  <head>
+    <meta property="og:price:amount" content="100.00" />
+    <meta property="og:price:currency" content="USD" />
+    <meta property="product:price:amount" content="100.00" />
+    <meta property="product:price:currency" content="USD" />
+    <script>
+      window.ShopifyAnalytics = window.ShopifyAnalytics || {};
+      window.ShopifyAnalytics.meta = window.ShopifyAnalytics.meta || {};
+      window.ShopifyAnalytics.meta.product = {
+        id: 1001,
+        vendor: "Example",
+        type: "Shoes",
+        variants: [
+          {
+            id: 9,
+            price: 10000,
+            name: "Tree Runner",
+            public_title: "Medium Grey",
+            sku: "SHOE-1",
+          },
+        ],
+      };
+    </script>
+  </head>
+  <body>
+    <h1>Tree Runner</h1>
+    <p itemprop="price" content="100.00">$100</p>
+    <p class="compare">$128.00</p>
+    <p>Free shipping over $75</p>
+    <form>
+      <input type="text" name="cardnumber" autocomplete="cc-number" value="4242424242424242" />
+      <input type="text" name="cc-csc" autocomplete="cc-csc" value="999" />
+    </form>
+  </body>
+</html>

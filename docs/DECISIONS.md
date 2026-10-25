@@ -850,7 +850,8 @@ arithmetic is in `lib/finance/README.md`. No contract type was added.
      popup shows the verdict, the lowest protected cash before and after, a timeline of those server
      points, the reasons, and the sentence "Hypothetical preview — no money moved or purchase
      placed." `GET /api/activity` is already on main from PR #17. This change does not edit it. An
-     extension bearer stays `403` on that route (decision 115).
+     extension bearer stays `403` on that route (decision 115). Decision 121 replaces the
+     lowest-protected-cash reading of safe to spend. The timeline of protected cash remains.
 
 119. **Funding sales stay gross. The sale comparison stays net of illustrative tax.** `fillSales` in
      `lib/finance/schedule.ts` sizes a lot with `quantityForProceeds` against gross proceeds and
@@ -876,3 +877,20 @@ arithmetic is in `lib/finance/README.md`. No contract type was added.
      ignores state tax, wash sales, and the person's bracket. Property equity stays out of the
      allocation. A `public_market_data` observation is the only live Alpaca value label. Sale marks
      remain the scenario seed.
+
+121. **Safe to spend on a purchase preview is the protected-lane search, and a page review stays on
+     that tab.** A live Chrome pass of main `5021874` labeled the lowest protected forecast balance
+     as safe to spend. `ScenarioImpact.safeToSpend` and `PurchaseImpactResult.safeToSpend` are
+     `{ beforeCents, afterCents }` from `assessSafeToSpend` on the baseline input and the draft
+     input. Null means checking is not verified. The amounts are not forecast balances and they are
+     not part of `scenarioHash`. `CONTRACT_SCHEMA_VERSION` stays `2026-10-24.1`. The search does not
+     return a negative. `toPurchaseImpactResult` sets `afterCents` to `beforeCents - amountCents`
+     only for an applied checking debit whose search result is `0` and whose amount is greater than
+     the before figure. That negative is the excess, not a cash balance. A card preview does not use
+     it. Unknown available credit stays `card_available_credit_unknown`. The popup maps reason codes
+     to sentences and formats cent amounts as dollars. The engine strings stay as they are. A review
+     is stored by tab id and page URL. The origin is the active tab even when extraction finds no
+     price. Select a price closes the popup, highlights price-like elements, and stores the pick in
+     `chrome.storage.session`. The extractor prefers one structured price already on the page and
+     does not fetch a product URL, read a form value, or submit a checkout. An unpacked extension
+     built before this field will reject the new body until it is rebuilt.

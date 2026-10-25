@@ -132,6 +132,11 @@ describe("purchase impact", () => {
 
     expect(debit.immediate.debitCashDeltaCents).toBe(-30_000);
     expect(debit.purchase.amountCents).toBe(30_000);
+    expect(debit.safeToSpend.beforeCents).toBe(29_100);
+    expect(debit.safeToSpend.afterCents).toBeLessThan(0);
+    expect(debit.safeToSpend.afterCents).not.toBe(
+      Math.min(...debit.withPurchaseForecast.map((point) => point.protectedClosingCents)),
+    );
 
     expect(card.immediate.debitCashDeltaCents).toBeUndefined();
     expect(card.immediate.cardAvailableCreditDeltaCents).toBeUndefined();
@@ -139,6 +144,9 @@ describe("purchase impact", () => {
     expect(card.paymentTiming.nextStatementDueCents).toBe(300_000);
     expect(card.paymentTiming.projectedPurchasePayableOn).toBe("2026-12-05");
     expect(card.paymentTiming.timingConfidence).toBe("estimated");
+    expect(card.safeToSpend.beforeCents).toBe(29_100);
+    expect(card.safeToSpend.afterCents).not.toBe(debit.safeToSpend.afterCents);
+    expect(card.safeToSpend.afterCents === null || card.safeToSpend.afterCents >= 0).toBe(true);
 
     const onPurchase = "2026-10-25";
     const untouched = open.withPurchaseForecast.find((point) => point.date === onPurchase);

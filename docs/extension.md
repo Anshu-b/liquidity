@@ -30,23 +30,38 @@ The unpacked id for the committed public key is `dbiapegagmglnolinhecelcjklpobnk
 1. JSON-LD `Product` / `Offer` / `AggregateOffer`, including a product inside an `ItemList`.
    Free-floating offers that are not on a product are ignored. Several variant prices, or an
    aggregate low price that is not the high price, cannot win on their own.
-2. Visible text. Labels rank a final total above an estimated total, a subtotal, a sale price, a
-   generic price, and an unlabeled amount. A monthly or "payments of" figure is ineligible. A
-   crossed-out price (`s`, `del`, line-through, or an MSRP-style class) is ineligible, and a JSON-LD
-   amount that matches it is demoted.
-3. Click-to-select and a typed amount. Those are `user_selected` and `manual`. The person can edit
-   the review before Analyze.
+2. Other structured prices already in the page: `og:price:amount` and `product:price:amount`,
+   `itemprop=price`, a Shopify `ShopifyAnalytics.meta.product` object (or a `/products/<handle>.js`
+   JSON object embedded in the page), and a customer-price block whose dollars and cents are split
+   across spans. Integer Shopify `price` values are cents. Meta and itemprop values are dollars.
+   Script text is parsed. It is not evaluated, and the extractor does not fetch the product URL. One
+   structured amount wins over other visible prices. A labeled total (score 80 or higher) of a
+   different amount still wins, so a cart subtotal is not replaced by a line price. Structured
+   amounts that disagree produce no draft.
+3. Visible text, used when no structured price is usable. Labels rank a final total above an
+   estimated total, a subtotal, a sale price, a generic price, and an unlabeled amount. A monthly or
+   "payments of" figure is ineligible. A crossed-out price (`s`, `del`, line-through, or an
+   MSRP-style class) is ineligible, and a JSON-LD amount that matches it is demoted. "More than one
+   price is visible" is reported only in this case, when the visible prices disagree.
+4. Click-to-select and a typed amount. Those are `user_selected` and `manual`. Select a price closes
+   the popup and highlights price-like elements in the page. The pick is stored in
+   `chrome.storage.session` and shown the next time the popup opens. The origin used for a typed
+   amount is the active tab URL, including when extraction found nothing. The person can edit the
+   review before Analyze. Drafts are stored by tab id and page URL. Read this page replaces the
+   previous review.
 
 Amounts are integer cents. Parsing does not use binary floating-point division. Currency other than
 USD is not converted. Mixed currencies and two close unlabeled prices produce no draft. The page URL
 is reduced to its origin. The scenario date is the UTC calendar day (decision 101).
 
-Form controls are skipped. The extractor does not read `.value`, so a card number, CVV, password, or
-promo input cannot become the purchase. Titles reject a run of 13 or more digits. Inline hiding and
-`hidden` / `aria-hidden` are skipped. A stylesheet class that hides text without an inline style is
-not detected (decision 99). The review step is mandatory either way.
+Form controls are skipped. The extractor does not read `.value`, so a card number, CVV, password,
+login, email, or address input cannot become the purchase. The ignored-fields warning is included
+once. Titles reject a run of 13 or more digits. Inline hiding and `hidden` / `aria-hidden` are
+skipped for the generic text walk. A stylesheet class that hides text without an inline style is not
+detected (decision 99). The review step is mandatory either way.
 
-Fixtures for T12–T17, T27, and T30 live in `extension/fixtures`.
+Fixtures for T12–T17, T27, and T30 live in `extension/fixtures`, plus sanitized `nike-like.html`,
+`shopify-like.html`, and `bestbuy-like.html` from the Oct 24 Chrome pass.
 `tests/unit/extension/extract.test.ts` loads them with jsdom.
 
 ## Pairing
@@ -93,10 +108,21 @@ snapshot.
 `GET /api/activity` is already on main from PR #17. This change does not edit it. An extension
 bearer stays `403` on that route.
 
-The popup sends the reviewed draft and the modeled payment method. It shows the verdict, safe to
-spend before and after (lowest protected cash in the returned forecasts), the timeline of those
-points, reasons, and **Hypothetical preview — no money moved or purchase placed.** A non-matching
-body is an error. The matrix is `docs/extension-test-matrix.md`.
+The popup sends the reviewed draft and the modeled payment method. It shows the verdict,
+`safeToSpend.beforeCents` and `safeToSpend.afterCents` from the response, the timeline of protected
+cash (labeled as protected cash, not as safe to spend), reasons in plain sentences, and
+**Hypothetical preview — no money moved or purchase placed.** A non-matching body is an error. The
+matrix is `docs/extension-test-matrix.md`.
+
+`safeToSpend` is `assessSafeToSpend` on the workspace before the draft and after it. Null means
+verified checking data is missing. The search does not return a negative. For a checking debit that
+was applied, whose after figure is `0`, and whose amount is greater than the before figure, the
+purchase-impact `afterCents` is `beforeCents - amountCents`. That negative is how far the debit
+exceeds protected safe to spend. It is not a forecast balance, and the verdict says the purchase
+would cause a shortfall. A credit card does not use that signed gap. The popup says checking is
+unchanged today, shows the issued statement and the payable date, and says plainly when available
+credit is not on file. Changing the modeled method clears the previous result so a card preview
+cannot keep debit figures. The field rules are `docs/scenario-evaluator.md` and decision 121.
 
 ## Tests
 
@@ -105,5 +131,6 @@ They are not a live Chrome session and not a provider pass. `pnpm verify` does n
 
 ## Cuts
 
-Recorded in `docs/feature-cut-log.md`: no side panel, no in-page overlay, and no merchant crawl.
-`GET /api/activity` stays the route from PR #17.
+Recorded in `docs/feature-cut-log.md`: no side panel and no merchant crawl. Select a price uses an
+in-page highlight after the popup closes. It does not add the item to a cart. `GET /api/activity`
+stays the route from PR #17.

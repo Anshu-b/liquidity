@@ -418,9 +418,17 @@ fragments fail. Merchant and title text reject markup and runs of 13 or more dig
 `checking` or `credit_card`. The success body is `PurchaseImpactResult`: affordability (`covered`,
 `tradeoffs`, `not_safely_funded`, `insufficient_data`), assumption rows, immediate cent deltas,
 payment timing, existing obligations, `incrementalFundingNeededCents` or null, optional
-`firstPotentialShortfallOn`, canonical `dailyForecast` arrays, up to eight candidate summaries, and
-reason strings. The route fills that body with `evaluateScenarioImpact` and
+`firstPotentialShortfallOn`, canonical `dailyForecast` arrays, up to eight candidate summaries,
+reason strings, and `safeToSpend`. The route fills that body with `evaluateScenarioImpact` and
 `toPurchaseImpactResult`. It does not invent a provider balance and it does not write.
+
+`safeToSpend` is `{ beforeCents, afterCents }`. Both are integer cents or null. Null means verified
+checking data was missing. `beforeCents` is `assessSafeToSpend` before the draft. `afterCents` is
+the same search after the draft. Neither is a forecast balance. `ScenarioImpact.safeToSpend` keeps
+the search result, which is not negative. On `PurchaseImpactResult` only, a checking debit that was
+applied, whose search after figure is `0`, and whose amount is greater than `beforeCents`, sets
+`afterCents` to `beforeCents - amountCents`. That negative is the excess over protected safe to
+spend. A card purchase and an omitted method do not use it. The pair is not part of `scenarioHash`.
 
 `POST /api/extension/pair/start` returns `{ code, expiresAt, personaId, requestId }`. The code
 matches `XXXX-XXXX` from an alphabet without `I`, `O`, `0`, or `1`. The body has no bearer token.
@@ -473,6 +481,8 @@ a `PurchaseDraft` plus an optional `paymentMethod` of `checking` or `credit_card
 `readPurchaseImpactWorkspace` and never receives the demo session secret.
 
 `ScenarioImpact.lanes.optimized` is null when the hypothetical plan is infeasible. `purchase` is
-null when the changes contain no purchase. `strategy.persisted` is the literal `false`. The HTTP
-success body adds `requestId`, `clientNonce`, and `clamps`. Those three are not part of
-`scenarioHash`.
+null when the changes contain no purchase. `strategy.persisted` is the literal `false`.
+`safeToSpend.beforeCents` and `safeToSpend.afterCents` are the protected-lane search before and
+after the draft, or null when checking is not verified. They are not forecast balances and they are
+not hashed. The HTTP success body adds `requestId`, `clientNonce`, and `clamps`. Those three are not
+part of `scenarioHash`.
