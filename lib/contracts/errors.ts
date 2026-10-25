@@ -22,6 +22,7 @@
  * - `PROVIDER_FAILED` → 502
  * - `MARKET_DATA_UNAVAILABLE` → 503
  * - `PROVIDER_UNAVAILABLE` → 503
+ * - `NOT_IMPLEMENTED` → 501, including purchase impact before the evaluator is wired
  */
 import { z } from "zod";
 
@@ -41,6 +42,7 @@ export const API_ERROR_HTTP_STATUS = {
   PROVIDER_FAILED: 502,
   MARKET_DATA_UNAVAILABLE: 503,
   PROVIDER_UNAVAILABLE: 503,
+  NOT_IMPLEMENTED: 501,
 } as const;
 
 /** Stable error code returned to the browser. */
@@ -62,6 +64,7 @@ export const apiErrorCodeSchema = z.enum([
   "PROVIDER_FAILED",
   "MARKET_DATA_UNAVAILABLE",
   "PROVIDER_UNAVAILABLE",
+  "NOT_IMPLEMENTED",
 ]);
 
 /** Body of a failed API response. `requestId` matches the request that failed. */

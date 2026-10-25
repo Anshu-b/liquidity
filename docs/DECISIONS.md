@@ -594,3 +594,17 @@ arithmetic is in `lib/finance/README.md`. No contract type was added.
     highlight from decision 85 still uses CREAO's `proposedCandidateId` only. The thinking trail and
     stagger stay. `CONTRACT_SCHEMA_VERSION` stays `2026-10-24.1` because the fields are optional.
     The stored recovery row keeps the pair so a later read does not have to call CREAO again.
+
+## Extension purchase contracts
+
+88. **Purchase drafts are additive and USD-only.** `PurchaseDraft`, `PurchaseImpactResult`, and the
+    pairing response schemas live in `lib/contracts/extension.ts`. `FundingPlan` is unchanged, so
+    `CONTRACT_SCHEMA_VERSION` stays `2026-10-24.1`. Amounts are positive integer cents capped at
+    `25000000` (`$250,000.00`). `currency` is the literal `USD`; the schema does not convert another
+    currency. `siteOrigin` is an origin with no path or query. `http` is allowed only for
+    `localhost` and `127.0.0.1`. Merchant and title text reject markup and runs of 13 or more digits
+    so a card number cannot ride along as a product name.
+
+89. **`NOT_IMPLEMENTED` is HTTP 501 and is not retryable.** Purchase impact uses it when the shared
+    scenario evaluator is not wired. The body is the normal error envelope. The handler must not
+    substitute a `PurchaseImpactResult`. `apiErrorBody` does not mark this code retryable.
