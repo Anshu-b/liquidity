@@ -43,6 +43,19 @@ function stressLine(studio: StudioView | null): string {
 }
 
 /**
+ * Dollar text for one snapshot chip.
+ *
+ * @param row - Snapshot row. Amounts are integer cents. A null amount is a disclosure.
+ * @returns Whole dollars. When the note is today's drawn balance, the figure is marked available.
+ *   A null amount returns the note. It does not invent a balance.
+ */
+function chipAmount(row: StudioView["snapshot"][number]): string {
+  if (row.amountCents === null) return row.note;
+  const amount = usdWhole(row.amountCents);
+  return row.note.endsWith("drawn today") ? `${amount} available` : amount;
+}
+
+/**
  * Full-viewport Capital Studio.
  *
  * @param props - Optional parent stress flag. When `onToggleStress` is set, that parent owns the 25% control.
@@ -199,9 +212,9 @@ export function CapitalStudio({
             key={row.id}
             className="rounded-full border border-line bg-surface px-3 py-1 text-sm text-ink"
             data-testid={row.id === "property-equity" ? "heloc-excluded" : undefined}
+            data-snapshot={row.id}
           >
-            <span className="font-medium">{row.label}</span>{" "}
-            {row.amountCents === null ? row.note : usdWhole(row.amountCents)}
+            <span className="font-medium">{row.label}</span> {chipAmount(row)}
             <span className="text-muted"> · {row.note}</span>
           </p>
         ))}

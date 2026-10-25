@@ -655,11 +655,12 @@ function snapshotRows(equityCents: number | null): StudioView["snapshot"] {
         note: "Scenario marks",
       });
     } else if (account.kind === "line_of_credit" && account.availableCreditCents !== undefined) {
+      const drawn = account.outstandingBalanceCents;
       rows.push({
         id: account.id,
         label: "Securities line",
         amountCents: account.availableCreditCents,
-        note: "Available, not drawn",
+        note: drawn === undefined ? "Available" : `${wholeUsd(drawn)} drawn today`,
       });
     }
   }

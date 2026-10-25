@@ -16,6 +16,23 @@ async function expectNoRawCodes(page: Page): Promise<void> {
   expect(text).not.toMatch(/SCN-/);
 }
 
+/** Each option names its cost. The line chip is today's balance, not the proposal. */
+async function expectCostLabelsAndLineBalance(page: Page): Promise<void> {
+  const radios = page.getByRole("radio");
+  await expect(radios).toHaveCount(3);
+  for (const radio of await radios.all()) {
+    await expect(radio).toHaveAccessibleName(/Estimated cost/);
+    const cost = radio.getByTestId("strategy-cost");
+    await expect(cost).toContainText("Estimated cost");
+    await expect(cost).toContainText(/\$[\d,]+\.\d{2}/);
+  }
+  const chip = page.locator("[data-snapshot]").filter({ hasText: "Securities line" });
+  await expect(chip).toContainText(/\$[\d,]+ available/);
+  await expect(chip).toContainText(/\$[\d,]+ drawn today/);
+  await expect(chip).not.toContainText(/not drawn/i);
+  await expect(chip).not.toContainText(".00");
+}
+
 /** The checked card's title is the diagram's source labels. */
 async function expectRecommendedTitleMatchesLegs(page: Page): Promise<void> {
   const title = (
@@ -232,6 +249,11 @@ test("one click applies the 25% drop and shows the reranked mix", async ({ page 
   await expect(page.getByTestId("source-context")).toHaveText("Borrowed at 9.5% · room $60,000");
   await expectNoRawCodes(page);
   await expectRecommendedTitleMatchesLegs(page);
+  await expect(page.locator("[data-spec='existing-line']")).toHaveAttribute("aria-checked", "true");
+  await expect(
+    page.getByTestId("source-node").filter({ hasText: "Securities line" }),
+  ).toBeVisible();
+  await expectCostLabelsAndLineBalance(page);
   await hideDevIndicator(page);
   await page.screenshot({
     path: "/opt/cursor/artifacts/screenshots/ishayu-tuition-default.png",
@@ -255,6 +277,7 @@ test("one click applies the 25% drop and shows the reranked mix", async ({ page 
   await expect(page.getByTestId("source-label")).toHaveText("Tech stock, lot B (stock)");
   await expectNoRawCodes(page);
   await expectRecommendedTitleMatchesLegs(page);
+  await expectCostLabelsAndLineBalance(page);
   await expect
     .poll(async () =>
       toggle.evaluate((element) => {
@@ -271,6 +294,10 @@ test("one click applies the 25% drop and shows the reranked mix", async ({ page 
   await expect(page.getByTestId("protect-message")).toContainText("$1,873.97");
   await expect(page.getByTestId("protect-message")).toContainText("Tech stock, lot B (stock)");
   await expect(page.locator("[data-spec='existing-line']")).toHaveAttribute("aria-checked", "true");
+  await expect(
+    page.getByTestId("source-node").filter({ hasText: "Securities line" }),
+  ).toBeVisible();
+  await expectCostLabelsAndLineBalance(page);
   await expect(
     page.getByTestId("source-node").filter({ hasText: "Tech stock, lot B (stock)" }),
   ).toHaveCount(0);

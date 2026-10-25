@@ -5,6 +5,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CapitalStudio } from "@/components/capital-studio/CapitalStudio";
+import { usd, usdWhole } from "@/components/capital-studio/money";
 import { analyzeCapitalStudio } from "@/lib/demo/capitalStudio/analyze";
 
 function jsonResponse(body: unknown): Response {
@@ -247,5 +248,45 @@ describe("Capital Studio screen", () => {
     expect(container.querySelector("[data-spec='existing-line']")?.textContent).toContain(
       "$1,873.97",
     );
+  });
+
+  it("labels each option cost and does not call a drawn line undrawn", async () => {
+    await act(async () => {
+      root.render(<CapitalStudio />);
+    });
+    await flush();
+    const result = analyzeCapitalStudio({});
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    const recommended = result.studio.strategies.find((strategy) => strategy.recommended);
+    expect(
+      recommended?.sources.some((source) => source.kind === "credit" && source.amountCents > 0),
+    ).toBe(true);
+    const checked = container.querySelector("[role='radio'][aria-checked='true']");
+    expect(checked?.getAttribute("data-spec")).toBe(recommended?.specId);
+    expect(checked?.textContent).toMatch(/Estimated cost/);
+
+    const featured = result.studio.strategies.filter((strategy) =>
+      result.studio.featuredSpecIds.includes(strategy.specId),
+    );
+    expect(featured.length).toBeGreaterThan(0);
+    for (const strategy of featured) {
+      const cost = container.querySelector(
+        `[data-spec="${strategy.specId}"] [data-testid="strategy-cost"]`,
+      );
+      expect(cost?.textContent).toContain("Estimated cost");
+      expect(strategy.costCents).not.toBeNull();
+      if (strategy.costCents !== null) expect(cost?.textContent).toContain(usd(strategy.costCents));
+      expect(cost?.textContent).not.toMatch(/\d{5,}/);
+    }
+
+    const line = result.studio.snapshot.find((row) => row.label === "Securities line");
+    expect(line?.amountCents).not.toBeNull();
+    const chip = container.querySelector(`[data-snapshot="${line?.id}"]`);
+    const chipText = chip?.textContent?.replace(/\s+/g, " ") ?? "";
+    expect(chipText).toContain(`${usdWhole(line?.amountCents ?? 0)} available`);
+    expect(chipText).toContain(line?.note ?? "");
+    expect(chipText.toLowerCase()).not.toContain("not drawn");
+    expect(container.textContent?.toLowerCase()).not.toContain("not drawn");
   });
 });

@@ -6,6 +6,7 @@ import { flowWidth, fundingPath } from "@/components/capital-studio/FundingDiagr
 import { cents, formatUsd } from "@/lib/contracts";
 import { acceptStudioResponse } from "@/lib/demo/capitalStudio/accept";
 import { analyzeCapitalStudio } from "@/lib/demo/capitalStudio/analyze";
+import { jordanPersona } from "@/lib/demo/personas";
 
 function studio(request: Parameters<typeof analyzeCapitalStudio>[0] = {}) {
   const result = analyzeCapitalStudio(request);
@@ -37,6 +38,24 @@ describe("Capital Studio adapter", () => {
     expect(recommended?.sources[0]?.kind).toBe("credit");
     expect(formatUsd(cents(187_397))).toBe("$1,873.97");
     expect(formatUsd(cents(211_200))).toBe("$2,112.00");
+  });
+
+  it("states the securities line as available credit and the balance drawn today", () => {
+    const account = jordanPersona.accounts.find((row) => row.kind === "line_of_credit");
+    const line = view.snapshot.find((row) => row.id === account?.id);
+    const drawn = account?.outstandingBalanceCents;
+    expect(account?.availableCreditCents).toBeDefined();
+    expect(drawn).toBeDefined();
+    expect(line?.label).toBe("Securities line");
+    expect(line?.amountCents).toBe(account?.availableCreditCents);
+    const formatted = formatUsd(cents(drawn ?? 0));
+    const dollars = formatted.endsWith(".00") ? formatted.slice(0, -3) : formatted;
+    expect(line?.note).toBe(drawn === undefined ? "Available" : `${dollars} drawn today`);
+    expect(line?.note.toLowerCase()).not.toContain("not drawn");
+    const recommended = view.strategies.find((strategy) => strategy.recommended);
+    expect(
+      recommended?.sources.some((source) => source.kind === "credit" && source.amountCents > 0),
+    ).toBe(true);
   });
 
   it("leaves cash-only unfunded and keeps the home-equity line out", () => {
