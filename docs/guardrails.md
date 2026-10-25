@@ -180,8 +180,8 @@ The product still has three routes (`/`, `/demo`, `/how-built`) and two personas
 6. An injection or an unknown symbol, including "NVIDIA" when the session has no NVDA holding, shows
    a clarification and does not guess a symbol.
 
-Buttons are text, not color alone. The copy does not say "Assets sold" or "Trade placed". Presenter
-mode (`/demo?presenter=1`) still walks Alex $1,519 → $3,709, Ishayu $1,873.97, and the excluded
+Buttons are text, not color alone. The copy does not say "Assets sold" or "Trade placed". The Alex
+presenter is retired. Capital Studio still shows Ishayu's $1,873.97 securities line and the excluded
 HELOC. Empty policies do not change those figures.
 
 ## How to turn the feature off

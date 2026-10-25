@@ -1,28 +1,26 @@
 /**
  * @module
  * Demo route `/demo`.
- * The default screen is Jeronimo's party story. Alex stays on `?persona=alex`
- * and `?presenter=1`. Ishayu's Capital Studio is `?persona=ishayu` or `?studio=ishayu`.
- * `?persona=jordan` and `?studio=jordan` open the same screen.
+ * The default screen is Jeronimo's party story. Ishayu's Capital Studio is
+ * `?persona=ishayu` or `?studio=ishayu`. `?persona=jordan` and `?studio=jordan`
+ * open the same screen. `?persona=alex` and `?presenter=1` fall through to Jeronimo.
  */
 import type { Metadata } from "next";
 import { CapitalStudioMount } from "@/app/demo/CapitalStudioMount";
-import { StoryLink } from "@/app/demo/StoryLink";
-import { DemoApp } from "@/components/demo/DemoApp";
 import { JeronimoDemo } from "@/components/jeronimo/JeronimoDemo";
-import { alexOracle, alexPersona, jordanOracle, jordanPersona } from "@/lib/demo";
 
 export const metadata: Metadata = {
   title: "Demo",
-  description: "Jeronimo's fictional party purchase, plus Alex and Ishayu. No real money moves.",
+  description:
+    "Jeronimo's fictional party purchase, plus Ishayu's Capital Studio. No real money moves.",
 };
 
 /**
  * Demo page.
  *
- * @param props.searchParams - `presenter=1` keeps Alex's presenter. `persona=alex` opens Alex. `persona=ishayu`, `studio=ishayu`, `persona=jordan`, and `studio=jordan` open Capital Studio. `present=1` starts Jeronimo presentation mode.
- * @returns One of the three demo screens.
- * Side effects: none. Importing the fixtures parses them.
+ * @param props.searchParams - `persona=ishayu` and `studio=ishayu` open Capital Studio. `persona=jordan` and `studio=jordan` are aliases. `present=1` starts Jeronimo's stage walk. `persona=alex` and `presenter=1` render Jeronimo.
+ * @returns Jeronimo, or Capital Studio for the Ishayu and Jordan routes.
+ * Side effects: none.
  */
 export default async function DemoPage({
   searchParams,
@@ -35,25 +33,10 @@ export default async function DemoPage({
   }>;
 }) {
   const params = await searchParams;
-  const presenter = params.presenter === "1";
   const persona = firstParam(params.persona);
   const studio = firstParam(params.studio);
   const present = params.present === "1";
-  const seeds = {
-    alexSeed: alexPersona,
-    alexOracle: alexOracle,
-    jordanSeed: jordanPersona,
-    jordanOracle: jordanOracle,
-  };
 
-  if (presenter || persona === "alex") {
-    return (
-      <>
-        <DemoApp presenter={presenter} initialPersona="alex" {...seeds} />
-        <StoryLink />
-      </>
-    );
-  }
   if (persona === "ishayu" || persona === "jordan" || studio === "ishayu" || studio === "jordan") {
     return <CapitalStudioMount />;
   }

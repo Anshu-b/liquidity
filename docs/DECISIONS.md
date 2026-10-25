@@ -1053,7 +1053,19 @@ arithmetic is in `lib/finance/README.md`. No contract type was added.
      `reserveFloorCents`, and `checkout`. It echoes the caller's `requestId`. `protectNvda: false`
      drops `never_sell`. The analysis object is the same view.
 
-135. **Ishayu's tuition seed makes the securities line the cheapest funded plan.** The display name
+135. **The Alex autopilot studio and its presenter are retired.** `/demo` stays Jeronimo.
+     `/demo?persona=jordan` and `/demo?studio=jordan` stay Capital Studio. `/demo?present=1` still
+     walks Jeronimo's stages with the arrow keys. `/demo?persona=alex` and `/demo?presenter=1`
+     render that same Jeronimo screen. They do not 404. The Jeronimo header no longer links to Alex
+     or a Presentation control. The Capital Studio link remains; decision 136 renames its label. The
+     Alex and Jordan seeds and the $1,519 / $3,709 identities stay. The Capital Studio modeled cost
+     is retuned in decision 136. `/how-built`, the landing illustration, the extension, pairing, and
+     the CREAO recovery routes stay. The screen that painted Autopilot, the presenter rail, and the
+     fixture fallback for that shell is gone. Capital Studio still imports the scenario lab and the
+     portfolio-guardrail modules, so those files stay. The standalone studio route does not pass
+     them today.
+
+136. **Ishayu's tuition seed makes the securities line the cheapest funded plan.** The display name
      is Ishayu. The seed id stays `jordan`. `?persona=ishayu` and `?studio=ishayu` open Capital
      Studio. `?persona=jordan` and `?studio=jordan` are aliases and render the same screen. Checking
      and savings floors equal the balances, so spendable cash above reserves is $0. Savings APY is
@@ -1070,4 +1082,5 @@ arithmetic is in `lib/finance/README.md`. No contract type was added.
      moves the sale alternative to lot A at $4,840.00. Locking SCN-B after the drop returns the
      recommendation to the line, because lot A's stressed tax is $3,520.00. The plan status stays
      `needs_approval`. Nothing in this decision calls the tuition paid or the line safe.
-     `costOracle` stays null. No contract field was added.
+     `costOracle` stays null. No contract field was added. The Jeronimo header link reads Ishayu and
+     points at `?persona=ishayu`.

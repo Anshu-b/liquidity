@@ -41,7 +41,6 @@ test("reduced motion paints the bars immediately", async ({ page }) => {
 test("presentation mode advances with the right arrow", async ({ page }) => {
   await page.goto("/demo?present=1");
   const stage = page.getByTestId("jeronimo-stage");
-  await expect(page.getByTestId("presentation-toggle")).toHaveAttribute("aria-pressed", "true");
   await stage.press("ArrowRight");
   await expect(stage).toHaveAttribute("data-stage", "analyze");
 });
@@ -59,7 +58,6 @@ test("keyboard walks every stage and reset returns to the problem", async ({ pag
   });
   await page.goto("/demo?present=1");
   const stage = page.getByTestId("jeronimo-stage");
-  await expect(page.getByTestId("presentation-toggle")).toHaveAttribute("aria-pressed", "true");
   for (const id of STAGES.slice(1)) {
     await stage.press("ArrowRight");
     await expect(stage).toHaveAttribute("data-stage", id);
