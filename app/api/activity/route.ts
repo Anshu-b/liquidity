@@ -9,6 +9,7 @@
 import { z } from "zod";
 import { activityFeedResponseSchema } from "@/lib/contracts";
 import { pageActivity } from "@/app/api/_lib/activityFeed";
+import { rejectScopedExtensionBearer } from "@/app/api/_lib/extensionGuard";
 import { getGateway } from "@/app/api/_lib/gateway";
 import { jsonError, jsonOk, newRequestId, RouteFailure } from "@/app/api/_lib/http";
 import { requireSession } from "@/app/api/_lib/session";
@@ -30,6 +31,7 @@ const querySchema = z
 export async function GET(request: Request): Promise<Response> {
   const requestId = newRequestId();
   try {
+    rejectScopedExtensionBearer(request);
     const url = new URL(request.url);
     const parsed = querySchema.safeParse({
       ...(url.searchParams.get("limit") ? { limit: url.searchParams.get("limit") } : {}),

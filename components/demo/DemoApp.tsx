@@ -34,7 +34,7 @@ export function DemoApp({
   if (live.status === "live" && live.model) {
     return (
       <>
-        <DemoFrame model={live.model} dispatch={live.dispatch} />
+        <DemoFrame model={live.model} dispatch={live.dispatch} live />
         {live.presenter ? (
           <PresenterRail
             step={live.step}
@@ -81,10 +81,16 @@ function FixtureDemo(props: DemoControllerInput) {
 function DemoFrame({
   model,
   dispatch,
+  live = false,
 }: {
   model: DemoScreenModel;
   dispatch: (action: DemoAction) => void;
+  /** True when the finance-engine session is open. The fixture path stays false. */
+  live?: boolean;
 }) {
+  const scenario = live
+    ? { personaId: model.personaId, snapshotVersion: model.snapshotVersion }
+    : null;
   return (
     <>
       <DemoShell model={model} dispatch={dispatch}>
@@ -93,12 +99,14 @@ function DemoFrame({
             autopilot={model.autopilot}
             emergencyNote={model.emergencyNote}
             dispatch={dispatch}
+            scenario={scenario}
           />
         ) : null}
         {model.section === "capital" ? (
           <CapitalStudioSection
             capital={model.capital}
             dispatch={dispatch}
+            scenario={scenario}
             liquidation={{
               personaId: model.personaId,
               snapshotVersion: model.snapshotVersion,

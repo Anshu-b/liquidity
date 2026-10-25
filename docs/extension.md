@@ -1,0 +1,96 @@
+# Liquidity Everywhere
+
+Phase 4 adds a Manifest V3 popup, a page extractor, and a pairing flow. The website remains `/`,
+`/demo`, and `/how-built`. **Connect Chrome extension** on `/demo` is a control on the existing demo
+shell, not a new route.
+
+The popup is hypothetical. Copy on the popup says no money moved and no purchase was placed.
+`executionEnabled` is unchanged. A capability cannot approve a plan or post a transfer.
+
+## Build
+
+`extension/` has its own TypeScript program and an esbuild script.
+
+```bash
+pnpm ext:build
+```
+
+That writes an unpacked folder at `extension/dist` (popup bundle, page scripts, manifest, icons).
+`pnpm typecheck` runs `tsc --noEmit` for the Next app and `tsc -p extension`. The root
+`tsconfig.json` excludes `extension/` so the Next program does not compile the popup. `next build`
+does not bundle the extension. Install steps, the stable id, and the permission rationale are in
+`extension/README.md`.
+
+The unpacked id for the committed public key is `dbiapegagmglnolinhecelcjklpobnkj`. Decision 95.
+
+## Extraction
+
+`extension/src/extract` turns a document into a `PurchaseDraft` or into no draft.
+
+1. JSON-LD `Product` / `Offer` / `AggregateOffer`, including a product inside an `ItemList`.
+   Free-floating offers that are not on a product are ignored. Several variant prices, or an
+   aggregate low price that is not the high price, cannot win on their own.
+2. Visible text. Labels rank a final total above an estimated total, a subtotal, a sale price, a
+   generic price, and an unlabeled amount. A monthly or "payments of" figure is ineligible. A
+   crossed-out price (`s`, `del`, line-through, or an MSRP-style class) is ineligible, and a JSON-LD
+   amount that matches it is demoted.
+3. Click-to-select and a typed amount. Those are `user_selected` and `manual`. The person can edit
+   the review before Analyze.
+
+Amounts are integer cents. Parsing does not use binary floating-point division. Currency other than
+USD is not converted. Mixed currencies and two close unlabeled prices produce no draft. The page URL
+is reduced to its origin. The scenario date is the UTC calendar day (decision 101).
+
+Form controls are skipped. The extractor does not read `.value`, so a card number, CVV, password, or
+promo input cannot become the purchase. Titles reject a run of 13 or more digits. Inline hiding and
+`hidden` / `aria-hidden` are skipped. A stylesheet class that hides text without an inline style is
+not detected (decision 99). The review step is mandatory either way.
+
+Fixtures for T12–T17, T27, and T30 live in `extension/fixtures`.
+`tests/unit/extension/extract.test.ts` loads them with jsdom.
+
+## Pairing
+
+The demo cookie stays on the website. The extension never sees it.
+
+| Route                               | Auth                                            | Result                                                        |
+| ----------------------------------- | ----------------------------------------------- | ------------------------------------------------------------- |
+| `POST /api/extension/pair/start`    | Demo cookie. A bearer token is 403.             | Single-use code, about 5 minutes. No token in the body.       |
+| `POST /api/extension/pair/complete` | Allowlisted `Origin`. No cookie.                | Bearer token once, about 60 minutes, scope `purchase_impact`. |
+| `POST /api/extension/disconnect`    | That bearer token and the same origin.          | Revokes the capability.                                       |
+| `POST /api/purchase-impact`         | Cookie or bearer. Bearer does not fall through. | `501` in this build.                                          |
+
+Convex tables `extensionPairingCodes`, `extensionCapabilities`, and `extensionRateHits` are
+additive. Rows store hashes. Audit events are `extension_pairing_started`, `extension_paired`, and
+`extension_disconnected`. They do not include the code, the token, or the origin, and they do not
+bump `snapshotVersion`.
+
+`LIQUIDITY_EXTENSION_ORIGINS` is the HTTP allowlist (decision 96). CORS never uses `*`. Any bearer
+token on an existing mutating route is 403 before the handler reads the cookie or writes (decision
+91). Tests T21–T23 and T28 cover replay, expiry, the 403 wall, revocation, and a second impact call
+that does not change the workspace.
+
+The complete mutation on Convex checks that the origin looks like `chrome-extension://` plus 32
+characters. It does not read the env allowlist. Direct use of that mutation is outside the Next
+boundary (decision 96). Shipping the live site still requires the owner to push these functions.
+This change does not deploy.
+
+## Purchase impact
+
+`POST /api/purchase-impact` checks the caller, validates `purchaseImpactRequestSchema`, and returns
+`501 NOT_IMPLEMENTED`. The message says no preview was invented. The handler does not call
+`evaluateScenarioImpact` even if `@/lib/finance` later exports it (decision 93). A later change
+replaces that throw once `docs/scenario-evaluator.md` describes the function.
+
+The popup parses `purchaseImpactResultSchema` and only then shows affordability, deltas, timing,
+obligations, funding needed, and forecast lows. A non-matching body is an error.
+
+## Tests
+
+`pnpm test` includes `tests/unit/extension`. Those tests are fast and use the in-memory gateway.
+They are not a live Chrome session and not a provider pass. `pnpm verify` does not need a browser.
+
+## Cuts
+
+Recorded in `docs/feature-cut-log.md`: no side panel, no in-page overlay, no merchant crawl, and no
+computed purchase impact in this phase.

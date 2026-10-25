@@ -363,6 +363,54 @@ export interface ConvexGateway {
     session: GatewaySession,
     result: StoredRecoveryResult,
   ): Promise<{ ok: true; kept: boolean } | GatewayDenial>;
+
+  /**
+   * Mints a single-use pairing code for this demo session.
+   * The code is returned once. Convex stores only its hash. The snapshot counter does not move.
+   */
+  startExtensionPairing(
+    session: GatewaySession,
+  ): Promise<
+    { ok: true; code: string; expiresAt: string; personaId: DemoPersonaId } | GatewayDenial
+  >;
+
+  /**
+   * Exchanges a pairing code for a purchase-impact token.
+   * `extensionOrigin` is the `chrome-extension://` origin. A replay or an expired code is a denial
+   * and does not return a token.
+   */
+  completeExtensionPairing(input: { code: string; extensionOrigin: string }): Promise<
+    | {
+        ok: true;
+        token: string;
+        expiresAt: string;
+        personaId: DemoPersonaId;
+        scope: "purchase_impact";
+        sessionId: string;
+      }
+    | GatewayDenial
+  >;
+
+  /**
+   * Reads a capability. Revoked and expired tokens are denials. This does not read balances.
+   */
+  readExtensionCapability(input: { token: string; extensionOrigin: string }): Promise<
+    | {
+        ok: true;
+        sessionId: string;
+        personaId: DemoPersonaId;
+        scope: "purchase_impact";
+        expiresAt: string;
+        snapshotVersion: number;
+      }
+    | GatewayDenial
+  >;
+
+  /** Revokes a capability. A second call stays revoked and does not write a second audit row. */
+  revokeExtensionCapability(input: {
+    token: string;
+    extensionOrigin: string;
+  }): Promise<{ ok: true; revoked: boolean } | GatewayDenial>;
 }
 
 /** A Convex query failed. `code` matches the API envelope when Convex sent one. */

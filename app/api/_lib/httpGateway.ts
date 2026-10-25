@@ -413,5 +413,58 @@ export function createHttpGateway(url: string): ConvexGateway {
         rethrowGateway(error);
       }
     },
+
+    async startExtensionPairing(session) {
+      try {
+        const result: unknown = await client.mutation(
+          anyApi.extension.startExtensionPairing,
+          session,
+        );
+        return (asDenial(result) ?? result) as Awaited<
+          ReturnType<ConvexGateway["startExtensionPairing"]>
+        >;
+      } catch (error) {
+        rethrowGateway(error);
+      }
+    },
+
+    async completeExtensionPairing(input) {
+      try {
+        const result: unknown = await client.mutation(
+          anyApi.extension.completeExtensionPairing,
+          input,
+        );
+        return (asDenial(result) ?? result) as Awaited<
+          ReturnType<ConvexGateway["completeExtensionPairing"]>
+        >;
+      } catch (error) {
+        rethrowGateway(error);
+      }
+    },
+
+    async readExtensionCapability(input) {
+      try {
+        const result: unknown = await client.query(anyApi.extension.readExtensionCapability, input);
+        return (asDenial(result) ?? result) as Awaited<
+          ReturnType<ConvexGateway["readExtensionCapability"]>
+        >;
+      } catch (error) {
+        rethrowGateway(error);
+      }
+    },
+
+    async revokeExtensionCapability(input) {
+      try {
+        const result: unknown = await client.mutation(
+          anyApi.extension.revokeExtensionCapability,
+          input,
+        );
+        return (asDenial(result) ?? result) as Awaited<
+          ReturnType<ConvexGateway["revokeExtensionCapability"]>
+        >;
+      } catch (error) {
+        rethrowGateway(error);
+      }
+    },
   };
 }

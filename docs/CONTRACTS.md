@@ -323,6 +323,7 @@ should copy them through so the UI can tell a fixture from a sponsor call.
 | `PROVIDER_FAILED`                | 502  | yes       |
 | `PROVIDER_UNAVAILABLE`           | 503  | yes       |
 | `MARKET_DATA_UNAVAILABLE`        | 503  | yes       |
+| `NOT_IMPLEMENTED`                | 501  | no        |
 
 `apiErrorBody` sets `retryable` from the code and throws if the message or the request id looks like
 a secret (`api_key`, `bearer`, `sk-ant-`, a private-key banner, `CONVEX_DEPLOY`). That check is a
@@ -333,25 +334,25 @@ backstop. Callers still write safe messages.
 Every success body includes `requestId`. Mutating bodies include `expectedSnapshotVersion` except
 session create. The handler compares it to the session counter inside the same server transaction.
 
-| Schema                         | Route                       | Required fields                                                                                                                                                                                                            |
-| ------------------------------ | --------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `createSessionRequestSchema`   | `POST /api/session`         | `personaId` (`alex` or `jordan`), optional `reset`                                                                                                                                                                         |
-| `createSessionResponseSchema`  |                             | `sessionId`, `personaId`, `snapshotVersion`, `requestId`. The secret is the cookie, not the body.                                                                                                                          |
-| `readSessionResponseSchema`    | `GET /api/session`          | `sessionId`, `personaId`, `expiresAt`, `requestId`                                                                                                                                                                         |
-| `workspaceSnapshotSchema`      | `GET /api/workspace`        | Persona, accounts, holdings, properties, obligations, inflows, policy, transactions, hypothetical facilities, forecast, `currentPlan` or null, work items, audit events, `snapshotVersion`, provider statuses, `requestId` |
-| `injectScenarioRequestSchema`  | `POST /api/scenarios`       | `event`, `expectedSnapshotVersion`                                                                                                                                                                                         |
-| `injectScenarioResponseSchema` |                             | `snapshotVersion`, `insertedEventId`, `invalidatedPlanIds`, `requestId`                                                                                                                                                    |
-| `createPlanRequestSchema`      | `POST /api/plan`            | `obligationIds`, `horizonDays`, `expectedSnapshotVersion`, optional `override`                                                                                                                                             |
-| `createPlanResponseSchema`     |                             | `snapshotVersion`, `plan`, `candidates`, `forecast`, `excludedInstruments`, `requestId`                                                                                                                                    |
-| `workActionRequestSchema`      | `POST /api/actions`         | `workItemId`, `action`, `expectedSnapshotVersion`, `idempotencyKey`, optional `reason`                                                                                                                                     |
-| `workActionResponseSchema`     |                             | `workItemId`, `state`, `auditEventId`, optional `providerRunId`, `requestId`                                                                                                                                               |
-| `assistantRequestSchema`       | `POST /api/assistant`       | `message`, optional `planId`, `expectedSnapshotVersion`                                                                                                                                                                    |
-| `assistantResponseSchema`      |                             | `answer`, `evidenceRefs`, `modelStatus`, `requestId`, optional `policyDraft`                                                                                                                                               |
-| `startRecoveryRequestSchema`   | `POST /api/recovery`        | `workItemId`, `expectedSnapshotVersion`                                                                                                                                                                                    |
-| `startRecoveryResponseSchema`  |                             | `recoveryRunId`, `providerStatus` (`pending` or `failed`), `requestId`                                                                                                                                                     |
-| `recoveryStatusQuerySchema`    | `GET /api/recovery`         | `recoveryRunId`                                                                                                                                                                                                            |
-| `recoveryStatusResponseSchema` |                             | `recoveryRunId`, `status`, optional `analysis`, optional `failureCause`, `comparison`, `proposal`, `evidence`, `nextQuestion`, `proposedCandidateId`, `warnings`, `evidenceRefs`, `requestId`                              |
-| `providerStatusResponseSchema` | `GET /api/providers/status` | `providers[]` of `{ name, status, purpose, lastVerifiedAt? }`, `requestId`                                                                                                                                                 |
+| Schema                         | Route                       | Required fields                                                                                                                                                                                                                                                       |
+| ------------------------------ | --------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `createSessionRequestSchema`   | `POST /api/session`         | `personaId` (`alex` or `jordan`), optional `reset`                                                                                                                                                                                                                    |
+| `createSessionResponseSchema`  |                             | `sessionId`, `personaId`, `snapshotVersion`, `requestId`. The secret is the cookie, not the body.                                                                                                                                                                     |
+| `readSessionResponseSchema`    | `GET /api/session`          | `sessionId`, `personaId`, `expiresAt`, `requestId`                                                                                                                                                                                                                    |
+| `workspaceSnapshotSchema`      | `GET /api/workspace`        | Persona, accounts, holdings, properties, obligations, inflows, policy, transactions, hypothetical facilities, forecast, `currentPlan` or null, work items, audit events, `snapshotVersion`, provider statuses, `requestId`                                            |
+| `injectScenarioRequestSchema`  | `POST /api/scenarios`       | `event`, `expectedSnapshotVersion`                                                                                                                                                                                                                                    |
+| `injectScenarioResponseSchema` |                             | `snapshotVersion`, `insertedEventId`, `invalidatedPlanIds`, `requestId`                                                                                                                                                                                               |
+| `createPlanRequestSchema`      | `POST /api/plan`            | `obligationIds`, `horizonDays`, `expectedSnapshotVersion`, optional `override`                                                                                                                                                                                        |
+| `createPlanResponseSchema`     |                             | `snapshotVersion`, `plan`, `candidates`, `forecast`, `excludedInstruments`, `requestId`                                                                                                                                                                               |
+| `workActionRequestSchema`      | `POST /api/actions`         | `workItemId`, `action`, `expectedSnapshotVersion`, `idempotencyKey`, optional `reason`                                                                                                                                                                                |
+| `workActionResponseSchema`     |                             | `workItemId`, `state`, `auditEventId`, optional `providerRunId`, `requestId`                                                                                                                                                                                          |
+| `assistantRequestSchema`       | `POST /api/assistant`       | `message`, optional `planId`, `expectedSnapshotVersion`                                                                                                                                                                                                               |
+| `assistantResponseSchema`      |                             | `answer`, `evidenceRefs`, `modelStatus`, `requestId`, optional `policyDraft`                                                                                                                                                                                          |
+| `startRecoveryRequestSchema`   | `POST /api/recovery`        | `workItemId`, `expectedSnapshotVersion`                                                                                                                                                                                                                               |
+| `startRecoveryResponseSchema`  |                             | `recoveryRunId`, `providerStatus` (`pending` or `failed`), `requestId`                                                                                                                                                                                                |
+| `recoveryStatusQuerySchema`    | `GET /api/recovery`         | `recoveryRunId`                                                                                                                                                                                                                                                       |
+| `recoveryStatusResponseSchema` |                             | `recoveryRunId`, `status`, optional `analysis`, optional `failureCause`, `comparison`, `proposal`, `evidence`, `nextQuestion`, `proposedCandidateId`, `recommendedCandidateId`, `recommendationSource` (`engine` or `creao`), `warnings`, `evidenceRefs`, `requestId` |
+| `providerStatusResponseSchema` | `GET /api/providers/status` | `providers[]` of `{ name, status, purpose, lastVerifiedAt? }`, `requestId`                                                                                                                                                                                            |
 
 `PlanOverride` may set `purchaseAmountCents`, `purchaseDueOn`, `repaymentMonths`,
 `checkingFloorCents`, `savingsFloorCents` for one calculation. It does not silently rewrite the
@@ -398,6 +399,36 @@ Existing plan and action routes keep `STALE_VERSION`.
 The pure restriction object is `EffectiveAssetRestrictions` from `getEffectiveAssetRestrictions`. A2
 consumes that object and does not re-derive precedence.
 
+## Purchase drafts and extension pairing
+
+`PurchaseDraft` and `PurchaseImpactResult` live in `lib/contracts/extension.ts`.
+`CONTRACT_SCHEMA_VERSION` stays `2026-10-24.1` because `FundingPlan` did not change.
+
+`amountCents` is a positive integer of at most `25000000` cents (`$250,000.00`). `currency` is the
+literal `USD`. A different currency does not validate and is not converted. `siteOrigin` must equal
+a URL origin: `https` anywhere, `http` only for `localhost` and `127.0.0.1`. Paths, queries, and
+fragments fail. Merchant and title text reject markup and runs of 13 or more digits.
+
+`amountKind` is `item_price`, `subtotal`, `estimated_total`, `final_total`, or `user_entered`.
+`extractionMethod` is `json_ld`, `semantic_dom`, `user_selected`, or `manual`. `confidence` is
+`high`, `medium`, or `needs_confirmation`. `taxAndShippingIncluded` is `true`, `false`, or
+`"unknown"`. `intendedPurchaseOn` is a scenario date.
+
+`POST /api/purchase-impact` accepts `{ purchase, paymentMethod? }` where `paymentMethod` is
+`checking` or `credit_card`. The success body is `PurchaseImpactResult`: affordability (`covered`,
+`tradeoffs`, `not_safely_funded`, `insufficient_data`), assumption rows, immediate cent deltas,
+payment timing, existing obligations, `incrementalFundingNeededCents` or null, optional
+`firstPotentialShortfallOn`, canonical `dailyForecast` arrays, up to eight candidate summaries, and
+reason strings. Until the shared evaluator is wired, the route returns `501 NOT_IMPLEMENTED` and
+does not invent this body.
+
+`POST /api/extension/pair/start` returns `{ code, expiresAt, personaId, requestId }`. The code
+matches `XXXX-XXXX` from an alphabet without `I`, `O`, `0`, or `1`. The body has no bearer token.
+`POST /api/extension/pair/complete` accepts `{ code }` and returns
+`{ token, expiresAt, personaId, scope, requestId }`. `scope` is the literal `purchase_impact`.
+`token` is 64 lowercase hex characters. `POST /api/extension/disconnect` returns
+`{ revoked, requestId }`.
+
 ## Convex storage names
 
 Convex documents use `accountId` where the domain type says `id`, because `_id` is taken. The API
@@ -423,4 +454,24 @@ and `recommendedId` is null.
 `requestId`. Events are oldest first. `eventType` is the stored audit name. `title` is a label.
 `tone` is `recorded`, `pending`, `failed`, or `denied`. `externalReference` is present only when a
 provider run stored one. `details` is a flat record of strings, numbers, booleans, and null. It does
-not carry `result.text`, an email, or a secret. The route is read-only.
+not carry `result.text`, an email, or a secret. The route is read-only. An `Authorization: Bearer`
+header is `403` before the cookie is read, the same as the other non-purchase routes.
+
+## Scenario preview
+
+`lib/contracts/scenarioPreview.ts` is the dry-run wire for `POST /api/scenario-preview`.
+`CONTRACT_SCHEMA_VERSION` stays `2026-10-24.1`. Nothing stored gained a field. The function that
+fills the body is `evaluateScenarioImpact` in `@/lib/finance`. The field-by-field rules, including
+debit and credit-card purchases, are `docs/scenario-evaluator.md`.
+
+`ProposedChange` is a discriminated union: `payroll_delay`, `checking_floor`, `savings_floor`,
+`expense`, `market_stress`, `borrowing_apr`, `purchase`. Amounts are integer cents. Dates are
+`YYYY-MM-DD`. `market_stress.dropRatio` is `0`, `0.1`, `0.2`, or `0.3`. A `purchase` change carries
+a `PurchaseDraft` plus an optional `paymentMethod` of `checking` or `credit_card`.
+`toPurchaseImpactResult` in `@/lib/finance` turns that preview into `PurchaseImpactResult`. The
+purchase-impact route still returns `501` until a later phase calls it.
+
+`ScenarioImpact.lanes.optimized` is null when the hypothetical plan is infeasible. `purchase` is
+null when the changes contain no purchase. `strategy.persisted` is the literal `false`. The HTTP
+success body adds `requestId`, `clientNonce`, and `clamps`. Those three are not part of
+`scenarioHash`.

@@ -17,11 +17,12 @@ collects, by `sessionId`:
 Plan actions, explanation facts, and provider bodies are not returned. `result.text` is not a column
 on these reads. The query has no insert, patch, or delete.
 
-The Next handler is `app/api/activity/route.ts`. It uses the cookie session, calls the query through
-the memory or HTTP gateway, and pages the result in `app/api/_lib/activityFeed.ts`. Query parameters
-are `limit` (1–100, default 40) and an optional `cursor`. An unknown cursor returns
-`400 INVALID_INPUT` and an empty page is not treated as success. The handler does not log the
-response body.
+The Next handler is `app/api/activity/route.ts`. It rejects an `Authorization: Bearer` header with
+`403` before the cookie is read, the same guard as the other non-purchase routes. A demo cookie then
+scopes the query. The handler calls the memory or HTTP gateway and pages the result in
+`app/api/_lib/activityFeed.ts`. Query parameters are `limit` (1–100, default 40) and an optional
+`cursor`. An unknown cursor returns `400 INVALID_INPUT` and an empty page is not treated as success.
+The handler does not log the response body.
 
 ## Event names
 

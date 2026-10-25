@@ -29,6 +29,9 @@ export {
   previousBusinessDay,
 } from "@/lib/finance/dates";
 export { projectDailyBalances } from "@/lib/finance/project";
+export { evaluateScenarioImpact } from "@/lib/finance/scenarioImpact";
+export type { ScenarioSnapshot } from "@/lib/finance/scenarioImpact";
+export { toPurchaseImpactResult } from "@/lib/finance/purchaseImpact";
 export type { ProjectionInput } from "@/lib/finance/project";
 export { evaluateFeasibility } from "@/lib/finance/feasibility";
 export type { FeasibilityResult } from "@/lib/finance/feasibility";

@@ -6,6 +6,7 @@
 import { injectScenarioRequestSchema, injectScenarioResponseSchema } from "@/lib/contracts";
 import { getGateway } from "@/app/api/_lib/gateway";
 import { jsonError, jsonOk, newRequestId, RouteFailure } from "@/app/api/_lib/http";
+import { rejectScopedExtensionBearer } from "@/app/api/_lib/extensionGuard";
 import { requireSession } from "@/app/api/_lib/session";
 
 export const runtime = "nodejs";
@@ -15,6 +16,7 @@ export const dynamic = "force-dynamic";
 export async function POST(request: Request): Promise<Response> {
   const requestId = newRequestId();
   try {
+    rejectScopedExtensionBearer(request);
     const payload: unknown = await request.json();
     const parsed = injectScenarioRequestSchema.safeParse(payload);
     if (!parsed.success) {

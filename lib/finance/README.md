@@ -21,6 +21,8 @@ UI must not.
 | Function                        | Signature                                                                                          | Returns                                                                                                                   |
 | ------------------------------- | -------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
 | `optimizeFunding`               | `(input: OptimizeInput) => FundingDecision`                                                        | Ranked plan, every candidate, the forecast, and exclusions.                                                               |
+| `evaluateScenarioImpact`        | `(snapshot, proposedChanges, policy, asOfDate) => ScenarioImpact`                                  | Read-only baseline, unfunded, and optimized lanes. See `docs/scenario-evaluator.md`.                                      |
+| `toPurchaseImpactResult`        | `(impact, requestId) => PurchaseImpactResult`                                                      | Maps one purchase preview into the extension payload. Does not project or write. `requestId` is not hashed.               |
 | `projectDailyBalances`          | `(input: ProjectionInput) => DailyForecast[]`                                                      | One row per day from `asOfDate` through `asOfDate + horizonDays`, inclusive. A 60-day horizon is 61 rows.                 |
 | `evaluateFeasibility`           | `(plan, snapshot, policy) => FeasibilityResult`                                                    | `feasible`, `protectedFeasible`, reasons, and `uncoveredCents`.                                                           |
 | `enumerateFundingSources`       | `(input: ProjectionInput) => FundingSourceSet`                                                     | Usable sources and the instruments that were refused, with a sentence each.                                               |
@@ -282,6 +284,7 @@ volatility.
 | `money.ts`, `dates.ts`, `decimal.ts`       | Cents, business days, 8-decimal quantities.   |
 | `assumptions.ts`                           | Rates and lags the seeds do not contain.      |
 | `snapshot.ts`, `hash.ts`, `fingerprint.ts` | Normalization, canonical JSON, FNV-1a.        |
+| `scenarioImpact.ts`                        | Dry-run baseline versus a draft change.       |
 
 Shared savings floors apply to the sum of savings balances. Partial overlap of collateral account
 lists is treated as two pools; identical lists share one. Multiple checking accounts use the lowest

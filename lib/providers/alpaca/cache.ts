@@ -54,6 +54,11 @@ export interface AlpacaBarCache {
    * Side effects: the loader's effects, once per key until it settles.
    */
   join<T>(key: string, loader: () => Promise<T>): Promise<T>;
+  /**
+   * @returns True when a live bar page was stored. Fixture rows are never written.
+   * Side effects: none.
+   */
+  hasEntries(): boolean;
 }
 
 /**
@@ -83,6 +88,9 @@ export function createAlpacaBarCache(ttlMs = ALPACA_HISTORY_CACHE_TTL_MS): Alpac
       });
       inflight.set(key, pending);
       return pending;
+    },
+    hasEntries() {
+      return entries.size > 0;
     },
   };
 }

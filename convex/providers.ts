@@ -241,6 +241,8 @@ export const saveRecoveryResult = mutationGeneric({
     evidence: v.optional(v.array(v.string())),
     nextQuestion: v.optional(v.string()),
     proposedCandidateId: v.optional(v.string()),
+    recommendedCandidateId: v.optional(v.string()),
+    recommendationSource: v.optional(v.union(v.literal("engine"), v.literal("creao"))),
     warnings: v.optional(v.array(v.string())),
     fallbackReason: v.optional(v.string()),
   },
@@ -253,6 +255,9 @@ export const saveRecoveryResult = mutationGeneric({
     }
     if (recoveryTextUnsafe(args)) {
       return deny("INVALID_INPUT", "Recovery text is not allowed.");
+    }
+    if (recommendationRejected(args)) {
+      return deny("INVALID_INPUT", "Recovery recommendation does not match.");
     }
     const db = database(ctx);
     const existing = await uniqueByIndex(db, "recoveryResults", "by_session_and_recovery", {
@@ -286,6 +291,12 @@ export const saveRecoveryResult = mutationGeneric({
       ...(args.proposedCandidateId === undefined
         ? {}
         : { proposedCandidateId: args.proposedCandidateId }),
+      ...(args.recommendedCandidateId === undefined
+        ? {}
+        : { recommendedCandidateId: args.recommendedCandidateId }),
+      ...(args.recommendationSource === undefined
+        ? {}
+        : { recommendationSource: args.recommendationSource }),
       ...(args.warnings === undefined ? {} : { warnings: args.warnings }),
       ...(args.fallbackReason === undefined ? {} : { fallbackReason: args.fallbackReason }),
     };
@@ -340,6 +351,7 @@ function recoveryTextUnsafe(args: {
   evidence?: string[];
   nextQuestion?: string;
   proposedCandidateId?: string;
+  recommendedCandidateId?: string;
   warnings?: string[];
   fallbackReason?: string;
 }): boolean {
@@ -351,6 +363,7 @@ function recoveryTextUnsafe(args: {
     args.proposal,
     args.nextQuestion,
     args.proposedCandidateId,
+    args.recommendedCandidateId,
     args.fallbackReason,
     ...args.evidenceRefs,
     ...(args.evidence ?? []),
@@ -361,6 +374,24 @@ function recoveryTextUnsafe(args: {
   }
   if ((args.evidence?.length ?? 0) > 16 || (args.warnings?.length ?? 0) > 8) return true;
   if (args.evidenceRefs.length > 16) return true;
+  return false;
+}
+
+/**
+ * @param args - Recommendation fields on the write.
+ * @returns True when the source and id disagree, or when an engine id is also CREAO's id.
+ * Side effects: none.
+ */
+function recommendationRejected(args: {
+  proposedCandidateId?: string;
+  recommendedCandidateId?: string;
+  recommendationSource?: "engine" | "creao";
+}): boolean {
+  const source = args.recommendationSource;
+  const recommended = args.recommendedCandidateId;
+  if ((source === undefined) !== (recommended === undefined)) return true;
+  if (source === "creao" && recommended !== args.proposedCandidateId) return true;
+  if (source === "engine" && args.proposedCandidateId !== undefined) return true;
   return false;
 }
 
@@ -382,6 +413,8 @@ function mapRecovery(row: Doc): {
   evidence?: string[];
   nextQuestion?: string;
   proposedCandidateId?: string;
+  recommendedCandidateId?: string;
+  recommendationSource?: "engine" | "creao";
   warnings?: string[];
   fallbackReason?: string;
 } {
@@ -412,6 +445,12 @@ function mapRecovery(row: Doc): {
     ...(optStr(row, "proposedCandidateId") === undefined
       ? {}
       : { proposedCandidateId: optStr(row, "proposedCandidateId") }),
+    ...(optStr(row, "recommendedCandidateId") === undefined
+      ? {}
+      : { recommendedCandidateId: optStr(row, "recommendedCandidateId") }),
+    ...(row.recommendationSource === "engine" || row.recommendationSource === "creao"
+      ? { recommendationSource: row.recommendationSource }
+      : {}),
     ...(warnings === undefined ? {} : { warnings }),
     ...(optStr(row, "fallbackReason") === undefined
       ? {}

@@ -10,6 +10,7 @@ import { defineTestApp } from "convex-test";
 import schema from "@/convex/schema";
 import * as actions from "@/convex/actions";
 import * as activity from "@/convex/activity";
+import * as extension from "@/convex/extension";
 import * as assetPolicies from "@/convex/assetPolicies";
 import * as audit from "@/convex/audit";
 import * as personas from "@/convex/personas";
@@ -34,6 +35,7 @@ import { parseGatewayWorkspace } from "@/app/api/_lib/parseWorkspace";
 const { api, createTest } = defineTestApp({ schema }).defineModules({
   actions,
   activity,
+  extension,
   assetPolicies,
   audit,
   personas,
@@ -371,6 +373,38 @@ function bindMemory(client: TestClient): ConvexGateway {
         ...result,
       });
       return (asDenial(saved) ?? saved) as Awaited<ReturnType<ConvexGateway["saveRecoveryResult"]>>;
+    },
+
+    async startExtensionPairing(session) {
+      const result: unknown = await client.mutation(api.extension.startExtensionPairing, session);
+      return (asDenial(result) ?? result) as Awaited<
+        ReturnType<ConvexGateway["startExtensionPairing"]>
+      >;
+    },
+
+    async completeExtensionPairing(input) {
+      const result: unknown = await client.mutation(api.extension.completeExtensionPairing, input);
+      return (asDenial(result) ?? result) as Awaited<
+        ReturnType<ConvexGateway["completeExtensionPairing"]>
+      >;
+    },
+
+    async readExtensionCapability(input) {
+      try {
+        const result: unknown = await client.query(api.extension.readExtensionCapability, input);
+        return (asDenial(result) ?? result) as Awaited<
+          ReturnType<ConvexGateway["readExtensionCapability"]>
+        >;
+      } catch (error) {
+        rethrowGateway(error);
+      }
+    },
+
+    async revokeExtensionCapability(input) {
+      const result: unknown = await client.mutation(api.extension.revokeExtensionCapability, input);
+      return (asDenial(result) ?? result) as Awaited<
+        ReturnType<ConvexGateway["revokeExtensionCapability"]>
+      >;
     },
   };
 }
