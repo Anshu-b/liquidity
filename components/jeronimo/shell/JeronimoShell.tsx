@@ -11,6 +11,7 @@ import { Button } from "@/components/ui";
 import { DeveloperDrawer } from "@/components/jeronimo/shell/DeveloperDrawer";
 import { EvidenceLayer } from "@/components/jeronimo/shell/EvidenceLayer";
 import { StageRail } from "@/components/jeronimo/shell/StageRail";
+import { JeronimoLayoutGroup } from "@/components/jeronimo/motion/JeronimoLayoutGroup";
 import { AnalyzeStage } from "@/components/jeronimo/stages/AnalyzeStage";
 import { DisruptStage } from "@/components/jeronimo/stages/DisruptStage";
 import { ExplainStage } from "@/components/jeronimo/stages/ExplainStage";
@@ -98,54 +99,59 @@ export function JeronimoShell({ demo }: { demo: JeronimoController }) {
       <p className="sr-only" aria-live="polite">
         Stage {demo.stage}
       </p>
-      <main className="relative min-h-0 flex-1 px-5">
-        {demo.stage === "problem" ? <ProblemStage onAnalyze={demo.analyze} /> : null}
-        {demo.stage === "analyze" ? (
-          <AnalyzeStage
-            phase={demo.phase}
-            error={demo.error}
-            analysis={demo.fundingAnalysis}
-            onRetry={demo.analyze}
-            onSelect={demo.onSelect}
-          />
-        ) : null}
-        {demo.stage === "reveal" || demo.stage === "reoptimize" ? (
-          <RevealStage
-            view={demo.analysis}
-            analysis={demo.fundingAnalysis}
-            change={demo.stage === "reoptimize" ? demo.change : null}
-            onSelect={demo.onSelect}
-          />
-        ) : null}
-        {demo.stage === "disrupt" ? (
-          <DisruptStage
-            twist={demo.twist}
-            view={demo.analysis}
-            phase={demo.phase}
-            error={demo.error}
-            onChange={demo.updateTwist}
-          />
-        ) : null}
-        {demo.stage === "explain" ? (
-          <ExplainStage
-            view={demo.analysis}
-            analysis={demo.fundingAnalysis}
-            change={demo.change}
-            onSelect={demo.onSelect}
-          />
-        ) : null}
-        {demo.layer ? (
-          <EvidenceLayer
-            layer={demo.layer}
-            twist={demo.twist}
-            view={demo.analysis}
-            onClose={() => demo.setLayer(null)}
-          />
-        ) : null}
-        {demo.developerOpen ? (
-          <DeveloperDrawer view={demo.analysis} onClose={() => demo.setDeveloperOpen(false)} />
-        ) : null}
-      </main>
+      <JeronimoLayoutGroup>
+        <main className="relative min-h-0 flex-1 px-5">
+          {demo.stage === "problem" ? <ProblemStage onAnalyze={demo.analyze} /> : null}
+          {demo.stage === "analyze" ? (
+            <AnalyzeStage
+              phase={demo.phase}
+              error={demo.error}
+              analysis={demo.fundingAnalysis}
+              onRetry={demo.analyze}
+              onSelect={demo.onSelect}
+            />
+          ) : null}
+          {demo.stage === "reveal" || demo.stage === "reoptimize" ? (
+            <RevealStage
+              view={demo.analysis}
+              analysis={demo.fundingAnalysis}
+              previous={demo.previousFundingAnalysis}
+              change={demo.stage === "reoptimize" ? demo.change : null}
+              onSelect={demo.onSelect}
+            />
+          ) : null}
+          {demo.stage === "disrupt" ? (
+            <DisruptStage
+              twist={demo.twist}
+              view={demo.analysis}
+              previous={demo.previousFundingAnalysis}
+              next={demo.fundingAnalysis}
+              phase={demo.phase}
+              error={demo.error}
+              onChange={demo.updateTwist}
+            />
+          ) : null}
+          {demo.stage === "explain" ? (
+            <ExplainStage
+              view={demo.analysis}
+              analysis={demo.fundingAnalysis}
+              change={demo.change}
+              onSelect={demo.onSelect}
+            />
+          ) : null}
+          {demo.layer ? (
+            <EvidenceLayer
+              layer={demo.layer}
+              twist={demo.twist}
+              view={demo.analysis}
+              onClose={() => demo.setLayer(null)}
+            />
+          ) : null}
+          {demo.developerOpen ? (
+            <DeveloperDrawer view={demo.analysis} onClose={() => demo.setDeveloperOpen(false)} />
+          ) : null}
+        </main>
+      </JeronimoLayoutGroup>
       <footer className="flex items-center gap-3 px-5 py-2">
         {showLayers
           ? LAYERS.map((layer) => (

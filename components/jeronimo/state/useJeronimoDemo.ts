@@ -49,6 +49,8 @@ export interface JeronimoController {
   analysis: RecommendationView | null;
   /** Parsed analysis for visualization slots. Null before a readable analysis. */
   fundingAnalysis: FundingAnalysis | null;
+  /** The payload replaced by `fundingAnalysis`. Null until a second result arrives. */
+  previousFundingAnalysis: FundingAnalysis | null;
   change: PlanChange | null;
   phase: AnalysisPhase;
   error: string | null;
@@ -80,6 +82,9 @@ export function useJeronimoDemo(initialPresentation: boolean): JeronimoControlle
   const [twist, setTwist] = useState<TwistInput>(() => resetTwist());
   const [analysis, setAnalysis] = useState<RecommendationView | null>(null);
   const [fundingAnalysis, setFundingAnalysis] = useState<FundingAnalysis | null>(null);
+  const [previousFundingAnalysis, setPreviousFundingAnalysis] = useState<FundingAnalysis | null>(
+    null,
+  );
   const [change, setChange] = useState<PlanChange | null>(null);
   const [phase, setPhase] = useState<AnalysisPhase>("idle");
   const [error, setError] = useState<string | null>(null);
@@ -92,6 +97,7 @@ export function useJeronimoDemo(initialPresentation: boolean): JeronimoControlle
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const twistRef = useRef(twist);
   const analysisRef = useRef(analysis);
+  const fundingRef = useRef<FundingAnalysis | null>(null);
   const stageRef = useRef(stage);
   const phaseRef = useRef(phase);
 
@@ -116,6 +122,8 @@ export function useJeronimoDemo(initialPresentation: boolean): JeronimoControlle
       setChange(diffRecommendations(analysisRef.current, result.view));
       setAnalysis(result.view);
       analysisRef.current = result.view;
+      setPreviousFundingAnalysis(fundingRef.current);
+      fundingRef.current = result.view.raw;
       setFundingAnalysis(result.view.raw);
       setPhase("ready");
       phaseRef.current = "ready";
@@ -172,12 +180,14 @@ export function useJeronimoDemo(initialPresentation: boolean): JeronimoControlle
     const fresh = resetTwist();
     twistRef.current = fresh;
     analysisRef.current = null;
+    fundingRef.current = null;
     stageRef.current = "problem";
     phaseRef.current = "idle";
     setStage("problem");
     setTwist(fresh);
     setAnalysis(null);
     setFundingAnalysis(null);
+    setPreviousFundingAnalysis(null);
     setChange(null);
     setPhase("idle");
     setError(null);
@@ -200,6 +210,7 @@ export function useJeronimoDemo(initialPresentation: boolean): JeronimoControlle
     twist,
     analysis,
     fundingAnalysis,
+    previousFundingAnalysis,
     change,
     phase,
     error,
