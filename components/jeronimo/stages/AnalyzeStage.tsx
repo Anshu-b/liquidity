@@ -34,7 +34,7 @@ export function AnalyzeStage({
   const pending = phase === "pending" || phase === "idle";
   return (
     <div
-      className="mx-auto flex h-full max-w-3xl flex-col justify-center"
+      className="mx-auto flex h-full min-h-0 max-w-3xl flex-col justify-center overflow-hidden"
       data-testid="analyze-stage"
     >
       <p className="font-mono text-[11px] uppercase tracking-[0.16em] text-muted">Analyze</p>

@@ -40,7 +40,10 @@ export function DisruptStage({
   onChange: (patch: Partial<TwistInput>, debounceMs: number) => void;
 }) {
   return (
-    <div className="flex h-full flex-col justify-center gap-5" data-testid="disrupt-stage">
+    <div
+      className="flex h-full min-h-0 flex-col justify-center gap-4 overflow-hidden"
+      data-testid="disrupt-stage"
+    >
       <div>
         <p className="font-mono text-[11px] uppercase tracking-[0.16em] text-muted">Disrupt</p>
         <h2 className="mt-2 font-serif text-3xl tracking-tight text-ink">Change the story.</h2>

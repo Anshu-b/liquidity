@@ -146,6 +146,13 @@ export function CapitalFlowDiagram({
     layout.flows.flatMap((flow) => [flow.flow.fromNode, flow.flow.toNode]),
   );
   const instant = reduced || !animate;
+  const sourceXs = layout.nodes
+    .filter((placed) => placed.column === "source")
+    .map((placed) => placed.x);
+  const sourceLabelX =
+    sourceXs.length === 0
+      ? DIAGRAM.colX.source
+      : (Math.min(...sourceXs) + Math.max(...sourceXs)) / 2;
 
   return (
     <section
@@ -194,13 +201,7 @@ export function CapitalFlowDiagram({
           className="absolute inset-0 h-full w-full"
           aria-hidden="true"
         >
-          <text
-            x={DIAGRAM.colX.source}
-            y={28}
-            textAnchor="middle"
-            fill="var(--muted)"
-            fontSize="12"
-          >
+          <text x={sourceLabelX} y={28} textAnchor="middle" fill="var(--muted)" fontSize="12">
             Sources
           </text>
           <text
@@ -248,23 +249,25 @@ export function CapitalFlowDiagram({
             onChoose={() => choose({ type: "node", id: placed.node.id }, index)}
           />
         ))}
-        {layout.flows.map((placed, index) => {
-          const roving = layout.nodes.length + index;
-          return (
-            <FlowButton
-              key={placed.key}
-              placed={placed}
-              layoutWidth={layout.width}
-              layoutHeight={layout.height}
-              name={flowAccessibleName(placed.flow, nodesById)}
-              selected={selected?.type === "flow" && selected.id === placed.key}
-              tabIndex={cursor === roving ? 0 : -1}
-              roving={roving}
-              onChoose={() => choose({ type: "flow", id: placed.key }, roving)}
-            />
-          );
-        })}
       </div>
+      {layout.flows.length > 0 ? (
+        <div className="flex flex-wrap gap-2 px-4 pb-1 sm:px-5" data-testid="flow-labels">
+          {layout.flows.map((placed, index) => {
+            const roving = layout.nodes.length + index;
+            return (
+              <FlowButton
+                key={placed.key}
+                placed={placed}
+                name={flowAccessibleName(placed.flow, nodesById)}
+                selected={selected?.type === "flow" && selected.id === placed.key}
+                tabIndex={cursor === roving ? 0 : -1}
+                roving={roving}
+                onChoose={() => choose({ type: "flow", id: placed.key }, roving)}
+              />
+            );
+          })}
+        </div>
+      ) : null}
       {layout.excludedFlows.some((item) => item.reason === "locked") ? (
         <p className="px-4 text-sm text-muted sm:px-5" data-testid="excluded-flows">
           Protected sources are excluded. Paths that touch them are not drawn.
@@ -333,11 +336,8 @@ function NodeButton({
         {locked ? <LockIcon /> : null}
         <span className="truncate text-sm font-medium">{node.label}</span>
       </span>
-      <span className="truncate text-[11px] text-muted">
-        {locked ? "Excluded" : columnCaption(placed.column)}
-      </span>
       <span className="truncate font-mono text-[11px] tabular-nums">
-        {formatCents(node.balanceCents)}
+        {locked ? "Excluded" : formatCents(node.balanceCents)}
       </span>
     </motion.button>
   );
@@ -345,8 +345,6 @@ function NodeButton({
 
 function FlowButton({
   placed,
-  layoutWidth,
-  layoutHeight,
   name,
   selected,
   tabIndex,
@@ -354,8 +352,6 @@ function FlowButton({
   onChoose,
 }: {
   placed: PlacedFlow;
-  layoutWidth: number;
-  layoutHeight: number;
   name: string;
   selected: boolean;
   tabIndex: number;
@@ -363,11 +359,6 @@ function FlowButton({
   onChoose: () => void;
 }) {
   const later = placed.flow.phase === "later";
-  const style: CSSProperties = {
-    left: `${(placed.midX / layoutWidth) * 100}%`,
-    top: `${(placed.midY / layoutHeight) * 100}%`,
-    transform: "translate(-50%, -50%)",
-  };
   return (
     <button
       type="button"
@@ -378,8 +369,7 @@ function FlowButton({
       aria-label={name}
       tabIndex={tabIndex}
       onClick={onChoose}
-      style={style}
-      className={`absolute z-10 max-w-[46%] rounded-full border bg-surface px-2 py-1 text-left text-[11px] leading-tight text-ink ${
+      className={`rounded-full border bg-surface px-2 py-1 text-left text-[11px] leading-tight text-ink ${
         later ? "border-copper" : "border-forest"
       } ${selected ? "ring-2 ring-ink ring-offset-1 ring-offset-surface" : ""}`}
     >
@@ -400,17 +390,11 @@ function nodeBox(placed: PlacedNode, layoutWidth: number, layoutHeight: number):
 
 function nodeClass(locked: boolean, active: boolean, selected: boolean): string {
   const base =
-    "absolute z-10 flex flex-col justify-center overflow-hidden rounded-2xl border px-2.5 text-left";
+    "absolute z-10 flex flex-col justify-center overflow-hidden rounded-2xl border px-2 text-left";
   if (locked) {
     return `${base} border-dashed border-muted/60 bg-canvas text-muted ${selected ? "ring-2 ring-ink ring-offset-1 ring-offset-surface" : ""}`;
   }
   if (selected) return `${base} border-ink bg-surface text-ink`;
   if (active) return `${base} border-forest/70 bg-surface text-ink`;
   return `${base} border-line bg-surface text-ink`;
-}
-
-function columnCaption(column: PlacedNode["column"]): string {
-  if (column === "checkout") return "At checkout";
-  if (column === "later") return "Later";
-  return "Source";
 }

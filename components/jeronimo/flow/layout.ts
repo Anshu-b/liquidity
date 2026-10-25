@@ -23,6 +23,14 @@ export const DIAGRAM = {
   gap: 88,
   gutter: 64,
   colX: { source: 116, checkout: 480, later: 844 },
+  /**
+   * Second source column, in viewBox pixels.
+   * The first four sources stay in the left lane. The rest use this lane
+   * so eight sources do not stack past the viewport.
+   */
+  sourceLane: 300,
+  /** Sources in the first lane before the next one starts. */
+  sourceLaneSize: 4,
 } as const;
 
 /** Stroke width in viewBox pixels. */
@@ -226,12 +234,15 @@ function placeNodes(
   });
   const counts = new Map<FlowColumn, number>();
   return ranked.map(({ node, column }) => {
-    const row = counts.get(column) ?? 0;
-    counts.set(column, row + 1);
+    const index = counts.get(column) ?? 0;
+    counts.set(column, index + 1);
+    const paired = column === "source" && index >= DIAGRAM.sourceLaneSize;
+    const row = paired ? index - DIAGRAM.sourceLaneSize : index;
+    const x = paired ? DIAGRAM.sourceLane : DIAGRAM.colX[column];
     return {
       node,
       column,
-      x: DIAGRAM.colX[column],
+      x,
       y: DIAGRAM.top + row * DIAGRAM.gap,
     };
   });
