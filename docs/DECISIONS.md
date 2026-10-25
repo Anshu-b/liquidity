@@ -894,3 +894,13 @@ arithmetic is in `lib/finance/README.md`. No contract type was added.
      `chrome.storage.session`. The extractor prefers one structured price already on the page and
      does not fetch a product URL, read a form value, or submit a checkout. An unpacked extension
      built before this field will reject the new body until it is rebuilt.
+
+122. **The extension calls `https://liquidity-app.biz` and keeps the Vercel origin as a fallback.**
+     `extension/manifest.json` allows `https://liquidity-app.biz/*` and
+     `https://www.liquidity-app.biz/*`, and still allows `https://liquidity-ten-eosin.vercel.app/*`,
+     `http://127.0.0.1:3000/*`, and `http://localhost:3000/*`. `www` redirects to the apex, so both
+     hosts are permitted. Calls use the apex. A production choice probes that origin and, if it does
+     not answer, calls the Vercel origin. A network failure on a production request retries the
+     Vercel origin once. An HTTP error does not, because the host answered. Localhost never falls
+     back. The popup says when the earlier address is in use. No secret is added. This change does
+     not edit `app/api` or `lib/finance`, and it does not deploy.
