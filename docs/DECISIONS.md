@@ -906,3 +906,11 @@ arithmetic is in `lib/finance/README.md`. No contract type was added.
      the finance engine's formulas are unchanged. The layout shows the question, the snapshot, the
      goal, three funded strategies, and the composition diagram. Rankings, lots, borrowing,
      property, and provenance open on top of that screen.
+
+123. **Protect this investment is a main-screen lock, one symbol at a time.** The buttons call the
+     same `POST /api/capital-studio` body as decision 122. The policy is not stored. If the symbol
+     is in the mix on screen, the pin clears and the diagram follows the new recommendation. Locking
+     SCN-B does that: the engine's new recommendation is $910.71 and SCN-B is no longer a source. If
+     the symbol is not in the mix on screen, the pin stays. Locking SCN-A from the default or the
+     stock-lot alternative leaves that picture and the $170 recommendation in place, and the screen
+     says so. Reset clears the lock.

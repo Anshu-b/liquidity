@@ -27,10 +27,13 @@ export function FundingDiagram({
   strategy,
   goalCents,
   onSelectSource,
+  lockedNote = null,
 }: {
   strategy: StudioStrategy | null;
   goalCents: number;
   onSelectSource: (sourceId: string) => void;
+  /** Plain sentence when a locked holding was removed from this mix. Null when nothing was removed. */
+  lockedNote?: string | null;
 }) {
   const reduce = useReducedMotion();
   const duration = reduce ? 0 : 0.45;
@@ -75,6 +78,16 @@ export function FundingDiagram({
             </button>
           </li>
         ))}
+        {lockedNote ? (
+          <li>
+            <p
+              className="rounded-2xl border border-ink bg-canvas px-3 py-2 text-sm font-medium text-ink"
+              data-testid="locked-out"
+            >
+              {lockedNote}
+            </p>
+          </li>
+        ) : null}
       </ul>
       <svg
         className="h-full w-full"
