@@ -17,6 +17,7 @@ import {
 import type { ConvexGateway, GatewaySession } from "@/lib/api/gateway";
 import { GatewayCallError } from "@/lib/api/gateway";
 import { creaoPollDelayMs } from "@/lib/api/recoveryPoll";
+import { labelCandidateRecommendation } from "@/lib/providers/creao/recoveryOutput";
 import { getAdapters } from "@/app/api/_lib/adapters";
 import { buildRecoveryPacket } from "@/app/api/_lib/recoveryPacket";
 import { recomputePlan } from "@/app/api/_lib/planning";
@@ -136,7 +137,9 @@ export async function readRecovery(input: {
   }
   const stored = await loadStored(input.gateway, input.session, input.recoveryRunId);
   if (tracked?.dropped) return droppedResponse(input.recoveryRunId, input.requestId, stored);
-  if (isLiveCompletion(stored)) return responseFromStored(stored, input.requestId);
+  if (isLiveCompletion(stored)) {
+    return responseFromStored(stored, input.requestId, tracked?.packet.approvedCandidateIds ?? []);
+  }
   if (!tracked && !stored) {
     throw new GatewayCallError("INVALID_INPUT", "Recovery run is not in this session.");
   }
@@ -144,7 +147,9 @@ export async function readRecovery(input: {
   const handle = await creao.getRecovery(input.recoveryRunId);
   if (tracked) await persist(input.gateway, input.session, tracked, handle);
   const again = await loadStored(input.gateway, input.session, input.recoveryRunId);
-  if (isLiveCompletion(again)) return responseFromStored(again, input.requestId);
+  if (isLiveCompletion(again)) {
+    return responseFromStored(again, input.requestId, tracked?.packet.approvedCandidateIds ?? []);
+  }
   const packet = tracked?.packet;
   return responseFromHandle(handle, input.requestId, packet?.approvedCandidateIds ?? [], false);
 }
@@ -255,7 +260,7 @@ async function persist(
   tracked: TrackedRecovery,
   handle: CreaoRunHandle,
 ): Promise<void> {
-  const checked = checkedCandidate(handle, tracked.packet.approvedCandidateIds);
+  const shown = presentedCandidate(handle, tracked.packet.approvedCandidateIds);
   const status = terminalStatus(handle);
   const saved = await gateway.saveRecoveryResult(session, {
     recoveryRunId: handle.recoveryRunId,
@@ -270,8 +275,8 @@ async function persist(
     ...(handle.proposal ? { proposal: handle.proposal } : {}),
     ...(handle.evidence ? { evidence: handle.evidence } : {}),
     ...(handle.nextQuestion ? { nextQuestion: handle.nextQuestion } : {}),
-    ...(checked.proposedCandidateId ? { proposedCandidateId: checked.proposedCandidateId } : {}),
-    ...(checked.warnings.length > 0 ? { warnings: checked.warnings } : {}),
+    ...recommendationWrite(shown),
+    ...(shown.warnings.length > 0 ? { warnings: shown.warnings } : {}),
     ...(handle.fallbackReason ? { fallbackReason: handle.fallbackReason } : {}),
   });
   if (!saved.ok && saved.code !== "INVALID_INPUT") {
@@ -296,7 +301,9 @@ function isLiveCompletion(stored: StoredRecoveryResult | null): stored is Stored
 function responseFromStored(
   stored: StoredRecoveryResult,
   requestId: string,
+  approvedCandidateIds: readonly string[],
 ): RecoveryStatusResponse {
+  const shown = presentedStored(stored, approvedCandidateIds);
   return {
     recoveryRunId: stored.recoveryRunId,
     status: stored.status,
@@ -306,7 +313,7 @@ function responseFromStored(
     ...(stored.proposal ? { proposal: stored.proposal } : {}),
     ...(stored.evidence ? { evidence: stored.evidence } : {}),
     ...(stored.nextQuestion ? { nextQuestion: stored.nextQuestion } : {}),
-    ...(stored.proposedCandidateId ? { proposedCandidateId: stored.proposedCandidateId } : {}),
+    ...recommendationWrite(shown),
     ...(stored.warnings ? { warnings: stored.warnings } : {}),
     evidenceRefs: stored.evidenceRefs,
     requestId,
@@ -321,7 +328,7 @@ function responseFromHandle(
   approvedCandidateIds: readonly string[],
   dropped: boolean,
 ): RecoveryStatusResponse {
-  const checked = checkedCandidate(handle, approvedCandidateIds);
+  const shown = presentedCandidate(handle, approvedCandidateIds);
   const finished = recoveryIsFinished(handle) && !dropped;
   return {
     recoveryRunId: handle.recoveryRunId,
@@ -332,8 +339,8 @@ function responseFromHandle(
     ...(handle.proposal ? { proposal: handle.proposal } : {}),
     ...(handle.evidence ? { evidence: handle.evidence } : {}),
     ...(handle.nextQuestion ? { nextQuestion: handle.nextQuestion } : {}),
-    ...(checked.proposedCandidateId ? { proposedCandidateId: checked.proposedCandidateId } : {}),
-    ...(checked.warnings.length > 0 ? { warnings: checked.warnings } : {}),
+    ...recommendationWrite(shown),
+    ...(shown.warnings.length > 0 ? { warnings: shown.warnings } : {}),
     evidenceRefs: handle.evidenceRefs,
     requestId,
     provenance: handle.provenance,
@@ -358,6 +365,155 @@ function droppedResponse(
     requestId,
     provenance: stored?.provenance ?? "fixture",
     fallbackReason: "Snapshot version moved. The recovery result was dropped.",
+  };
+}
+
+/** CREAO's id, the labeled recommendation, and warnings for one recovery read. */
+interface ShownCandidate {
+  proposedCandidateId?: string;
+  recommendedCandidateId?: string;
+  recommendationSource?: "engine" | "creao";
+  warnings: string[];
+}
+
+/**
+ * Keeps CREAO's id when it is approved, and labels an engine default when it is not.
+ *
+ * @param handle - Adapter handle. The engine id on the handle is used only when this
+ *   process no longer has the approved list.
+ * @param approvedCandidateIds - Ranked ids from the incident, winner first.
+ * @returns The CREAO id, the labeled recommendation, and warnings. An engine id is
+ *   not returned as `proposedCandidateId`.
+ * Side effects: none.
+ */
+function presentedCandidate(
+  handle: CreaoRunHandle,
+  approvedCandidateIds: readonly string[],
+): ShownCandidate {
+  const checked = checkedCandidate(handle, approvedCandidateIds);
+  const hasProposal = Boolean(handle.failureCause || handle.proposal || handle.comparison);
+  const labeled =
+    hasProposal || checked.proposedCandidateId
+      ? labelCandidateRecommendation(checked.proposedCandidateId, approvedCandidateIds)
+      : {};
+  if (labeled.recommendationSource && labeled.recommendedCandidateId) {
+    return {
+      warnings: checked.warnings,
+      ...creaoOrEngine(
+        labeled.recommendationSource,
+        labeled.recommendedCandidateId,
+        checked.proposedCandidateId,
+      ),
+    };
+  }
+  if (
+    handle.recommendationSource === "engine" &&
+    handle.recommendedCandidateId &&
+    checked.proposedCandidateId === undefined
+  ) {
+    return {
+      warnings: checked.warnings,
+      recommendedCandidateId: handle.recommendedCandidateId,
+      recommendationSource: "engine",
+    };
+  }
+  if (
+    handle.recommendationSource === "creao" &&
+    handle.recommendedCandidateId &&
+    handle.recommendedCandidateId === checked.proposedCandidateId
+  ) {
+    return {
+      warnings: checked.warnings,
+      proposedCandidateId: checked.proposedCandidateId,
+      recommendedCandidateId: handle.recommendedCandidateId,
+      recommendationSource: "creao",
+    };
+  }
+  return {
+    warnings: checked.warnings,
+    ...(checked.proposedCandidateId ? { proposedCandidateId: checked.proposedCandidateId } : {}),
+  };
+}
+
+/**
+ * @param stored - Parsed row. A stored engine pick is kept.
+ * @param approvedCandidateIds - Ranked ids when this process still has the packet.
+ * @returns The labeled id. An engine source does not include `proposedCandidateId`.
+ * Side effects: none.
+ */
+function presentedStored(
+  stored: StoredRecoveryResult,
+  approvedCandidateIds: readonly string[],
+): ShownCandidate {
+  if (stored.recommendedCandidateId && stored.recommendationSource) {
+    return {
+      warnings: [],
+      ...creaoOrEngine(
+        stored.recommendationSource,
+        stored.recommendedCandidateId,
+        stored.proposedCandidateId,
+      ),
+    };
+  }
+  const hasProposal = Boolean(stored.failureCause || stored.proposal || stored.comparison);
+  const labeled =
+    hasProposal || stored.proposedCandidateId
+      ? labelCandidateRecommendation(stored.proposedCandidateId, approvedCandidateIds)
+      : {};
+  if (labeled.recommendationSource && labeled.recommendedCandidateId) {
+    return {
+      warnings: [],
+      ...creaoOrEngine(
+        labeled.recommendationSource,
+        labeled.recommendedCandidateId,
+        stored.proposedCandidateId,
+      ),
+    };
+  }
+  return {
+    warnings: [],
+    ...(stored.proposedCandidateId ? { proposedCandidateId: stored.proposedCandidateId } : {}),
+  };
+}
+
+/**
+ * @param source - Who chose the id.
+ * @param recommendedCandidateId - Id to show.
+ * @param proposedCandidateId - CREAO's id, when it survived the approved-list check.
+ * @returns The pair. `engine` omits `proposedCandidateId`.
+ * Side effects: none.
+ */
+function creaoOrEngine(
+  source: "engine" | "creao",
+  recommendedCandidateId: string,
+  proposedCandidateId: string | undefined,
+): Pick<ShownCandidate, "proposedCandidateId" | "recommendedCandidateId" | "recommendationSource"> {
+  if (source === "creao" && proposedCandidateId === recommendedCandidateId) {
+    return {
+      proposedCandidateId,
+      recommendedCandidateId,
+      recommendationSource: "creao",
+    };
+  }
+  return { recommendedCandidateId, recommendationSource: "engine" };
+}
+
+/**
+ * @param shown - Labeled candidate. Warnings are not included.
+ * @returns Fields for the response or the stored row. An engine pick has no `proposedCandidateId`.
+ * Side effects: none.
+ */
+function recommendationWrite(
+  shown: ShownCandidate,
+): Pick<ShownCandidate, "proposedCandidateId" | "recommendedCandidateId" | "recommendationSource"> {
+  return {
+    ...(shown.proposedCandidateId ? { proposedCandidateId: shown.proposedCandidateId } : {}),
+    ...(shown.recommendedCandidateId && shown.recommendationSource
+      ? {
+          recommendedCandidateId: shown.recommendedCandidateId,
+          recommendationSource: shown.recommendationSource,
+        }
+      : {}),
   };
 }
 

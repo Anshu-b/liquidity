@@ -4,13 +4,14 @@
  *
  * The app API accepts `{"inputs":{"incident":"<text>"}}`. The text is a JSON
  * string of flat packet fields. A finished run stores the six-key proposal in
- * the JSON artifact `liquidity-recovery-<workItemId>.json`. `result.text` is
- * run metadata and is only a fallback when it is `{"response":"<json>"}`.
- * `result.chatText` is prose. A completed body that is not this proposal is
- * not a recovery. Operator email and `result.text` are never copied out.
+ * a JSON artifact. The name is not fixed. `result.text` is run metadata and
+ * is only parsed for a six-field object, including `{"response":"<json>"}`,
+ * a code fence, or a nest under `result` or `output`. `result.chatText` is
+ * prose. A completed body that is not this proposal is not a recovery.
+ * Operator email and `result.text` are never copied out.
  */
 import { z } from "zod";
-import type { CreaoIncidentPacket } from "@/lib/contracts";
+import type { CreaoIncidentPacket, RecommendationSource } from "@/lib/contracts";
 import { idSchema } from "@/lib/contracts";
 import { looksLikeSecret } from "@/lib/providers/redact";
 
@@ -37,6 +38,10 @@ export interface RecoveryProposal {
   evidence: string[];
   nextQuestion: string;
   proposedCandidateId?: string;
+  /** Id to show. The engine's top approved id when CREAO did not name one. */
+  recommendedCandidateId?: string;
+  /** `creao` when the id is CREAO's. `engine` when the app filled it. */
+  recommendationSource?: RecommendationSource;
   /** Set when `proposedCandidateId` was dropped. The rest of the proposal is kept. */
   warnings?: string[];
   analysis: string;
@@ -67,19 +72,64 @@ const EMAIL = /[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i;
 /**
  * Reads a Recovery Investigator proposal from `result.text`.
  *
- * @param text - `result.text`. Parsed once as `{"response":"..."}`, then `response` is parsed as JSON.
- *   A JSON object with no `response` key is parsed as the proposal itself.
+ * @param text - `result.text`. A bare object, `{"response":"..."}`, a code fence,
+ *   or a nest under `result` or `output` can hold the six fields. The raw text is not returned.
  * @param packet - Incident used to accept `proposedCandidateId`, or null after a process restart.
  * @returns The proposal, or a failure that must not be shown as a completed sponsor run.
- * Side effects: none. The raw text is not returned.
+ * Side effects: none.
  */
 export function readRecoveryProposal(
   text: string | undefined,
   packet: CreaoIncidentPacket | null,
 ): { ok: true; proposal: RecoveryProposal } | { ok: false; reason: string } {
-  const unwrapped = unwrapResponse(text);
-  if (!unwrapped.ok) return unwrapped;
-  return acceptProposal(unwrapped.value, packet);
+  if (!text || text.trim().length === 0) return { ok: false, reason: CREAO_CONTENT_FALLBACK };
+  return candidateFrom(text, packet);
+}
+
+/**
+ * Parses artifact or result text that may be fenced.
+ *
+ * @param text - Body text. A code fence is stripped before JSON.parse.
+ * @returns The JSON value, or null when the text is empty or not JSON.
+ *   This does not check the six-field schema and does not log the text.
+ * Side effects: none.
+ */
+export function parseProposalDocument(text: string): unknown | null {
+  const trimmed = text.trim();
+  if (trimmed.length === 0) return null;
+  const direct = parseJson(trimmed);
+  if (direct !== undefined) return direct;
+  for (const body of fenceBodies(trimmed)) {
+    const parsed = parseJson(body) ?? firstJsonObject(body);
+    if (parsed !== undefined) return parsed;
+  }
+  const embedded = firstJsonObject(trimmed);
+  return embedded === undefined ? null : embedded;
+}
+
+/**
+ * Labels the candidate the panel should show.
+ *
+ * @param proposedCandidateId - CREAO's id after it was checked against `approvedCandidateIds`.
+ *   Undefined when CREAO sent null, omitted the id, or named one that was dropped.
+ * @param approvedCandidateIds - Ranked engine ids, winner first. May be empty.
+ * @returns `creao` when CREAO named an approved id. `engine` names the first approved id
+ *   when CREAO did not. That engine id is not a CREAO proposal. Empty when neither exists.
+ * Side effects: none.
+ */
+export function labelCandidateRecommendation(
+  proposedCandidateId: string | undefined,
+  approvedCandidateIds: readonly string[],
+): {
+  recommendedCandidateId?: string;
+  recommendationSource?: RecommendationSource;
+} {
+  if (proposedCandidateId) {
+    return { recommendedCandidateId: proposedCandidateId, recommendationSource: "creao" };
+  }
+  const top = approvedCandidateIds.find((id) => idSchema.safeParse(id).success);
+  if (!top) return {};
+  return { recommendedCandidateId: top, recommendationSource: "engine" };
 }
 
 /**
@@ -148,6 +198,10 @@ function acceptProposal(
       );
     }
   }
+  const labeled = labelCandidateRecommendation(
+    proposedCandidateId,
+    packet?.approvedCandidateIds ?? [],
+  );
 
   const analysis = [
     `Failure: ${fields.failureCause}`,
@@ -167,6 +221,12 @@ function acceptProposal(
       evidence: fields.evidence.map((item) => clipField(item)).filter((item) => item.length > 0),
       nextQuestion: clipField(fields.nextQuestion),
       ...(proposedCandidateId ? { proposedCandidateId } : {}),
+      ...(labeled.recommendedCandidateId && labeled.recommendationSource
+        ? {
+            recommendedCandidateId: labeled.recommendedCandidateId,
+            recommendationSource: labeled.recommendationSource,
+          }
+        : {}),
       ...(warnings.length > 0 ? { warnings } : {}),
       analysis,
     },
@@ -192,18 +252,64 @@ function candidateFrom(
   candidate: unknown,
   packet: CreaoIncidentPacket | null,
 ): { ok: true; proposal: RecoveryProposal } | { ok: false; reason: string } {
-  if (typeof candidate === "string") return readRecoveryProposal(candidate, packet);
-  if (candidate && typeof candidate === "object" && "response" in candidate) {
-    return readRecoveryProposal(JSON.stringify(candidate), packet);
+  for (const value of expandProposalValues(candidate)) {
+    const parsed = acceptProposal(value, packet);
+    if (parsed.ok) return parsed;
   }
-  return acceptProposal(candidate, packet);
+  return { ok: false, reason: CREAO_CONTENT_FALLBACK };
+}
+
+const NEST_KEYS = ["response", "result", "output"] as const;
+
+/**
+ * @param candidate - Artifact JSON or result text.
+ * @returns Objects to try against the strict schema, outer value first, then
+ *   `response`, `result`, and `output`. Code fences are unwrapped. The raw text is not included.
+ * Side effects: none.
+ */
+function expandProposalValues(candidate: unknown): unknown[] {
+  const values: unknown[] = [];
+  const seen = new Set<unknown>();
+  const visit = (value: unknown, depth: number): void => {
+    if (value === null || value === undefined || depth > 4) return;
+    if (typeof value === "string") {
+      if (seen.has(value)) return;
+      seen.add(value);
+      const fenced = fenceBodies(value);
+      const slices = fenced.length > 0 ? fenced : [value];
+      for (const slice of slices) {
+        const parsed = parseJson(slice.trim()) ?? firstJsonObject(slice);
+        if (parsed !== undefined) visit(parsed, depth + 1);
+      }
+      return;
+    }
+    if (typeof value !== "object") return;
+    if (seen.has(value)) return;
+    seen.add(value);
+    values.push(value);
+    const record = value as Record<string, unknown>;
+    for (const key of NEST_KEYS) {
+      if (key in record) visit(record[key], depth + 1);
+    }
+  };
+  visit(candidate, 0);
+  return values;
 }
 
 /**
- * @param text - Raw `result.text`.
- * @returns The inner JSON value.
+ * @param text - Text that may contain markdown JSON fences.
+ * @returns The inner bodies, in order. Empty when there is no fence.
  * Side effects: none.
  */
+function fenceBodies(text: string): string[] {
+  const bodies: string[] = [];
+  for (const match of text.matchAll(/```(?:json)?\s*([\s\S]*?)```/gi)) {
+    const body = match[1]?.trim();
+    if (body) bodies.push(body);
+  }
+  return bodies;
+}
+
 /**
  * @param chatText - Prose from `result.chatText`.
  * @returns The first fenced or bare JSON object, if one parses. The prose itself is not returned.
@@ -211,11 +317,9 @@ function candidateFrom(
  */
 function chatJsonValues(chatText: string | undefined): unknown[] {
   if (!chatText) return [];
-  const fenced: unknown[] = [];
-  for (const match of chatText.matchAll(/```(?:json)?\s*([\s\S]*?)```/gi)) {
-    const parsed = parseJson(match[1] ?? "");
-    if (parsed !== undefined) fenced.push(parsed);
-  }
+  const fenced = fenceBodies(chatText)
+    .map((body) => parseJson(body) ?? firstJsonObject(body))
+    .filter((value) => value !== undefined);
   if (fenced.length > 0) return fenced;
   const bare = firstJsonObject(chatText);
   return bare === undefined ? [] : [bare];
@@ -284,26 +388,4 @@ function balancedObject(text: string, start: number): string | null {
     }
   }
   return null;
-}
-
-function unwrapResponse(
-  text: string | undefined,
-): { ok: true; value: unknown } | { ok: false; reason: string } {
-  if (!text || text.trim().length === 0) return { ok: false, reason: CREAO_CONTENT_FALLBACK };
-  let once: unknown;
-  try {
-    once = JSON.parse(text);
-  } catch {
-    return { ok: false, reason: CREAO_CONTENT_FALLBACK };
-  }
-  if (!once || typeof once !== "object" || !("response" in once)) {
-    return { ok: true, value: once };
-  }
-  const response = (once as { response: unknown }).response;
-  if (typeof response !== "string") return { ok: true, value: response };
-  try {
-    return { ok: true, value: JSON.parse(response) };
-  } catch {
-    return { ok: false, reason: CREAO_CONTENT_FALLBACK };
-  }
 }

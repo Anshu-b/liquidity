@@ -131,20 +131,28 @@ A pending poll returns `result: null`. That run stays `pending` with `provenance
 that fails to parse keeps the stored live handle and is retried. A poll timeout after a run id
 exists stays `provenance: "live"` and `providerStatus: "timed_out"`.
 
-A finished run puts the six-key proposal in `result.artifacts[]`, the JSON file
-`liquidity-recovery-<workItemId>.json`. The adapter downloads that URL with the Bearer key. The
-response is a 302 to S3, and the redirect is followed with no `Authorization` header. The artifact
-is validated with the strict schema below. `result.text` is run metadata and can contain the
-operator's login email, so it is not logged, stored, or shown. A legacy `result.text` of
-`{"response":"<json>"}` is still accepted. `result.chatText` is prose. The first JSON object in that
-prose is a last fallback. `cancelled` is stored as `failed`.
+A finished run puts the six-key proposal in `result.artifacts[]`. The file name is not fixed.
+Observed names include `investigation.json` (title `Investigation Output`),
+`liquidity_recovery_finding.json` (title `Liquidity Recovery Finding`), and
+`liquidity_recovery_investigation.json`. Every JSON artifact is a candidate, by content type or by a
+`.json` extension. The id and title only order the list. Matching is case-insensitive, and hyphen,
+underscore, and space are the same character. Names containing `liquidity`, `recovery`,
+`investigat`, or the work item id come first. The adapter downloads at most five of those URLs with
+the Bearer key and keeps the first body that parses and matches the strict schema below. A code
+fence, or a nest under `result`, `output`, or `response`, is unwrapped. The response is often a 302
+to S3, and the redirect is followed with no `Authorization` header. `result.text` is run metadata
+and can contain the operator's login email, so it is not logged, stored, or shown. It is parsed only
+for a six-field object, including a legacy `{"response":"<json>"}`. `result.chatText` is prose. The
+first JSON object in that prose is a last fallback. `cancelled` is stored as `failed`.
 
 `completed` does not mean the text is a recovery. The hosted agent that answered the probe was a
-market-analysis agent and said the input did not match its form. The adapter validates the artifact,
-and a legacy `result.text`, against the output contract below. A downloaded JSON artifact that is
-not that proposal returns `providerStatus: "failed"`, `provenance: "fixture"`, and `fallbackReason`
+market-analysis agent and said the input did not match its form. The adapter validates each
+downloaded JSON artifact, then `result.text`, against the output contract below. When a JSON body
+was parsed and neither it nor `result.text` is that proposal, the handle is
+`providerStatus: "failed"`, `provenance: "fixture"`, and `fallbackReason`
 `degraded: CREAO completed without a Recovery Investigator proposal`. The external run id is kept.
-That handle is not a finished sponsor recovery.
+That handle is not a finished sponsor recovery. A completed run that has no JSON artifact yet stays
+retryable instead.
 
 A 429, a 5xx, a missing artifact, or a failed artifact download on a run CREAO reports `completed`
 stays `providerStatus: "running"` for five polls. The sixth miss uses the fixture note above. A 429
@@ -154,9 +162,13 @@ download the artifact again. Convex `recoveryResults` stores those parsed fields
 row is not replaced by a fixture. `result.text` is still not stored.
 
 `proposedCandidateId` is copied only when it is one of `approvedCandidateIds`. Any other id is
-omitted and named in `warnings`. The other five fields stay. `GET /api/recovery` returns
-`failureCause`, `comparison`, `proposal`, `evidence`, `nextQuestion`, and `proposedCandidateId`
-beside `analysis` and `evidenceRefs`.
+omitted and named in `warnings`. The other five fields stay. When that id is null, omitted, or
+dropped, and `approvedCandidateIds` is not empty, `recommendedCandidateId` is the first approved id.
+That list is the engine's ranking, winner first. `recommendationSource` is `creao` when the id is
+CREAO's and `engine` when the app filled it. The engine id is not written into
+`proposedCandidateId`. The recovery panel says "CREAO pick" or "Engine pick". `GET /api/recovery`
+returns `failureCause`, `comparison`, `proposal`, `evidence`, `nextQuestion`, `proposedCandidateId`,
+`recommendedCandidateId`, and `recommendationSource` beside `analysis` and `evidenceRefs`.
 
 `buildIncidentPacket` checks for credential-shaped text and does not add bank ids. The POST body
 flattens the packet into strings inside `inputs.incident`:
@@ -185,7 +197,9 @@ The output contract, which `response` must be when parsed as JSON:
 ```
 
 Extra keys are rejected. `evidence` needs at least one string. A candidate id outside
-`approvedCandidateIds` is omitted. The proposal is kept, and `warnings` names the dropped id.
+`approvedCandidateIds` is omitted. The proposal is kept, and `warnings` names the dropped id. The
+app may then set `recommendedCandidateId` to the first approved id and `recommendationSource` to
+`engine`. That default is not part of the CREAO JSON.
 
 The adapter stores a settled run in memory for the process. `getRecovery` polls once per call. It
 does not loop for 45 seconds. The background loop and the demo client wait `CREAO_POLL_INTERVAL_MS`
@@ -214,9 +228,10 @@ A start that fails before a run id exists returns the fixture note: `providerSta
   `{ id, status, threadId, result: { text, chatText, artifacts }, errorCode, startedAt, completedAt, createdAt }`.
 - `result.text` is metadata (`task`, `input`, `operator`, `children_count`). `operator` is an email
   and is not stored. `result.chatText` is prose.
-- `result.artifacts[0]` is `{ id, url, type: "application/json", title }` for
-  `liquidity-recovery-<workItemId>.json`. That file is the six-key proposal. The download URL is
-  `https://agent.creao.ai/api/v1/runs/{id}/artifacts/download` and redirects to S3.
+- `result.artifacts[]` entries are `{ id, url, type, title }`. A JSON artifact is the six-key
+  proposal. Live names have included `investigation.json`, `liquidity_recovery_finding.json`, and
+  `liquidity_recovery_investigation.json`, not only `liquidity-recovery-<workItemId>.json`. The
+  download URL is `https://agent.creao.ai/api/v1/runs/{id}/artifacts/download` and redirects to S3.
 
 Not verified:
 
@@ -410,7 +425,9 @@ Method names and result types are unchanged: `createClaudeAdapter`, `createCreao
   `provenance: "fixture"` and a `fallbackReason` that starts with `degraded:`. Keep treating that
   pair as not a finished sponsor run. `externalReference` is still the real run id.
 - `proposedCandidateId` is set only when the proposal names an id from `approvedCandidateIds`. Any
-  other id is omitted and recorded in `warnings`. The rest of the proposal is kept.
+  other id is omitted and recorded in `warnings`. The rest of the proposal is kept. A null id does
+  not become CREAO's pick. `recommendedCandidateId` may be the engine's top approved id, with
+  `recommendationSource: "engine"`. The panel labels that row "Engine pick".
 - Nessie reads and `transfer` return the fixture, even in live mode, until a seeded customer or
   account id is configured. Empty `GET /customers` is `healthCheck` status `degraded` with
   `fallbackReason` `degraded: empty sandbox`, not `connected`.

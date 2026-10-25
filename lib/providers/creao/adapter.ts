@@ -6,7 +6,8 @@
  * `https://agent.creao.ai/api/v1/apps/{CREAO_AGENT_ID}`. They do not call
  * `developer.creao.ai`. A failed start returns a fixture handle. A run that
  * was accepted stays `live` when a later poll times out or fails to parse.
- * The proposal is downloaded from the JSON artifact. A live `completed`
+ * The proposal is the first downloaded JSON artifact that matches the six-field
+ * schema. The file name only orders the list. A live `completed`
  * proposal is remembered and later reads do not call CREAO or download the
  * artifact again. A 429, a 5xx, a missing artifact, or a failed artifact
  * download on a run CREAO reports completed stays `running` for
@@ -43,8 +44,10 @@ import type { CreaoRunObject } from "@/lib/providers/creao/inbound";
 import {
   CREAO_CONTENT_FALLBACK,
   incidentRequestBody,
+  parseProposalDocument,
   readRecoveryProposalFromRun,
 } from "@/lib/providers/creao/recoveryOutput";
+import type { RecoveryProposal } from "@/lib/providers/creao/recoveryOutput";
 
 /**
  * How many times a completed run may lack a usable artifact and still stay `running`.
@@ -54,6 +57,13 @@ export const CREAO_COMPLETED_TRANSIENT_LIMIT = 5;
 
 /** Largest artifact body we will parse, in characters. Larger files are a content fallback. */
 const ARTIFACT_MAX_CHARS = 64 * 1024;
+
+/**
+ * How many JSON artifacts one completed poll will download.
+ * Later files in the ordered list are left for a future poll only when nothing
+ * parsed. A parsed body that is not a proposal does not keep walking past this cap.
+ */
+export const CREAO_ARTIFACT_DOWNLOAD_CAP = 5;
 
 const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);
 
@@ -394,20 +404,19 @@ async function classifyRun(
 ): Promise<ClassifiedRun> {
   const externalReference = creaoRunId(run);
   if (run.status === "completed") {
-    const artifact = await firstArtifact(run, download);
-    const proposal = readRecoveryProposalFromRun(
-      {
-        artifact: artifact.kind === "json" ? artifact.body : undefined,
-        text: run.result?.text,
-        chatText: run.result?.chatText,
-      },
-      packet,
-    );
-    if (artifact.kind !== "json" && !proposal.ok) {
+    const artifact = await firstArtifact(run, packet, download);
+    const proposal =
+      artifact.kind === "valid"
+        ? { ok: true as const, proposal: artifact.proposal }
+        : readRecoveryProposalFromRun(
+            { text: run.result?.text, chatText: run.result?.chatText },
+            packet,
+          );
+    if (!proposal.ok && artifact.kind !== "invalid") {
       const reason =
-        artifact.kind === "missing"
-          ? "artifact missing"
-          : `artifact download failed${artifact.status === null ? "" : ` http ${artifact.status}`}`;
+        artifact.kind === "failed"
+          ? `artifact download failed${artifact.status === null ? "" : ` http ${artifact.status}`}`
+          : "artifact missing";
       return { kind: "miss", externalReference, reason };
     }
     if (!proposal.ok) {
@@ -453,6 +462,12 @@ async function classifyRun(
         nextQuestion: proposal.proposal.nextQuestion,
         ...(proposal.proposal.proposedCandidateId
           ? { proposedCandidateId: proposal.proposal.proposedCandidateId }
+          : {}),
+        ...(proposal.proposal.recommendedCandidateId && proposal.proposal.recommendationSource
+          ? {
+              recommendedCandidateId: proposal.proposal.recommendedCandidateId,
+              recommendationSource: proposal.proposal.recommendationSource,
+            }
           : {}),
         ...(proposal.proposal.warnings ? { warnings: proposal.proposal.warnings } : {}),
         evidenceRefs: proposal.proposal.evidence,
@@ -602,25 +617,48 @@ function localRunId(): string {
   return `creao-${randomUUID()}`;
 }
 
+/** What a completed run's JSON artifacts yielded. `result.text` is not included. */
+type ArtifactScan =
+  | { kind: "valid"; proposal: RecoveryProposal }
+  | { kind: "missing" }
+  | { kind: "invalid" }
+  | { kind: "failed"; status: number | null };
+
 /**
  * @param run - A completed run.
+ * @param packet - Incident used to accept `proposedCandidateId`, or null.
  * @param download - Artifact fetch.
- * @returns The first artifact JSON, or why none could be read.
- * Side effects: GETs matching artifact URLs until one returns JSON.
+ * @returns The first artifact that validates, or why none did.
+ *   A transport failure stays retryable even when another file parsed and failed the schema.
+ *   At most {@link CREAO_ARTIFACT_DOWNLOAD_CAP} URLs are fetched.
+ * Side effects: GETs artifact URLs until one proposal validates or the cap is reached.
  */
 async function firstArtifact(
   run: CreaoRunObject,
+  packet: CreaoIncidentPacket | null,
   download: (url: string) => Promise<ArtifactFetch>,
-): Promise<ArtifactFetch> {
-  const urls = recoveryArtifactUrls(run.result?.artifacts);
+): Promise<ArtifactScan> {
+  const urls = recoveryArtifactUrls(run.result?.artifacts, packet?.workItemId).slice(
+    0,
+    CREAO_ARTIFACT_DOWNLOAD_CAP,
+  );
   if (urls.length === 0) return { kind: "missing" };
-  let failed: ArtifactFetch = { kind: "failed", status: null };
+  let failed: { status: number | null } | null = null;
+  let parsedInvalid = false;
   for (const url of urls) {
     const body = await download(url);
-    if (body.kind === "json") return body;
-    if (body.kind === "failed") failed = body;
+    if (body.kind === "failed") {
+      failed = body;
+      continue;
+    }
+    if (body.kind !== "json") continue;
+    const proposal = readRecoveryProposalFromRun({ artifact: body.body }, packet);
+    if (proposal.ok) return { kind: "valid", proposal: proposal.proposal };
+    parsedInvalid = true;
   }
-  return failed;
+  if (failed) return { kind: "failed", status: failed.status };
+  if (parsedInvalid) return { kind: "invalid" };
+  return { kind: "missing" };
 }
 
 /** What `downloadCreaoArtifact` needs. The key is not logged. */
@@ -704,11 +742,7 @@ async function downloadCreaoArtifact(url: string, deps: ArtifactDownload): Promi
 async function readCappedJson(response: Response): Promise<unknown | null> {
   const text = await response.text();
   if (text.length === 0 || text.length > ARTIFACT_MAX_CHARS) return null;
-  try {
-    return JSON.parse(text) as unknown;
-  } catch {
-    return null;
-  }
+  return parseProposalDocument(text);
 }
 
 /**

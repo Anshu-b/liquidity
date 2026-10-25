@@ -95,7 +95,17 @@ export function recoveryCreao(
     ...(recovery?.proposal ? { proposal: recovery.proposal } : {}),
     ...(recovery?.evidence ? { evidence: recovery.evidence } : {}),
     ...(recovery?.nextQuestion ? { nextQuestion: recovery.nextQuestion } : {}),
-    ...(recovery?.proposedCandidateId ? { proposedCandidateId: recovery.proposedCandidateId } : {}),
+    ...(recovery?.recommendationSource === "engine"
+      ? {}
+      : recovery?.proposedCandidateId
+        ? { proposedCandidateId: recovery.proposedCandidateId }
+        : {}),
+    ...(recovery?.recommendedCandidateId
+      ? { recommendedCandidateId: recovery.recommendedCandidateId }
+      : {}),
+    ...(recovery?.recommendationSource
+      ? { recommendationSource: recovery.recommendationSource }
+      : {}),
     ...(recovery?.warnings && recovery.warnings.length > 0 ? { warnings: recovery.warnings } : {}),
     ...(recovery?.provenance ? { provenance: recovery.provenance } : {}),
   };

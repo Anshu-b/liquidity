@@ -79,7 +79,10 @@ describe("recovery persistence", () => {
     expect(status.evidence).toEqual(PROPOSAL.evidence);
     expect(status.nextQuestion).toBe(PROPOSAL.nextQuestion);
     expect(status.evidenceRefs).toEqual(PROPOSAL.evidence);
-    if (approved[0]) expect(status.proposedCandidateId).toBe(approved[0]);
+    expect(approved.length).toBeGreaterThan(0);
+    expect(status.proposedCandidateId).toBe(approved[0]);
+    expect(status.recommendedCandidateId).toBe(approved[0]);
+    expect(status.recommendationSource).toBe("creao");
     fixture = true;
     const again = await readRecovery({
       session,
@@ -102,6 +105,7 @@ describe("recovery persistence", () => {
     const work = ready.snapshot.workItems[0];
     expect(work).toBeDefined();
     if (!work) return;
+    let approved: string[] = [];
     const getRecovery = vi.fn(async (recoveryRunId: string): Promise<CreaoRunHandle> => ({
       recoveryRunId,
       providerStatus: "completed",
@@ -110,7 +114,9 @@ describe("recovery persistence", () => {
       proposedCandidateId: "not-a-real-candidate",
       evidenceRefs: [...PROPOSAL.evidence],
     }));
-    const creao = fakeCreao("creao-bad-id-1", getRecovery, () => undefined);
+    const creao = fakeCreao("creao-bad-id-1", getRecovery, (packet) => {
+      approved = [...packet.approvedCandidateIds];
+    });
     const started = await beginRecovery({
       gateway,
       session,
@@ -130,8 +136,12 @@ describe("recovery persistence", () => {
     expect(status.status).toBe("completed");
     expect(status.provenance).toBe("live");
     expect(status.proposedCandidateId).toBeUndefined();
+    expect(approved.length).toBeGreaterThan(0);
+    expect(status.recommendedCandidateId).toBe(approved[0]);
+    expect(status.recommendationSource).toBe("engine");
     expect(status.warnings?.join(" ")).toContain("not-a-real-candidate");
     expect(status.failureCause).toBe(PROPOSAL.failureCause);
+    expect(JSON.stringify(status)).not.toContain('"proposedCandidateId"');
     expect(getRecovery).toHaveBeenCalledTimes(1);
   });
 });

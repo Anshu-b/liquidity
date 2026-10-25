@@ -6,7 +6,11 @@ import { describe, expect, it, vi } from "vitest";
 import { buildIncidentPacket } from "@/lib/agents";
 import { creaoRunHandleSchema } from "@/lib/contracts";
 import { createCreaoAdapter } from "@/lib/providers";
-import { CREAO_COMPLETED_TRANSIENT_LIMIT } from "@/lib/providers/creao/adapter";
+import {
+  CREAO_ARTIFACT_DOWNLOAD_CAP,
+  CREAO_COMPLETED_TRANSIENT_LIMIT,
+} from "@/lib/providers/creao/adapter";
+import { recoveryArtifactUrls } from "@/lib/providers/creao/inbound";
 import { CREAO_CONTENT_FALLBACK } from "@/lib/providers/creao/recoveryOutput";
 import { probeProviders } from "@/lib/providers/smoke";
 
@@ -137,6 +141,8 @@ describe("createCreaoAdapter", () => {
     expect(polled.provenance).toBe("live");
     expect(polled.analysis).toContain("Payroll was delayed.");
     expect(polled.proposedCandidateId).toBe("cand-1");
+    expect(polled.recommendedCandidateId).toBe("cand-1");
+    expect(polled.recommendationSource).toBe("creao");
     expect(polled.evidenceRefs).toEqual(["payroll-delayed"]);
     expect(
       urls.every((url) => url.startsWith(`https://agent.creao.ai/api/v1/apps/${APP_ID}`)),
@@ -275,6 +281,8 @@ describe("live run shape", () => {
     expect(polled.providerStatus).toBe("completed");
     expect(polled.provenance).toBe("live");
     expect(polled.proposedCandidateId).toBeUndefined();
+    expect(polled.recommendedCandidateId).toBe("cand-1");
+    expect(polled.recommendationSource).toBe("engine");
     expect(polled.failureCause).toBe(PROPOSAL.failureCause);
     expect(polled.comparison).toBe(PROPOSAL.comparison);
     expect(polled.proposal).toBe(PROPOSAL.proposal);
@@ -489,6 +497,268 @@ describe("probeProviders CREAO", () => {
   });
 });
 
+const proposalFixture = JSON.parse(
+  readFileSync(new URL("./fixtures/creao-recovery-proposal.json", import.meta.url), "utf8"),
+) as typeof PROPOSAL;
+const wrappedFixture = JSON.parse(
+  readFileSync(new URL("./fixtures/creao-recovery-wrapped.json", import.meta.url), "utf8"),
+) as { output: typeof PROPOSAL };
+const nullCandidateFixture = JSON.parse(
+  readFileSync(new URL("./fixtures/creao-recovery-null-candidate.json", import.meta.url), "utf8"),
+) as unknown;
+const notProposalFixture = JSON.parse(
+  readFileSync(new URL("./fixtures/creao-recovery-not-proposal.json", import.meta.url), "utf8"),
+) as unknown;
+const fencedFixture = readFileSync(
+  new URL("./fixtures/creao-recovery-fenced.txt", import.meta.url),
+  "utf8",
+);
+
+describe("recovery artifact discovery", () => {
+  it("orders JSON artifacts by name and drops files that are not JSON", () => {
+    const urls = recoveryArtifactUrls(
+      [
+        {
+          id: "readme.txt",
+          url: "https://agent.creao.ai/readme",
+          type: "text/plain",
+          title: "Notes",
+        },
+        {
+          id: "investigation.json",
+          url: "https://agent.creao.ai/investigation",
+          type: "application/json",
+          title: "Investigation Output",
+        },
+        {
+          id: "liquidity_recovery_finding.json",
+          url: "https://agent.creao.ai/finding",
+          type: "application/json",
+          title: "Liquidity Recovery Finding",
+        },
+        {
+          id: "liquidity_recovery_investigation.json",
+          url: "https://agent.creao.ai/named",
+          title: "Liquidity Recovery Investigation",
+        },
+        {
+          id: "liquidity-recovery-work-alex-1.json",
+          url: "https://agent.creao.ai/work",
+          type: "application/json",
+          title: "Liquidity recovery output",
+        },
+      ],
+      "work-alex-1",
+    );
+    expect(urls).toEqual([
+      "https://agent.creao.ai/work",
+      "https://agent.creao.ai/named",
+      "https://agent.creao.ai/finding",
+      "https://agent.creao.ai/investigation",
+    ]);
+  });
+
+  it.each([
+    ["investigation.json", "Investigation Output"],
+    ["liquidity_recovery_finding.json", "Liquidity Recovery Finding"],
+    ["liquidity_recovery_investigation.json", "Liquidity Recovery Investigation"],
+  ] as const)("accepts %s", async (id, title) => {
+    const fetchImpl = artifactBodyFetch(new Map([[id, json(proposalFixture)]]), [
+      { id, title, type: "application/json" },
+    ]);
+    const adapter = liveAdapter(fetchImpl);
+    const started = await adapter.startRecovery(packet());
+    const polled = await adapter.getRecovery(started.recoveryRunId);
+    expect(polled.providerStatus).toBe("completed");
+    expect(polled.provenance).toBe("live");
+    expect(polled.proposedCandidateId).toBe("cand-1");
+    expect(polled.recommendationSource).toBe("creao");
+    expect(polled.failureCause).toBe(proposalFixture.failureCause);
+    expect(JSON.stringify(polled)).not.toContain("owner@example.com");
+  });
+
+  it("accepts a proposal nested under output", async () => {
+    const fetchImpl = artifactBodyFetch(new Map([["investigation.json", json(wrappedFixture)]]), [
+      {
+        id: "investigation.json",
+        title: "Investigation Output",
+        type: "application/json",
+      },
+    ]);
+    const adapter = liveAdapter(fetchImpl);
+    const started = await adapter.startRecovery(packet());
+    const polled = await adapter.getRecovery(started.recoveryRunId);
+    expect(polled.providerStatus).toBe("completed");
+    expect(polled.provenance).toBe("live");
+    expect(polled.proposedCandidateId).toBe("cand-1");
+    expect(polled.recommendationSource).toBe("creao");
+  });
+
+  it("accepts a proposal wrapped in a code fence", async () => {
+    const fetchImpl = artifactBodyFetch(
+      new Map([
+        [
+          "liquidity_recovery_finding.json",
+          new Response(fencedFixture, {
+            status: 200,
+            headers: { "content-type": "application/json" },
+          }),
+        ],
+      ]),
+      [
+        {
+          id: "liquidity_recovery_finding.json",
+          title: "Liquidity Recovery Finding",
+          type: "application/json",
+        },
+      ],
+    );
+    const adapter = liveAdapter(fetchImpl);
+    const started = await adapter.startRecovery(packet());
+    const polled = await adapter.getRecovery(started.recoveryRunId);
+    expect(polled.providerStatus).toBe("completed");
+    expect(polled.proposedCandidateId).toBe("cand-1");
+    expect(JSON.stringify(polled)).not.toContain("```");
+  });
+
+  it("skips a non-JSON artifact and reads the JSON proposal", async () => {
+    const fetched: string[] = [];
+    const fetchImpl = vi.fn(async (url: string, init?: RequestInit) => {
+      fetched.push(String(url));
+      if (init?.method === "POST") return json(accepted, 202);
+      if (String(url).includes("artifactId=readme.txt")) return json({ ignored: true }, 500);
+      if (String(url).includes("artifactId=investigation.json")) return json(proposalFixture);
+      return json(
+        namedRun(metadataText(), [
+          { id: "readme.txt", title: "Notes", type: "text/plain" },
+          {
+            id: "investigation.json",
+            title: "Investigation Output",
+            type: "application/json",
+          },
+        ]),
+      );
+    });
+    const adapter = liveAdapter(fetchImpl);
+    const started = await adapter.startRecovery(packet());
+    const polled = await adapter.getRecovery(started.recoveryRunId);
+    expect(polled.providerStatus).toBe("completed");
+    expect(polled.proposedCandidateId).toBe("cand-1");
+    expect(fetched.some((url) => url.includes("readme.txt"))).toBe(false);
+    expect(fetched.some((url) => url.includes("investigation.json"))).toBe(true);
+  });
+
+  it("keeps the one valid artifact when earlier JSON is not a proposal", async () => {
+    const fetchImpl = artifactBodyFetch(
+      new Map([
+        ["liquidity-recovery-first.json", json(notProposalFixture)],
+        ["notes.json", json({ ...proposalFixture, nextQuestion: "Use the notes file?" })],
+      ]),
+      [
+        {
+          id: "notes.json",
+          title: "Notes",
+          type: "application/json",
+        },
+        {
+          id: "liquidity-recovery-first.json",
+          title: "Liquidity Recovery Output",
+          type: "application/json",
+        },
+        { id: "readme.txt", title: "Read me", type: "text/markdown" },
+      ],
+    );
+    const adapter = liveAdapter(fetchImpl);
+    const started = await adapter.startRecovery(packet());
+    const polled = await adapter.getRecovery(started.recoveryRunId);
+    expect(polled.providerStatus).toBe("completed");
+    expect(polled.nextQuestion).toBe("Use the notes file?");
+    expect(polled.proposedCandidateId).toBe("cand-1");
+    const downloaded = fetchImpl.mock.calls.map((call) => String(call[0]));
+    expect(downloaded.some((url) => url.includes("readme.txt"))).toBe(false);
+    expect(downloaded.some((url) => url.includes("liquidity-recovery-first.json"))).toBe(true);
+    expect(downloaded.some((url) => url.includes("notes.json"))).toBe(true);
+  });
+
+  it("downloads at most five JSON artifacts", async () => {
+    const bodies = new Map<string, Response>();
+    const artifacts = [];
+    for (let index = 1; index <= CREAO_ARTIFACT_DOWNLOAD_CAP; index += 1) {
+      const id = `liquidity-recovery-${index}.json`;
+      bodies.set(id, json(notProposalFixture));
+      artifacts.push({
+        id,
+        title: "Liquidity Recovery Output",
+        type: "application/json",
+      });
+    }
+    bodies.set("notes.json", json(proposalFixture));
+    artifacts.push({ id: "notes.json", title: "Notes", type: "application/json" });
+    const fetchImpl = artifactBodyFetch(bodies, artifacts);
+    const adapter = liveAdapter(fetchImpl);
+    const started = await adapter.startRecovery(packet());
+    const polled = await adapter.getRecovery(started.recoveryRunId);
+    expect(polled.providerStatus).toBe("failed");
+    expect(polled.provenance).toBe("fixture");
+    expect(polled.fallbackReason).toBe(CREAO_CONTENT_FALLBACK);
+    const downloaded = fetchImpl.mock.calls
+      .map((call) => String(call[0]))
+      .filter((url) => url.includes("artifactId="));
+    expect(downloaded).toHaveLength(CREAO_ARTIFACT_DOWNLOAD_CAP);
+    expect(downloaded.some((url) => url.includes("notes.json"))).toBe(false);
+  });
+
+  it("labels an engine pick when CREAO sends null and does not call it CREAO's", async () => {
+    const fetchImpl = artifactBodyFetch(
+      new Map([["investigation.json", json(nullCandidateFixture)]]),
+      [
+        {
+          id: "investigation.json",
+          title: "Investigation Output",
+          type: "application/json",
+        },
+      ],
+    );
+    const adapter = liveAdapter(fetchImpl);
+    const started = await adapter.startRecovery(packet());
+    const polled = await adapter.getRecovery(started.recoveryRunId);
+    expect(polled.providerStatus).toBe("completed");
+    expect(polled.proposedCandidateId).toBeUndefined();
+    expect(polled.recommendedCandidateId).toBe("cand-1");
+    expect(polled.recommendationSource).toBe("engine");
+    expect(JSON.stringify(polled)).not.toContain('"proposedCandidateId"');
+  });
+
+  it("reads a six-field object from result text and does not store the operator email", async () => {
+    const logs: string[] = [];
+    const fetchImpl = vi.fn(async (_url: string, init?: RequestInit) => {
+      if (init?.method === "POST") return json(accepted, 202);
+      return json({
+        id: "11111111-1111-4111-8111-111111111111",
+        status: "completed",
+        result: {
+          text: JSON.stringify({
+            operator: "owner@example.com",
+            output: proposalFixture,
+          }),
+          chatText: "The proposal is in the text output.",
+          artifacts: [],
+        },
+      });
+    });
+    const adapter = liveAdapter(fetchImpl, (message) => logs.push(message));
+    const started = await adapter.startRecovery(packet());
+    const polled = await adapter.getRecovery(started.recoveryRunId);
+    expect(polled.providerStatus).toBe("completed");
+    expect(polled.provenance).toBe("live");
+    expect(polled.proposedCandidateId).toBe("cand-1");
+    expect(polled.recommendationSource).toBe("creao");
+    const shown = `${JSON.stringify(polled)}\n${logs.join("\n")}`;
+    expect(shown).not.toContain("owner@example.com");
+    expect(shown).not.toContain("operator");
+  });
+});
+
 /**
  * @param body - JSON value.
  * @param status - HTTP status.
@@ -574,4 +844,69 @@ function artifactRun(text: string) {
 
 function json(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), { status });
+}
+
+/**
+ * @param id - Artifact id.
+ * @returns A CREAO-origin download URL. The key is sent only to this origin.
+ * Side effects: none.
+ */
+function artifactUrl(id: string): string {
+  return `https://agent.creao.ai/api/v1/runs/11111111-1111-4111-8111-111111111111/artifacts/download?artifactId=${encodeURIComponent(id)}`;
+}
+
+interface NamedArtifact {
+  id: string;
+  title: string;
+  type?: string;
+}
+
+/**
+ * @param text - `result.text`. Tests pass metadata unless they mean to.
+ * @param artifacts - Files on the completed run.
+ * @returns A completed run body.
+ * Side effects: none.
+ */
+function namedRun(text: string, artifacts: readonly NamedArtifact[]) {
+  return {
+    id: "11111111-1111-4111-8111-111111111111",
+    status: "completed",
+    threadId: "thread-1",
+    result: {
+      text,
+      chatText: "The machine-readable output is the artifact above.",
+      artifacts: artifacts.map((artifact) => ({
+        id: artifact.id,
+        url: artifactUrl(artifact.id),
+        ...(artifact.type ? { type: artifact.type } : {}),
+        title: artifact.title,
+      })),
+    },
+    errorCode: null,
+    startedAt: "2026-10-24T00:00:00.000Z",
+    completedAt: "2026-10-24T00:00:20.000Z",
+    createdAt: "2026-10-24T00:00:00.000Z",
+  };
+}
+
+/**
+ * @param bodies - Response for each artifact id.
+ * @param artifacts - Files listed on the completed run, in CREAO's order.
+ * @returns Fetch that serves those bodies and a metadata `result.text`.
+ * Side effects: none until the adapter calls it.
+ */
+function artifactBodyFetch(
+  bodies: ReadonlyMap<string, Response>,
+  artifacts: readonly NamedArtifact[],
+) {
+  return vi.fn(async (url: string, init?: RequestInit) => {
+    if (init?.method === "POST") return json(accepted, 202);
+    const artifactId = new URL(String(url)).searchParams.get("artifactId");
+    if (artifactId) {
+      const body = bodies.get(artifactId);
+      if (!body) return json({ missing: true }, 404);
+      return body;
+    }
+    return json(namedRun(metadataText(), artifacts));
+  });
 }
