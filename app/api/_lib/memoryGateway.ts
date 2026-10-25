@@ -400,6 +400,21 @@ function bindMemory(client: TestClient): ConvexGateway {
       }
     },
 
+    async readPurchaseImpactWorkspace(input) {
+      try {
+        const result: unknown = await client.query(
+          api.extension.readPurchaseImpactWorkspace,
+          input,
+        );
+        const denial = asDenial(result);
+        if (denial) return denial;
+        const row = result as { workspace: unknown };
+        return { ok: true as const, workspace: parseGatewayWorkspace(row.workspace) };
+      } catch (error) {
+        rethrowGateway(error);
+      }
+    },
+
     async revokeExtensionCapability(input) {
       const result: unknown = await client.mutation(api.extension.revokeExtensionCapability, input);
       return (asDenial(result) ?? result) as Awaited<

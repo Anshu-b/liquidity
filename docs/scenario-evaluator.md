@@ -89,7 +89,8 @@ cents. An item price or a subtotal is not expanded into a checkout total.
 `requestId` is not hashed. Forecast arrays longer than 120 rows are cut, with warning
 `forecast_truncated`. The function parses `purchaseImpactResultSchema` and throws `invalid_scenario`
 when the preview has no purchase draft or the payload does not match. `POST /api/purchase-impact`
-stays `501` until a later phase calls these two functions. This module does not mount that route.
+calls these two functions and does not write. The route's auth, rate limit, and horizon are
+`docs/extension.md`.
 
 Debit (`paymentMethod: "checking"`):
 

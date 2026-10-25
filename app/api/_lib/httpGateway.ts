@@ -453,6 +453,21 @@ export function createHttpGateway(url: string): ConvexGateway {
       }
     },
 
+    async readPurchaseImpactWorkspace(input) {
+      try {
+        const result: unknown = await client.query(
+          anyApi.extension.readPurchaseImpactWorkspace,
+          input,
+        );
+        const denial = asDenial(result);
+        if (denial) return denial;
+        const row = result as { workspace: unknown };
+        return { ok: true as const, workspace: parseGatewayWorkspace(row.workspace) };
+      } catch (error) {
+        rethrowGateway(error);
+      }
+    },
+
     async revokeExtensionCapability(input) {
       try {
         const result: unknown = await client.mutation(

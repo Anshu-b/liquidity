@@ -837,7 +837,22 @@ arithmetic is in `lib/finance/README.md`. No contract type was added.
      tone is `denied`. An explicit reject records `work_transition` with command `reject`. Reading
      the feed does not append another audit row.
 
-118. **Funding sales stay gross. The sale comparison stays net of illustrative tax.** `fillSales` in
+118. **Purchase impact calls the evaluator and does not write.** `POST /api/purchase-impact`
+     replaces the `501` from decision 93. It accepts the demo cookie or a purchase-impact bearer
+     token. A bearer token does not fall through to the cookie. The bearer workspace read is
+     `readPurchaseImpactWorkspace`: the capability is checked again, and the response does not
+     include the demo session secret. The handler then calls `evaluateScenarioImpact` and
+     `toPurchaseImpactResult` on a 60-day horizon. `checking` is the debit path. `credit_card` is
+     the card path. An omitted method is still `insufficient_data` with `payment_method_required`.
+     Thirty previews per session per 10 seconds is `429`, counted in memory, separate from the lab
+     preview window. The route does not call `storePlan`, `injectScenario`, or a provider. A
+     provider that is `not_configured` stays that way; the forecast is the stored snapshot. The
+     popup shows the verdict, the lowest protected cash before and after, a timeline of those server
+     points, the reasons, and the sentence "Hypothetical preview — no money moved or purchase
+     placed." `GET /api/activity` is already on main from PR #17. This change does not edit it. An
+     extension bearer stays `403` on that route (decision 115).
+
+119. **Funding sales stay gross. The sale comparison stays net of illustrative tax.** `fillSales` in
      `lib/finance/schedule.ts` sizes a lot with `quantityForProceeds` against gross proceeds and
      subtracts those proceeds from the remaining cash gap. Illustrative federal tax is a
      `capital_gains_tax` cost line inside `estimatedCostCents`. It is not subtracted from the gap.
@@ -849,7 +864,7 @@ arithmetic is in `lib/finance/README.md`. No contract type was added.
      `saleComparisonFundsNetOfTax: true`. The UI says the funding option credits gross proceeds and
      that tax is already inside the modeled cash cost.
 
-119. **Portfolio breakdown and illustrative tax are an additive surface.**
+120. **Portfolio breakdown and illustrative tax are an additive surface.**
      `lib/finance/portfolioTax.ts` summarizes a sale and builds the investable book. It does not add
      a field to `FundingPlan`, `StrategyComparison`, or `CONTRACT_SCHEMA_VERSION` (`2026-10-24.1`).
      `POST /api/portfolio` recomputes with the studio knobs and does not store a plan.

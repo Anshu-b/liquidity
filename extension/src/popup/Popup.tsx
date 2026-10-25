@@ -1,7 +1,7 @@
 /**
  * Toolbar popup.
- * Extraction fills the review. Analyze runs only after a click. A 501 or any
- * non-contract body is shown as an error, never as a forecast.
+ * Extraction fills the review. Analyze runs only after a click. A non-contract
+ * body is shown as an error, never as a forecast.
  */
 import { useEffect, useMemo, useState } from "react";
 import {
@@ -23,6 +23,7 @@ import {
 import { dollarsToCents, formatCents } from "../extract/money";
 import { manualDraft, type ExtractionOutcome } from "../extract/pipeline";
 import { scenarioToday } from "../extract/sanitize";
+import { PREVIEW_DISCLAIMER, viewPurchaseImpact, type TimelinePoint } from "./impactView";
 import { canAnalyze, reopenPopup, requestAnalyze } from "./model";
 
 interface StoredCapability {
@@ -30,13 +31,6 @@ interface StoredCapability {
   expiresAt: string;
   personaId: "alex" | "jordan";
 }
-
-const AFFORDABILITY: Record<PurchaseImpactResult["affordability"], string> = {
-  covered: "Covered under these assumptions",
-  tradeoffs: "Tradeoffs — existing payments stay in the picture",
-  not_safely_funded: "Not safely funded",
-  insufficient_data: "Not enough information",
-};
 
 /**
  * The extension popup.
@@ -57,6 +51,7 @@ export function Popup() {
   const [pageNote, setPageNote] = useState<string | null>(null);
   const [pairError, setPairError] = useState<string | null>(null);
   const [analyzeError, setAnalyzeError] = useState<string | null>(null);
+  const [paymentMethod, setPaymentMethod] = useState<"checking" | "credit_card">("checking");
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState<PurchaseImpactResult | null>(null);
 
@@ -223,7 +218,7 @@ export function Popup() {
           "content-type": "application/json",
           authorization: `Bearer ${capability.token}`,
         },
-        body: JSON.stringify({ purchase: draft }),
+        body: JSON.stringify({ purchase: draft, paymentMethod }),
       });
       const payload: unknown = await response.json();
       const parsed = purchaseImpactResultSchema.safeParse(payload);
@@ -250,7 +245,7 @@ export function Popup() {
           <p className="kicker">Purchase impact preview</p>
         </div>
       </header>
-      <p className="disclaimer">Hypothetical preview — no money moved or purchase placed.</p>
+      <p className="disclaimer">{PREVIEW_DISCLAIMER}</p>
 
       <section className="card" aria-label="Workspace pairing">
         {persona ? (
@@ -356,6 +351,33 @@ export function Popup() {
         ) : (
           <p className="meta">Enter a USD amount. Other currencies are not converted.</p>
         )}
+        <fieldset className="row" style={{ border: 0, margin: 0, padding: 0 }}>
+          <legend className="meta">Modeled payment</legend>
+          <label className="choice">
+            <input
+              type="radio"
+              name="payment"
+              checked={paymentMethod === "checking"}
+              onChange={() => {
+                setPaymentMethod("checking");
+                setResult(null);
+              }}
+            />
+            Checking debit
+          </label>
+          <label className="choice">
+            <input
+              type="radio"
+              name="payment"
+              checked={paymentMethod === "credit_card"}
+              onChange={() => {
+                setPaymentMethod("credit_card");
+                setResult(null);
+              }}
+            />
+            Credit card
+          </label>
+        </fieldset>
         {warnings.map((warning) => (
           <p key={warning} className="warning">
             {warning}
@@ -391,17 +413,34 @@ export function Popup() {
 }
 
 function ImpactResult({ result, backend }: { result: PurchaseImpactResult; backend: string }) {
-  const baseline = lowestProtected(result.baselineForecast);
-  const withPurchase = lowestProtected(result.withPurchaseForecast);
+  const view = viewPurchaseImpact(result);
   return (
     <section className="card" aria-label="Purchase impact preview">
-      <p className={`badge ${result.affordability}`}>{AFFORDABILITY[result.affordability]}</p>
+      <p className="disclaimer">{view.disclaimer}</p>
+      <p className={`badge ${result.affordability}`}>{view.verdict}</p>
       <p className="money">
         {result.purchase.merchant} · {formatCents(result.purchase.amountCents)}
       </p>
       <p className="meta">
         If you buy this, under the assumptions below. Existing payments remain in the forecast.
       </p>
+      <p className="meta">Safe to spend</p>
+      <p>
+        Before this purchase:{" "}
+        {view.safeBeforeCents === null
+          ? "Not in this forecast."
+          : formatCents(view.safeBeforeCents)}
+        .
+      </p>
+      <p>
+        After this purchase:{" "}
+        {view.safeAfterCents === null ? "Not in this forecast." : formatCents(view.safeAfterCents)}.
+      </p>
+      <p className="meta">
+        Lowest protected cash in the returned forecast. Unverified paychecks are not included.
+      </p>
+      <p className="meta">Timeline impact</p>
+      <ForecastTimeline points={view.timeline} />
       {result.immediate.debitCashDeltaCents !== undefined ? (
         <p>Checking cash change today: {formatCents(result.immediate.debitCashDeltaCents)}.</p>
       ) : null}
@@ -436,11 +475,15 @@ function ImpactResult({ result, backend }: { result: PurchaseImpactResult; backe
           ? ` Earliest shortfall ${result.firstPotentialShortfallOn}.`
           : ""}
       </p>
-      {baseline !== null && withPurchase !== null ? (
-        <p>
-          Lowest protected cash: {formatCents(baseline)} without this purchase,{" "}
-          {formatCents(withPurchase)} with it.
-        </p>
+      {view.reasons.length > 0 ? (
+        <>
+          <p className="meta">Reasons</p>
+          <ul className="list">
+            {view.reasons.map((reason) => (
+              <li key={reason}>{reason}</li>
+            ))}
+          </ul>
+        </>
       ) : null}
       {result.assumptions.length > 0 ? (
         <ul className="list">
@@ -451,11 +494,6 @@ function ImpactResult({ result, backend }: { result: PurchaseImpactResult; backe
           ))}
         </ul>
       ) : null}
-      {result.rejectionReasons.map((reason) => (
-        <p key={reason} className="warning">
-          {reason}
-        </p>
-      ))}
       <a className="link" href={`${backend}/demo`} target="_blank" rel="noreferrer">
         See full forecast
       </a>
@@ -505,12 +543,56 @@ function taxLabel(draft: PurchaseDraft): string {
   return "Tax and shipping unknown";
 }
 
-function lowestProtected(points: PurchaseImpactResult["baselineForecast"]): number | null {
-  let min: number | null = null;
-  for (const point of points) {
-    if (min === null || point.protectedClosingCents < min) min = point.protectedClosingCents;
-  }
-  return min;
+function ForecastTimeline({ points }: { points: readonly TimelinePoint[] }) {
+  if (points.length === 0) return <p className="meta">No forecast points were returned.</p>;
+  const width = 320;
+  const height = 96;
+  const pad = 6;
+  const values = points.flatMap((point) => [point.beforeCents, point.afterCents]);
+  const low = Math.min(...values);
+  const high = Math.max(...values);
+  const span = high - low || 1;
+  const xAt = (index: number) =>
+    points.length === 1 ? width / 2 : pad + (index * (width - pad * 2)) / (points.length - 1);
+  const yAt = (cents: number) => pad + ((height - pad * 2) * (high - cents)) / span;
+  const line = (key: "beforeCents" | "afterCents") =>
+    points
+      .map(
+        (point, index) =>
+          `${index === 0 ? "M" : "L"}${xAt(index).toFixed(1)} ${yAt(point[key]).toFixed(1)}`,
+      )
+      .join(" ");
+  return (
+    <>
+      <svg
+        className="spark"
+        viewBox={`0 0 ${width} ${height}`}
+        role="img"
+        aria-label="Protected cash before and after this purchase"
+      >
+        <path d={line("beforeCents")} fill="none" stroke="#287b63" strokeWidth="2" />
+        <path
+          d={line("afterCents")}
+          fill="none"
+          stroke="#cf744b"
+          strokeWidth="2"
+          strokeDasharray="4 3"
+        />
+      </svg>
+      <p className="meta">Before is the solid line. After is the dashed line.</p>
+      <details>
+        <summary>Forecast points</summary>
+        <ul className="list">
+          {points.map((point) => (
+            <li key={point.date}>
+              {point.date}: before {formatCents(point.beforeCents)}, after{" "}
+              {formatCents(point.afterCents)}
+            </li>
+          ))}
+        </ul>
+      </details>
+    </>
+  );
 }
 
 function messageOf(payload: unknown): string | null {
