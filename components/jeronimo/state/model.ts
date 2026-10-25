@@ -23,6 +23,7 @@ import {
 } from "@/components/demo/decision/planCopy";
 import { formatScenarioDate } from "@/components/jeronimo/motion/format";
 import {
+  candidateTitle,
   plainPolicyLabel,
   plainSentence,
   plainSentences,
@@ -33,7 +34,7 @@ import {
 export const INFEASIBLE_HEADLINE = INFEASIBLE_COPY;
 
 /** Ordered golden-demo stages. Presentation mode walks this list. */
-export const STAGES = ["problem", "analyze", "reveal", "disrupt", "reoptimize", "explain"] as const;
+export const STAGES = ["problem", "analyze", "reveal", "stress", "explain"] as const;
 
 /** One stage in the golden demo. */
 export type StageId = (typeof STAGES)[number];
@@ -43,8 +44,7 @@ export const STAGE_LABEL: Record<StageId, string> = {
   problem: "Problem",
   analyze: "Analyze",
   reveal: "Reveal",
-  disrupt: "Disrupt",
-  reoptimize: "Reoptimize",
+  stress: "Stress test",
   explain: "Explain",
 };
 
@@ -462,7 +462,7 @@ function toCandidate(candidate: FundingAnalysisCandidate, recommended: boolean):
   const rejection = candidate.rejectionReasons[0]?.text ?? null;
   return {
     id: candidate.id,
-    label: candidate.label,
+    label: candidateTitle(candidate),
     recommended: recommended && candidate.feasible,
     feasible: candidate.feasible,
     costCents: candidate.costs.totalCents,
@@ -493,16 +493,10 @@ function whenNeeded(candidate: FundingAnalysisCandidate | null): string | null {
  * The earliest later movement is a settlement, not that due date.
  */
 function fundingDate(analysis: FundingAnalysis): { label: string; value: string | null } {
-  const statement = analysis.timeline.markers.find(
-    (marker) => marker.kind === "statement" && marker.amountCents === analysis.purchaseAmountCents,
-  );
-  if (statement) {
-    return { label: "Statement due", value: formatScenarioDate(statement.date) };
-  }
   const chosen =
     analysis.candidates.find((candidate) => candidate.id === analysis.recommendedCandidateId) ??
     null;
-  return { label: "Funds settle", value: whenNeeded(chosen) };
+  return { label: "Funding needed", value: whenNeeded(chosen) };
 }
 
 function whySentence(

@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { runJeronimoShellAnalysis } from "@/app/api/_lib/analyzeFunding";
 import {
   FLOW_STROKE_MAX,
   FLOW_STROKE_MIN,
@@ -103,7 +104,61 @@ describe("capital flow layout", () => {
           };
           const hits = segmentHitsRect(start, end, box.left, box.top, box.right, box.bottom);
           expect(hits, `${flow.flow.id} through ${node.node.label}`).toBe(false);
+          expect(start.y, `${flow.flow.id} header`).toBeGreaterThanOrEqual(48);
+          expect(end.y, `${flow.flow.id} header`).toBeGreaterThanOrEqual(48);
         }
+      }
+    }
+  });
+
+  it("routes the live card purchase around DROP and the column titles", () => {
+    for (const protectNvda of [true, false]) {
+      const requestId = protectNvda
+        ? "66666666-6666-4666-8666-666666666666"
+        : "77777777-7777-4777-8777-777777777777";
+      const report = runJeronimoShellAnalysis({ protectNvda, requestId }, "req_layout");
+      const layout = layoutCapitalFlow(report.analysis);
+      const checkout = layout.flows.filter((flow) => flow.flow.phase === "checkout");
+      expect(checkout.length, `protect ${protectNvda}`).toBeGreaterThan(0);
+      const drop = layout.nodes.find((node) => node.node.label === "DROP");
+      expect(drop).toBeDefined();
+      for (const flow of layout.flows) {
+        const points = [...flow.d.matchAll(/(-?\d+(?:\.\d+)?) (-?\d+(?:\.\d+)?)/g)].map(
+          (match) => ({
+            x: Number(match[1]),
+            y: Number(match[2]),
+          }),
+        );
+        for (const point of points) {
+          expect(point.y, `${flow.flow.id} header`).toBeGreaterThanOrEqual(48);
+        }
+        if (!drop || flow.flow.fromNode === drop.node.id || flow.flow.toNode === drop.node.id) {
+          continue;
+        }
+        for (let index = 0; index < points.length - 1; index += 1) {
+          const hits = segmentHitsRect(
+            points[index]!,
+            points[index + 1]!,
+            drop.x - 84,
+            drop.y - 32,
+            drop.x + 84,
+            drop.y + 32,
+          );
+          expect(hits, `${flow.flow.id} through DROP`).toBe(false);
+        }
+      }
+      const chosen = report.analysis.candidates.find(
+        (candidate) => candidate.id === report.analysis.recommendedCandidateId,
+      );
+      const backward = (chosen?.flows ?? []).filter((flow) => {
+        const from = layout.nodes.find((node) => node.node.id === flow.fromNode);
+        const to = layout.nodes.find((node) => node.node.id === flow.toNode);
+        if (!from || !to) return false;
+        return to.x <= from.x + 84;
+      });
+      for (const flow of backward) {
+        expect(layout.flows.map((item) => item.flow.id)).not.toContain(flow.id);
+        expect(layout.chipFlows.map((item) => item.id)).toContain(flow.id);
       }
     }
   });

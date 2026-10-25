@@ -5,6 +5,7 @@
  */
 "use client";
 
+import type { ReactNode } from "react";
 import type { FundingAnalysis } from "@/lib/contracts/fundingAnalysis";
 import { CountUpMoney } from "@/components/motion";
 import { Badge } from "@/components/ui";
@@ -32,17 +33,31 @@ export function RevealStage({
   analysis,
   previous,
   change,
+  controls,
+  statusTestId,
   onSelect,
 }: {
   view: RecommendationView | null;
   analysis: FundingAnalysis | null;
   previous: FundingAnalysis | null;
   change: PlanChange | null;
+  /** Stress-test controls. Shown with the plan and the diagram, not on their own screen. */
+  controls?: ReactNode;
+  statusTestId?: string;
   onSelect: (selection: EngineSelection) => void;
 }) {
   if (!view) {
     return (
-      <div className="flex h-full items-center" data-testid="reveal-stage">
+      <div
+        className="flex h-full min-h-0 flex-col gap-3 overflow-hidden"
+        data-testid="reveal-stage"
+      >
+        {controls}
+        {statusTestId ? (
+          <p className="sr-only" data-testid={statusTestId}>
+            The engine has not returned a plan.
+          </p>
+        ) : null}
         <p className="max-w-md text-sm text-muted">
           The engine has not returned a plan. Ask it to find a way to pay before reading a
           recommendation.
@@ -53,102 +68,92 @@ export function RevealStage({
 
   const animate = shouldAnimateAsFeasible(view);
   return (
-    <div
-      className="grid h-full min-h-0 gap-4 overflow-hidden lg:grid-cols-[minmax(0,0.68fr)_minmax(0,1.32fr)]"
-      data-testid="reveal-stage"
-    >
-      <div className="min-h-0 overflow-hidden">
-        {previous && analysis ? <TwistTransition previous={previous} next={analysis} /> : null}
-        {change ? <ChangeNote change={change} /> : null}
-        <div className="flex items-center gap-2">
-          <Badge tone={view.infeasible ? "danger" : view.approvalRequired ? "risk" : "positive"}>
-            {statusWord(view)}
-          </Badge>
-          <p className="font-mono text-[11px] uppercase tracking-[0.14em] text-muted">
-            Recommendation
-          </p>
-        </div>
-        <h2
-          className="mt-2 font-serif text-2xl leading-snug tracking-tight text-ink"
-          data-testid="decision-headline"
-        >
+    <div className="flex h-full min-h-0 flex-col gap-2 overflow-hidden" data-testid="reveal-stage">
+      {controls}
+      {statusTestId ? (
+        <p className="sr-only" data-testid={statusTestId}>
           {statusLabel(view)}
-        </h2>
-        {view.infeasible ? (
-          <div className="mt-3 space-y-2 text-sm text-ink" data-testid="infeasible-copy">
-            <p>{view.reason ?? "The engine did not add a separate reason."}</p>
-            <p className="text-muted">
-              Next, change the purchase, the reserve, or the paycheck date, then ask again.
+        </p>
+      ) : null}
+      <div className="grid min-h-0 flex-1 gap-4 overflow-hidden lg:grid-cols-[minmax(0,0.68fr)_minmax(0,1.32fr)]">
+        <div className="min-h-0 overflow-hidden">
+          {previous && analysis ? (
+            <div
+              className={
+                change && change.lines.length > 0
+                  ? "mb-2 rounded-2xl border border-copper bg-surface px-3 py-1.5"
+                  : "mb-2"
+              }
+              data-testid={change && change.lines.length > 0 ? "plan-change" : undefined}
+              data-emphasis={change?.emphasis}
+            >
+              <TwistTransition previous={previous} next={analysis} />
+            </div>
+          ) : null}
+          <div className="flex items-center gap-2">
+            <Badge tone={view.infeasible ? "danger" : view.approvalRequired ? "risk" : "positive"}>
+              {statusWord(view)}
+            </Badge>
+            <p className="font-mono text-[11px] uppercase tracking-[0.14em] text-muted">
+              Recommendation
             </p>
           </div>
-        ) : (
-          <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-2 text-sm">
-            <Fact
-              term="Checkout"
-              value={view.checkoutMethod ?? "Not stated"}
-              detail={view.checkoutDetail}
-            />
-            <Fact term="Eventual source" value={view.fundingSource ?? "Not stated"} />
-            <Fact term={view.fundingWhenLabel} value={view.fundingWhen ?? "Not stated"} />
-            <div>
-              <dt className="text-xs text-muted">Modeled cost</dt>
-              <dd className="mt-0.5" data-testid="modeled-cost">
-                {animate ? (
-                  <CountUpMoney amountCents={view.costCents} size="sm" label="Modeled cost" />
-                ) : (
-                  <span className="text-sm text-muted">
-                    {view.costCents === null ? "Not computed" : plainDollars(view.costCents)}
-                  </span>
-                )}
-              </dd>
-              <CostBreakdown view={view} />
+          <h2
+            className="mt-1 font-serif text-2xl leading-snug tracking-tight text-ink"
+            data-testid="decision-headline"
+          >
+            {statusLabel(view)}
+          </h2>
+          {view.infeasible ? (
+            <div className="mt-3 space-y-2 text-sm text-ink" data-testid="infeasible-copy">
+              <p>{view.reason ?? "The engine did not add a separate reason."}</p>
+              <p className="text-muted">
+                Next, change the purchase, the reserve, or the paycheck date, then ask again.
+              </p>
             </div>
-            <Fact term="Reserve" value={view.risk ?? "No reserve breach was reported."} />
-            <Fact term="Approval" value={approvalCopy(view.approvalRequired)} />
-          </dl>
-        )}
-        {view.why ? <p className="mt-3 max-w-xl text-sm text-ink">{view.why}</p> : null}
-        <div className="mt-3">
-          {analysis ? (
-            <AnalysisSequence
-              analysis={analysis}
-              collapseRejected
-              onSelect={(id) => onSelect({ id, kind: "candidate" })}
-            />
           ) : (
-            <CandidateList view={view} />
+            <dl className="mt-2 grid grid-cols-2 gap-x-4 gap-y-1 text-sm">
+              <Fact
+                term="Checkout"
+                value={view.checkoutMethod ?? "Not stated"}
+                detail={view.checkoutDetail}
+              />
+              <Fact term="Eventual source" value={view.fundingSource ?? "Not stated"} />
+              <Fact term={view.fundingWhenLabel} value={view.fundingWhen ?? "Not stated"} />
+              <div>
+                <dt className="text-xs text-muted">Modeled cost</dt>
+                <dd className="mt-0.5" data-testid="modeled-cost">
+                  {animate ? (
+                    <CountUpMoney amountCents={view.costCents} size="sm" label="Modeled cost" />
+                  ) : (
+                    <span className="text-sm text-muted">
+                      {view.costCents === null ? "Not computed" : plainDollars(view.costCents)}
+                    </span>
+                  )}
+                </dd>
+                <CostBreakdown view={view} />
+              </div>
+              <Fact term="Reserve" value={view.risk ?? "No reserve breach was reported."} />
+              <Fact term="Approval" value={approvalCopy(view.approvalRequired)} />
+            </dl>
           )}
+          {view.why ? <p className="mt-2 max-w-xl text-sm text-ink">{view.why}</p> : null}
+          <div className="mt-2">
+            {analysis ? (
+              <AnalysisSequence
+                analysis={analysis}
+                collapseRejected
+                onSelect={(id) => onSelect({ id, kind: "candidate" })}
+              />
+            ) : (
+              <CandidateList view={view} />
+            )}
+          </div>
+        </div>
+        <div className="flex h-full min-h-0 flex-col overflow-hidden">
+          <CapitalFlowSlot analysis={analysis} onSelect={onSelect} />
         </div>
       </div>
-      <div className="flex h-full min-h-0 flex-col overflow-hidden">
-        <CapitalFlowSlot analysis={analysis} onSelect={onSelect} />
-      </div>
-    </div>
-  );
-}
-
-function ChangeNote({ change }: { change: PlanChange }) {
-  if (change.lines.length === 0) return null;
-  return (
-    <div
-      data-testid="plan-change"
-      data-emphasis={change.emphasis}
-      className={`mb-3 rounded-2xl border px-3 py-2 ${change.emphasis === "strong" ? "border-copper bg-surface" : "border-line bg-surface"}`}
-    >
-      <p className="text-sm font-medium text-ink">
-        {change.emphasis === "strong"
-          ? "The recommendation changed."
-          : "The figures updated. The recommendation is the same."}
-      </p>
-      {change.lines.length > 0 ? (
-        <ul className="mt-2 space-y-1">
-          {change.lines.map((line) => (
-            <li key={line.label} className="text-xs text-muted">
-              {line.label}: {line.previous} → {line.next}
-            </li>
-          ))}
-        </ul>
-      ) : null}
     </div>
   );
 }
@@ -196,30 +201,22 @@ function Fact({ term, value, detail }: { term: string; value: string; detail?: s
 function CostBreakdown({ view }: { view: RecommendationView }) {
   const candidate = view.raw.candidates.find((item) => item.id === view.raw.recommendedCandidateId);
   if (!candidate) return null;
-  const lines = publishedCostLines(candidate.costs);
-  if (lines.length === 0) return null;
-  const tax = candidate.costs.combinedTaxCents;
-  const yieldCents = candidate.costs.forgoneYieldCents;
-  const total = candidate.costs.totalCents;
-  const yieldExplains =
-    tax !== null && yieldCents > 0 && total !== null && total === tax + yieldCents;
+  const lines = publishedCostLines(candidate.costs).filter((line) => line.amountCents > 0);
+  const added = lines.reduce((sum, line) => sum + line.amountCents, 0);
+  const purchase = view.raw.purchaseAmountCents;
+  const transaction = purchase + added;
   return (
-    <details className="mt-1" data-testid="cost-breakdown">
-      <summary className="cursor-pointer text-xs text-muted">What is included</summary>
-      <ul className="mt-1 space-y-1">
-        {lines.map((line) => (
-          <li key={line.label} className="text-xs text-ink">
-            {line.label}: {formatCents(line.amountCents)}
-          </li>
-        ))}
-      </ul>
-      {yieldExplains ? (
-        <p className="mt-1 text-xs text-muted">
-          The modeled cost is the capital-gains tax plus forgone savings yield. The yield is{" "}
-          {formatCents(yieldCents)}, which is why the total is higher than the tax alone.
+    <div className="mt-1" data-testid="cost-breakdown">
+      <p className="text-xs text-ink">Purchase {formatCents(purchase)}</p>
+      {lines.map((line) => (
+        <p key={line.label} className="text-xs text-copper">
+          + added cost · {line.label} {formatCents(line.amountCents)}
         </p>
-      ) : null}
-    </details>
+      ))}
+      <p className="text-sm font-semibold text-ink" data-testid="transaction-total">
+        Total cost of this transaction {formatCents(transaction)}
+      </p>
+    </div>
   );
 }
 

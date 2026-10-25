@@ -9,7 +9,13 @@
 import { useId, useMemo, useRef, useState } from "react";
 import type { CSSProperties, KeyboardEvent } from "react";
 import { motion } from "framer-motion";
-import type { FundingAnalysis, FundingFlow } from "@/lib/contracts/fundingAnalysis";
+import type {
+  FundingAnalysis,
+  FundingAnalysisNode,
+  FundingFlow,
+} from "@/lib/contracts/fundingAnalysis";
+import { jeronimoPersona } from "@/lib/demo/jeronimo/fixture";
+import { candidateTitle, plainSentence } from "@/components/jeronimo/state/plainCopy";
 import { FlowInspector } from "@/components/jeronimo/flow/FlowInspector";
 import { DepartingPath, FlowPath } from "@/components/jeronimo/flow/FlowPath";
 import { LockIcon } from "@/components/jeronimo/flow/LockIcon";
@@ -142,8 +148,12 @@ export function CapitalFlowDiagram({
     selected?.type === "flow"
       ? (layout.flows.find((flow) => flow.key === selected.id) ?? null)
       : null;
-  const activeNodeIds = new Set(
-    layout.flows.flatMap((flow) => [flow.flow.fromNode, flow.flow.toNode]),
+  const activeNodeIds = new Set([
+    ...layout.flows.flatMap((flow) => [flow.flow.fromNode, flow.flow.toNode]),
+    ...layout.chipFlows.flatMap((flow) => [flow.fromNode, flow.toNode]),
+  ]);
+  const visibleNodes = layout.nodes.filter(
+    (placed) => placed.node.locked || activeNodeIds.has(placed.node.id),
   );
   const instant = reduced || !animate;
   const sourceXs = layout.nodes
@@ -170,28 +180,34 @@ export function CapitalFlowDiagram({
       className="flex h-full min-h-0 flex-col overflow-hidden rounded-2xl border border-line bg-surface text-ink"
       onKeyDown={onKeyDown}
     >
-      <div className="px-4 pt-4 sm:px-5">
+      <div className="shrink-0 px-4 pt-1 sm:px-5">
         <p className="font-mono text-[11px] uppercase tracking-[0.14em] text-muted">
           Funding movement
         </p>
         <h2 id={headingId} className="mt-1 text-lg font-semibold tracking-tight">
           Where the money moves
         </h2>
-        {candidate?.label ? <p className="mt-1 text-sm text-ink">{candidate.label}</p> : null}
-        <p className="mt-1 text-sm text-muted">{diagramMessage(layout.tone)}</p>
+        {candidate ? <p className="mt-1 text-sm text-ink">{candidateTitle(candidate)}</p> : null}
+        {diagramMessage(layout.tone) ? (
+          <p className="mt-1 text-sm text-muted">{diagramMessage(layout.tone)}</p>
+        ) : null}
+        <p data-testid="flow-legend" className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-xs">
+          <span className="text-forest">Solid green = paid at checkout today</span>
+          <span className="text-copper">Dashed copper = paid back later, on the date shown</span>
+        </p>
         {layout.tone === "infeasible"
           ? (candidate
               ? candidate.rejectionReasons
               : analysis.candidates.flatMap((item) => item.rejectionReasons)
             ).map((reason) => (
               <p key={`${reason.code}:${reason.text}`} className="mt-2 text-sm text-ink">
-                {reason.text}
+                {plainSentence(reason.text)}
               </p>
             ))
           : null}
       </div>
       <div
-        className="relative mx-2 mt-3 sm:mx-4"
+        className="relative mx-2 mt-1 sm:mx-4"
         style={{ aspectRatio: `${layout.width} / ${layout.height}` }}
         role="group"
         aria-label="Funding sources, checkout, and later movements"
@@ -201,10 +217,18 @@ export function CapitalFlowDiagram({
           className="absolute inset-0 h-full w-full"
           aria-hidden="true"
         >
-          <text x={sourceLabelX} y={28} textAnchor="middle" fill="var(--muted)" fontSize="12">
+          <text
+            data-diagram-header="true"
+            x={sourceLabelX}
+            y={28}
+            textAnchor="middle"
+            fill="var(--muted)"
+            fontSize="12"
+          >
             Sources
           </text>
           <text
+            data-diagram-header="true"
             x={DIAGRAM.colX.checkout}
             y={28}
             textAnchor="middle"
@@ -214,6 +238,7 @@ export function CapitalFlowDiagram({
             At checkout
           </text>
           <text
+            data-diagram-header="true"
             x={DIAGRAM.colX.later}
             y={28}
             textAnchor="middle"
@@ -234,8 +259,20 @@ export function CapitalFlowDiagram({
               animate={animate}
             />
           ))}
+          {layout.flows.map((placed) => (
+            <text
+              key={`amount:${placed.key}`}
+              x={placed.midX}
+              y={placed.midY - 8}
+              textAnchor="middle"
+              fill="var(--ink)"
+              fontSize="12"
+            >
+              {formatCents(placed.flow.amountCents)}
+            </text>
+          ))}
         </svg>
-        {layout.nodes.map((placed, index) => (
+        {visibleNodes.map((placed, index) => (
           <NodeButton
             key={placed.node.id}
             placed={placed}
@@ -251,21 +288,17 @@ export function CapitalFlowDiagram({
           />
         ))}
       </div>
-      {layout.flows.length > 0 ? (
+      {layout.flows.length > 0 || layout.chipFlows.length > 0 ? (
         <FlowLedger
           flows={layout.flows}
+          chipFlows={layout.chipFlows}
           nodesById={nodesById}
           statementDate={statementDue(analysis)}
           selectedId={selected?.type === "flow" ? selected.id : null}
           cursor={cursor}
-          nodeCount={layout.nodes.length}
+          nodeCount={visibleNodes.length}
           onChoose={(flowId, roving) => choose({ type: "flow", id: flowId }, roving)}
         />
-      ) : null}
-      {layout.excludedFlows.some((item) => item.reason === "locked") ? (
-        <p className="px-4 text-sm text-muted sm:px-5" data-testid="excluded-flows">
-          Protected sources are excluded. Paths that touch them are not drawn.
-        </p>
       ) : null}
       {layout.excludedFlows.some((item) => item.reason === "checkout-sale") ? (
         <p className="px-4 pb-1 text-sm text-muted sm:px-5" data-testid="checkout-sale-excluded">
@@ -333,7 +366,7 @@ function NodeButton({
     >
       <span className="flex items-center gap-1.5">
         {locked ? <LockIcon /> : null}
-        <span className="truncate text-sm font-medium">{node.label}</span>
+        <span className="truncate text-sm font-medium">{nodeCaption(node)}</span>
       </span>
       <span className="truncate font-mono text-[11px] tabular-nums">
         {locked ? "Excluded" : formatCents(node.balanceCents)}
@@ -410,8 +443,24 @@ function statementDue(analysis: FundingAnalysis): string | null {
   return marker ? formatScenarioDate(marker.date) : null;
 }
 
+const HOLDING_WORD: Record<string, string> = {
+  stock: "stock",
+  etf: "ETF",
+  bond: "bond",
+  crypto: "crypto",
+};
+
+function nodeCaption(node: FundingAnalysisNode): string {
+  if (node.kind !== "holding") return node.label;
+  const holding = jeronimoPersona.holdings.find((item) => item.id === node.id);
+  const word = holding ? HOLDING_WORD[holding.assetKind] : undefined;
+  if (!word) return node.label;
+  return `${node.label} (${word})`;
+}
+
 function FlowLedger({
   flows,
+  chipFlows,
   nodesById,
   statementDate,
   selectedId,
@@ -420,6 +469,7 @@ function FlowLedger({
   onChoose,
 }: {
   flows: PlacedFlow[];
+  chipFlows: FundingFlow[];
   nodesById: Map<string, FundingAnalysis["nodes"][number]>;
   statementDate: string | null;
   selectedId: string | null;
@@ -429,18 +479,22 @@ function FlowLedger({
 }) {
   const later = flows.filter((placed) => placed.flow.phase === "later");
   const checkout = flows.filter((placed) => placed.flow.phase !== "later");
-  const total = later.reduce((sum, placed) => sum + placed.flow.amountCents, 0);
+  const laterListed = chipFlows.filter((flow) => flow.phase === "later");
+  const total =
+    later.reduce((sum, placed) => sum + placed.flow.amountCents, 0) +
+    laterListed.reduce((sum, flow) => sum + flow.amountCents, 0);
   return (
-    <div className="px-4 pb-1 sm:px-5" data-testid="flow-labels">
-      {later.length > 0 ? (
+    <div className="shrink-0 px-4 pb-1 sm:px-5" data-testid="flow-labels">
+      {later.length > 0 || laterListed.length > 0 ? (
         <div data-testid="later-funding">
           <p className="text-sm text-ink">
             Later funding totals{" "}
             <span className="font-mono tabular-nums">{formatCents(total)}</span>
-          </p>
-          <p className="text-xs text-muted">
-            Published movements after checkout
-            {statementDate ? `. The card statement is due ${statementDate}` : ""}.
+            <span className="text-xs text-muted">
+              {statementDate
+                ? `. The card statement is due ${statementDate}.`
+                : ". Published movements after checkout."}
+            </span>
           </p>
           <div className="mt-2 flex flex-wrap gap-2">
             {later.map((placed) => (
@@ -454,6 +508,23 @@ function FlowLedger({
                 roving={nodeCount + flows.indexOf(placed)}
                 onChoose={() => onChoose(placed.key, nodeCount + flows.indexOf(placed))}
               />
+            ))}
+            {laterListed.map((flow) => (
+              <span
+                key={flow.id}
+                data-flow-key={flow.id}
+                data-chip-only="true"
+                className="rounded-full border border-copper bg-surface px-2 py-1 text-left text-[11px] leading-tight text-ink"
+              >
+                <span className="block font-medium">
+                  {nodesById.get(flow.fromNode)?.label ?? "Source"} to{" "}
+                  {nodesById.get(flow.toNode)?.label ?? "Destination"} ·{" "}
+                  {phaseLabel(flow.phase, flow.date)}
+                </span>
+                <span className="block font-mono tabular-nums">
+                  {formatCents(flow.amountCents)}
+                </span>
+              </span>
             ))}
           </div>
         </div>

@@ -38,6 +38,8 @@ export function FlowPath({
   return (
     <g
       data-flow-key={placed.key}
+      data-from={placed.flow.fromNode}
+      data-to={placed.flow.toNode}
       data-phase={placed.flow.phase}
       data-implies-checkout={later ? "false" : "true"}
       data-stroke={muted ? "muted" : later ? "copper" : "forest"}

@@ -109,7 +109,7 @@ describe("CapitalFlowDiagram", () => {
     ).toContain("A sale is not drawn at checkout.");
     expect(container.querySelector("button[data-phase='checkout']")).toBeNull();
     expect(container.textContent).toContain(
-      "A sale cannot settle before 2026-10-26. Equity settlement is T+1.",
+      "A sale cannot settle before Oct 26. Equity settlement is T+1.",
     );
     expect(container.textContent).toContain(
       "No feasible funding strategy under these constraints.",

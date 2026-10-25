@@ -8,7 +8,13 @@ import type {
   FundingAnalysisNode,
 } from "@/lib/contracts/fundingAnalysis";
 import type { FlowSelection, PlacedFlow } from "@/components/jeronimo/flow/layout";
-import { formatCents, phaseLabel, publishedCostLines } from "@/components/jeronimo/motion/format";
+import {
+  formatCents,
+  formatScenarioDate,
+  phaseLabel,
+  publishedCostLines,
+} from "@/components/jeronimo/motion/format";
+import { plainSentence } from "@/components/jeronimo/state/plainCopy";
 import { AnimatedNumber } from "@/components/jeronimo/motion/AnimatedNumber";
 
 /**
@@ -33,7 +39,7 @@ export function FlowInspector({
     <div
       data-testid="flow-inspector"
       aria-live="polite"
-      className="border-t border-line px-4 py-2 sm:px-5"
+      className="border-t border-line px-4 py-1 sm:px-5"
     >
       {selection === null ? (
         <p className="text-sm text-muted">
@@ -98,7 +104,9 @@ function FlowDetail({
         </div>
         <div>
           <dt className="text-muted">Date</dt>
-          <dd className="mt-0.5 font-mono tabular-nums text-ink">{flow.date}</dd>
+          <dd className="mt-0.5 font-mono tabular-nums text-ink">
+            {formatScenarioDate(flow.date)}
+          </dd>
         </div>
         <div>
           <dt className="text-muted">Leg cost</dt>
@@ -110,7 +118,9 @@ function FlowDetail({
           <dt className="text-muted">Plan cost</dt>
           <dd className="mt-0.5 text-ink">
             {planCost == null
-              ? (candidate?.costs.totalUnavailableReason ?? "Not computed")
+              ? candidate?.costs.totalUnavailableReason
+                ? plainSentence(candidate.costs.totalUnavailableReason)
+                : "Not computed"
               : formatCents(planCost)}
           </dd>
         </div>
@@ -125,8 +135,11 @@ function FlowDetail({
           ))}
         </ul>
       ) : null}
-      <FactList title="Constraints" items={flow.constraintIds} />
-      <FactList title="Notes" items={candidate?.portfolioImpact.notes} />
+      <FactList title="Constraints" items={flow.constraintIds.map((item) => plainSentence(item))} />
+      <FactList
+        title="Notes"
+        items={candidate?.portfolioImpact.notes.map((item) => plainSentence(item))}
+      />
     </div>
   );
 }

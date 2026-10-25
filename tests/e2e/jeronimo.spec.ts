@@ -14,8 +14,8 @@ test("problem, reset, and one fictional disclosure", async ({ page }) => {
     "Jeronimo has $18,500 invested. So why can't he comfortably pay for a $2,400 party?",
   );
   await expect(page.getByTestId("fictional-demo")).toHaveCount(1);
-  await page.getByTestId("stage-disrupt").click();
-  await expect(page.getByTestId("jeronimo-stage")).toHaveAttribute("data-stage", "disrupt");
+  await page.getByTestId("stage-stress").click();
+  await expect(page.getByTestId("jeronimo-stage")).toHaveAttribute("data-stage", "stress");
   await page.getByTestId("reset-demo").click();
   await expect(page.getByTestId("jeronimo-stage")).toHaveAttribute("data-stage", "problem");
   await expect(page.getByTestId("purchase-amount")).toHaveCount(0);
@@ -46,7 +46,7 @@ test("presentation mode advances with the right arrow", async ({ page }) => {
   await expect(stage).toHaveAttribute("data-stage", "analyze");
 });
 
-const STAGES = ["problem", "analyze", "reveal", "disrupt", "reoptimize", "explain"] as const;
+const STAGES = ["problem", "analyze", "reveal", "stress", "explain"] as const;
 
 test("keyboard walks every stage and reset returns to the problem", async ({ page }) => {
   await page.route("**/api/jeronimo/analyze", async (route) => {
@@ -68,8 +68,8 @@ test("keyboard walks every stage and reset returns to the problem", async ({ pag
     await stage.press("ArrowLeft");
     await expect(stage).toHaveAttribute("data-stage", id);
   }
-  await page.getByTestId("stage-disrupt").click();
-  await expect(stage).toHaveAttribute("data-stage", "disrupt");
+  await page.getByTestId("stage-stress").click();
+  await expect(stage).toHaveAttribute("data-stage", "stress");
   await page.getByTestId("reset-demo").click();
   await expect(stage).toHaveAttribute("data-stage", "problem");
   await expect(page.getByTestId("purchase-amount")).toHaveCount(0);
@@ -102,9 +102,14 @@ test("mounted stages do not overlap, clip, or scroll", async ({ page }) => {
       await page.getByTestId(`stage-${id}`).click();
       await expect(page.getByTestId("jeronimo-stage")).toHaveAttribute("data-stage", id);
       if (id === "analyze") await expect(page.getByTestId("analysis-sequence")).toBeVisible();
-      if (id === "reveal" || id === "reoptimize") {
+      if (id === "reveal" || id === "stress") {
         await expect(page.getByTestId("capital-flow")).toBeVisible();
         await expect(page.getByTestId("analysis-sequence")).toBeVisible();
+        await expect.poll(async () => page.evaluate(pathHits)).toEqual([]);
+      }
+      if (id === "stress") {
+        await expect(page.getByTestId("nvda-protect")).toBeVisible();
+        await expect(page.getByTestId("decision-headline")).toBeVisible();
       }
       if (id === "explain") await expect(page.getByTestId("forecast-timeline")).toBeVisible();
       await expect
@@ -209,18 +214,111 @@ function layoutIssues() {
   };
 }
 
-test("reoptimize unlocks NVIDIA and shows a different cost", async ({ page }) => {
+/**
+ * Drawn paths must stay out of every node they do not connect, and out of the column titles.
+ * Samples the rendered stroke centerline in screen pixels.
+ */
+function pathHits() {
+  const hits: string[] = [];
+  const nodes = [...document.querySelectorAll("[data-node-id]")].map((element) => {
+    const box = element.getBoundingClientRect();
+    return { id: element.getAttribute("data-node-id") ?? "", box };
+  });
+  const headers = [...document.querySelectorAll("[data-diagram-header]")].map((element) => {
+    const box = element.getBoundingClientRect();
+    return { text: (element.textContent ?? "").trim(), box };
+  });
+  const paths = [...document.querySelectorAll("g[data-from] path")];
+  for (const path of paths) {
+    if (!(path instanceof SVGPathElement)) continue;
+    const group = path.closest("g[data-from]");
+    const from = group?.getAttribute("data-from") ?? "";
+    const to = group?.getAttribute("data-to") ?? "";
+    const length = path.getTotalLength();
+    if (!Number.isFinite(length) || length <= 0) continue;
+    const matrix = path.getScreenCTM();
+    if (!matrix) continue;
+    const steps = 32;
+    for (let step = 0; step <= steps; step += 1) {
+      const local = path.getPointAtLength((length * step) / steps);
+      const screen = new DOMPoint(local.x, local.y).matrixTransform(matrix);
+      for (const node of nodes) {
+        if (node.id === from || node.id === to) continue;
+        const box = node.box;
+        if (
+          screen.x > box.left + 2 &&
+          screen.x < box.right - 2 &&
+          screen.y > box.top + 2 &&
+          screen.y < box.bottom - 2
+        ) {
+          hits.push(`${from} → ${to} through ${node.id}`);
+        }
+      }
+      for (const header of headers) {
+        const box = header.box;
+        if (
+          screen.x >= box.left &&
+          screen.x <= box.right &&
+          screen.y >= box.top &&
+          screen.y <= box.bottom
+        ) {
+          hits.push(`${from} → ${to} through header ${header.text}`);
+        }
+      }
+    }
+  }
+  return [...new Set(hits)].slice(0, 8);
+}
+
+/** Visible decision copy must not contain an engine code, an underscore, a cent amount, or an ISO date. */
+function decisionIssues() {
+  const root = document.querySelector("[data-testid=reveal-stage]");
+  if (!(root instanceof HTMLElement)) return ["missing reveal"];
+  const issues: string[] = [];
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  let current = walker.nextNode();
+  while (current) {
+    const parent = current.parentElement;
+    if (parent?.closest(".sr-only, [data-testid=developer-drawer], input, select, textarea")) {
+      current = walker.nextNode();
+      continue;
+    }
+    const text = (current.textContent ?? "").replace(/\s+/g, " ").trim();
+    if (text.length > 0) {
+      if (/[A-Z_]{4,}:|never_sell|_/.test(text)) issues.push(`code ${text.slice(0, 80)}`);
+      if (/\bcents\b/i.test(text)) issues.push(`cents ${text.slice(0, 80)}`);
+      if (/\d{4}-\d{2}-\d{2}/.test(text)) issues.push(`iso ${text.slice(0, 80)}`);
+    }
+    current = walker.nextNode();
+  }
+  return issues.slice(0, 8);
+}
+
+test("stress test unlocks NVIDIA and keeps the diagram with the plan", async ({ page }) => {
   test.setTimeout(30_000);
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/demo");
   await page.getByTestId("find-plan").click();
   await expect(page.getByTestId("modeled-cost")).toContainText("$59.15");
   await expect(page.getByTestId("plan-change")).toHaveCount(0);
-  await expect(page.getByTestId("reveal-stage")).toContainText("Statement due");
-  await expect(page.getByTestId("reveal-stage")).toContainText("Nov 18");
-  await expect(page.getByTestId("reveal-stage")).not.toContainText("US_EQUITY:");
-  await expect(page.getByTestId("reveal-stage")).not.toContainText("never_sell");
-  await page.getByTestId("stage-reoptimize").click();
+  await expect(page.getByTestId("reveal-stage")).toContainText("Funding needed");
+  await expect(page.getByTestId("reveal-stage")).toContainText("Oct 24");
+  await expect(page.getByTestId("reveal-stage")).toContainText("Sell DROP + ORCH");
+  await expect(page.getByTestId("reveal-stage")).toContainText("Sell PEAK");
+  await expect(page.getByTestId("transaction-total")).toContainText(
+    "Total cost of this transaction",
+  );
+  await expect(page.getByTestId("transaction-total")).toContainText("$2,459.15");
+  await expect(page.getByTestId("capital-flow")).toContainText("DROP (stock)");
+  await expect(page.getByTestId("capital-flow")).toContainText("ORCH (ETF)");
+  await expect(page.getByTestId("flow-legend")).toBeVisible();
+  await expect.poll(async () => page.evaluate(decisionIssues)).toEqual([]);
+  await expect.poll(async () => page.evaluate(pathHits)).toEqual([]);
+  await page.getByTestId("stage-stress").click();
+  await expect(page.getByTestId("nvda-protect")).toBeVisible();
+  await expect(page.getByTestId("capital-flow")).toBeVisible();
+  await expect(page.getByTestId("decision-headline")).toBeVisible();
+  await expect(page.getByTestId("analysis-sequence")).toBeVisible();
   await expect(page.getByTestId("modeled-cost")).toContainText("$0.05", { timeout: 15_000 });
   await expect(page.getByTestId("twist-transition")).toContainText("Now sold: NVIDIA");
   await expect(page.getByTestId("twist-transition")).toContainText("$59.15");
@@ -231,6 +329,27 @@ test("reoptimize unlocks NVIDIA and shows a different cost", async ({ page }) =>
   await expect(page.getByTestId("later-funding")).toContainText("Later funding totals");
   await expect(page.getByTestId("why-not")).toBeVisible();
   await expect(page.getByText("Checking then savings")).toBeHidden();
+  await expect.poll(async () => page.evaluate(pathHits)).toEqual([]);
+  await expect.poll(async () => page.evaluate(decisionIssues)).toEqual([]);
+  await expect
+    .poll(async () => page.evaluate(layoutIssues))
+    .toEqual({
+      overlaps: [],
+      clipped: [],
+      scrollers: [],
+    });
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await expect(page.getByTestId("capital-flow")).toBeVisible();
+  await expect(page.getByTestId("decision-headline")).toBeVisible();
+  await expect(page.getByTestId("nvda-protect")).toBeVisible();
+  await expect.poll(async () => page.evaluate(pathHits)).toEqual([]);
+  await expect
+    .poll(async () => page.evaluate(layoutIssues))
+    .toEqual({
+      overlaps: [],
+      clipped: [],
+      scrollers: [],
+    });
 });
 
 test("an infeasible analysis keeps the infeasible sentence", async ({ page }) => {
@@ -279,14 +398,14 @@ test("a late response does not replace the current recommendation", async ({ pag
   });
   await page.goto("/demo");
   await page.getByTestId("find-plan").click();
-  await page.getByTestId("stage-disrupt").click();
+  await page.getByTestId("stage-stress").click();
   await page.getByTestId("market-shock").selectOption("0.2");
-  await expect(page.getByTestId("disrupt-status")).toContainText(
+  await expect(page.getByTestId("stress-status")).toContainText(
     "The engine found a feasible way to pay.",
     { timeout: 10_000 },
   );
   await page.waitForTimeout(1800);
-  await expect(page.getByTestId("disrupt-status")).toContainText(
+  await expect(page.getByTestId("stress-status")).toContainText(
     "The engine found a feasible way to pay.",
   );
   await expect(page.getByText(INFEASIBLE_HEADLINE)).toHaveCount(0);

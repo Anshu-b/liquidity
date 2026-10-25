@@ -24,6 +24,8 @@ import { feasibleAnalysis, infeasibleAnalysis } from "@/tests/support/fundingAna
 describe("Jeronimo stage flow", () => {
   it("walks problem through explain and stops at the ends", () => {
     expect(nextStage("problem")).toBe("analyze");
+    expect(nextStage("reveal")).toBe("stress");
+    expect(nextStage("stress")).toBe("explain");
     expect(nextStage("explain")).toBe("explain");
     expect(previousStage("analyze")).toBe("problem");
     expect(previousStage("problem")).toBe("problem");
@@ -139,7 +141,8 @@ describe("Jeronimo analysis application", () => {
     expect(applied?.checkoutMethod).toBe("Credit card");
     expect(applied?.checkoutDetail).toMatch(/Checking does not/);
     expect(applied?.fundingWhen).toBe("Nov 18");
-    expect(applied?.fundingWhenLabel).toBe("Funds settle");
+    expect(applied?.fundingWhenLabel).toBe("Funding needed");
+    expect(applied?.fundingWhen).not.toMatch(/\d{4}-\d{2}-\d{2}/);
     expect(shouldAnimateAsFeasible(applied!)).toBe(true);
   });
 
@@ -180,11 +183,17 @@ describe("Jeronimo analysis application", () => {
     if (before.status !== "applied" || after.status !== "applied") return;
     expect(before.view.costCents).toBe(5_915);
     expect(after.view.costCents).toBe(5);
-    expect(before.view.fundingWhen).toBe("Nov 18");
-    expect(before.view.fundingWhenLabel).toBe("Statement due");
-    expect(before.view.why ?? "").not.toMatch(/US_EQUITY|never_sell|POLICY_/);
+    expect(before.view.fundingWhen).toBe("Oct 24");
+    expect(before.view.fundingWhenLabel).toBe("Funding needed");
+    expect(before.view.why ?? "").not.toMatch(/US_EQUITY|never_sell|POLICY_|_/);
     expect(before.view.constraints.join(" ")).toContain(
-      "NVIDIA is protected, so we won't sell it.",
+      "You chose to never sell NVIDIA, so this plan leaves it alone.",
+    );
+    expect(before.view.candidates.map((candidate) => candidate.label)).toEqual(
+      expect.arrayContaining(["Sell DROP + ORCH", "Sell PEAK"]),
+    );
+    expect(new Set(before.view.candidates.map((candidate) => candidate.label)).size).toBe(
+      before.view.candidates.length,
     );
     const change = diffRecommendations(before.view, after.view);
     expect(change.lines).toEqual(

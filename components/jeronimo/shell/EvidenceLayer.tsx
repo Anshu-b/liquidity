@@ -5,6 +5,7 @@
  */
 "use client";
 
+import { formatScenarioDate } from "@/components/jeronimo/motion/format";
 import {
   plainDollars,
   SITUATION,
@@ -64,7 +65,7 @@ function body(
     return (
       <p>
         These inputs are sent to the analysis route. Purchase{" "}
-        {plainDollars(twist.purchaseAmountCents)}, paycheck {twist.paycheckDate}, NVIDIA{" "}
+        {plainDollars(twist.purchaseAmountCents)}, paycheck {formatScenarioDate(twist.paycheckDate)}, NVIDIA{" "}
         {twist.protectNvda ? "locked" : "sellable"}, market shock{" "}
         {Math.round(twist.marketShock * 100)}%, reserve {plainDollars(twist.reserveFloorCents)}.
       </p>

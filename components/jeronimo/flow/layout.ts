@@ -10,7 +10,7 @@ import type {
   FundingAnalysisNode,
   FundingFlow,
 } from "@/lib/contracts/fundingAnalysis";
-import { formatCents } from "@/components/jeronimo/motion/format";
+import { formatCents, formatScenarioDate } from "@/components/jeronimo/motion/format";
 import type { DiagramTone } from "@/components/jeronimo/motion/truth";
 import { diagramTone, resolveCandidate } from "@/components/jeronimo/motion/truth";
 
@@ -20,8 +20,8 @@ export const DIAGRAM = {
   nodeW: 168,
   nodeH: 64,
   top: 72,
-  gap: 84,
-  gutter: 28,
+  gap: 78,
+  gutter: 8,
   colX: { source: 96, checkout: 496, later: 692 },
   /**
    * Second source column, in viewBox pixels.
@@ -104,6 +104,11 @@ export interface DiagramLayout {
   height: number;
   nodes: PlacedNode[];
   flows: PlacedFlow[];
+  /**
+   * Published flows kept off the drawing because they run right to left,
+   * stay in one column, or would cross another card. The chips still list them.
+   */
+  chipFlows: FundingFlow[];
   /** Published flows dropped because a node is locked, a sale was marked checkout, or an endpoint is missing. */
   excludedFlows: ExcludedFlow[];
   tone: DiagramTone;
@@ -149,12 +154,13 @@ export function layoutCapitalFlow(
   const placedNodes = placeNodes(analysis.nodes, drawable);
   const height = diagramHeight(placedNodes);
   const maxAmount = drawable.reduce((max, flow) => Math.max(max, flow.amountCents), 0);
-  const flows = placeFlows(drawable, placedNodes, maxAmount);
+  const placed = placeFlows(drawable, placedNodes, maxAmount);
   return {
     width: DIAGRAM.width,
     height,
     nodes: placedNodes,
-    flows,
+    flows: placed.drawn,
+    chipFlows: placed.chipFlows,
     excludedFlows,
     tone,
   };
@@ -175,7 +181,7 @@ export function placeDepartingFlows(
   const nodesById = new Map(layout.nodes.map((placed) => [placed.node.id, placed.node]));
   const drawable = flows.filter((flow) => exclusionReason(flow, nodesById) === null);
   const maxAmount = drawable.reduce((max, flow) => Math.max(max, flow.amountCents), 0);
-  return placeFlows(drawable, layout.nodes, maxAmount);
+  return placeFlows(drawable, layout.nodes, maxAmount).drawn;
 }
 
 /**
@@ -183,7 +189,7 @@ export function placeDepartingFlows(
  *
  * @param flow - The published movement.
  * @param nodes - Nodes keyed by id.
- * @returns A sentence that says "At checkout" or "Later, on {date}, not at checkout", plus the amount and the endpoints.
+ * @returns A sentence that says "At checkout" or "Later, on Oct 24, not at checkout", plus the amount and the endpoints. The date is a scenario label, not an ISO string.
  * Side effects: none. Formatting throws if `amountCents` is not a safe integer.
  */
 export function flowAccessibleName(
@@ -194,9 +200,9 @@ export function flowAccessibleName(
   const to = nodes.get(flow.toNode)?.label ?? flow.toNode;
   const amount = formatCents(flow.amountCents);
   if (flow.phase === "checkout") {
-    return `At checkout, ${amount} from ${from} to ${to} on ${flow.date}`;
+    return `At checkout, ${amount} from ${from} to ${to} on ${formatScenarioDate(flow.date)}`;
   }
-  return `Later, on ${flow.date}, not at checkout, ${amount} from ${from} to ${to}`;
+  return `Later, on ${formatScenarioDate(flow.date)}, not at checkout, ${amount} from ${from} to ${to}`;
 }
 
 function exclusionReason(
@@ -261,11 +267,12 @@ function placeFlows(
   flows: readonly FundingFlow[],
   nodes: readonly PlacedNode[],
   maxAmount: number,
-): PlacedFlow[] {
+): { drawn: PlacedFlow[]; chipFlows: FundingFlow[] } {
   const byId = new Map(nodes.map((node) => [node.node.id, node]));
   const seen = new Map<string, number>();
   let gutterOrdinal = 0;
-  const placed: PlacedFlow[] = [];
+  const drawn: PlacedFlow[] = [];
+  const chipFlows: FundingFlow[] = [];
   for (const flow of flows) {
     const from = byId.get(flow.fromNode);
     const to = byId.get(flow.toNode);
@@ -277,7 +284,12 @@ function placeFlows(
     const gutter = flow.phase === "later" && from.column !== to.column;
     const ordinal = gutter ? gutterOrdinal++ : 0;
     const geometry = curve(from, to, nodes, ordinal);
-    placed.push({
+    const forward = to.x > from.x + DIAGRAM.nodeW * 0.5;
+    if (!forward || pathCrossesNode(geometry.d, from.node.id, to.node.id, nodes)) {
+      chipFlows.push(flow);
+      continue;
+    }
+    drawn.push({
       key,
       flow,
       d: geometry.d,
@@ -287,7 +299,41 @@ function placeFlows(
       gutter,
     });
   }
-  return placed;
+  return { drawn, chipFlows };
+}
+
+/** Column titles sit at y=28. A path at or above this line runs through that header. */
+const HEADER_FLOOR = 48;
+
+function pathCrossesNode(
+  d: string,
+  fromId: string,
+  toId: string,
+  nodes: readonly PlacedNode[],
+): boolean {
+  const points = [...d.matchAll(/(-?\d+(?:\.\d+)?) (-?\d+(?:\.\d+)?)/g)].map((match) => ({
+    x: Number(match[1]),
+    y: Number(match[2]),
+  }));
+  for (let index = 0; index < points.length - 1; index += 1) {
+    const start = points[index]!;
+    const end = points[index + 1]!;
+    for (const node of nodes) {
+      if (node.node.id === fromId || node.node.id === toId) continue;
+      const left = node.x - DIAGRAM.nodeW / 2 + 6;
+      const right = node.x + DIAGRAM.nodeW / 2 - 6;
+      const top = node.y - DIAGRAM.nodeH / 2 + 6;
+      const bottom = node.y + DIAGRAM.nodeH / 2 - 6;
+      for (let step = 0; step <= 8; step += 1) {
+        const t = step / 8;
+        const x = start.x + (end.x - start.x) * t;
+        const y = start.y + (end.y - start.y) * t;
+        if (y < HEADER_FLOOR) return true;
+        if (x > left && x < right && y > top && y < bottom) return true;
+      }
+    }
+  }
+  return false;
 }
 
 function curve(
@@ -381,16 +427,20 @@ function gapY(nodes: readonly PlacedNode[], columnX: number, prefer: number): nu
   const rows = nodes
     .filter((node) => Math.abs(node.x - columnX) < 24)
     .sort((left, right) => left.y - right.y);
-  if (rows.length === 0) return prefer;
-  const blocked = rows.some((node) => Math.abs(node.y - prefer) < DIAGRAM.nodeH / 2 + 6);
-  if (!blocked) return prefer;
-  const gaps = [rows[0]!.y - DIAGRAM.nodeH / 2 - 14];
+  const preferred = Math.max(HEADER_FLOOR, prefer);
+  if (rows.length === 0) return preferred;
+  const blocked = rows.some((node) => Math.abs(node.y - preferred) < DIAGRAM.nodeH / 2 + 8);
+  if (!blocked) return preferred;
+  const gaps: number[] = [];
   for (let index = 0; index < rows.length - 1; index += 1) {
     gaps.push((rows[index]!.y + rows[index + 1]!.y) / 2);
   }
-  gaps.push(rows[rows.length - 1]!.y + DIAGRAM.nodeH / 2 + 14);
-  gaps.sort((left, right) => Math.abs(left - prefer) - Math.abs(right - prefer));
-  return Math.max(16, gaps[0] ?? prefer);
+  gaps.push(rows[rows.length - 1]!.y + DIAGRAM.nodeH / 2 + 16);
+  const above = rows[0]!.y - DIAGRAM.nodeH / 2 - 16;
+  if (above >= HEADER_FLOOR) gaps.push(above);
+  const safe = gaps.filter((y) => y >= HEADER_FLOOR);
+  safe.sort((left, right) => Math.abs(left - preferred) - Math.abs(right - preferred));
+  return safe[0] ?? preferred;
 }
 
 function dedupePoints(points: { x: number; y: number }[]): { x: number; y: number }[] {
