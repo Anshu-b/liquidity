@@ -137,7 +137,14 @@ describe("Capital Studio screen", () => {
     expect(container.querySelector("[data-testid='stress-toggle']")?.textContent).toContain(
       "Clear 25% drop",
     );
-    expect(container.textContent).toMatch(/Reranked/);
+    const banner = container.querySelector("[data-testid='stress-banner']")?.textContent ?? "";
+    expect(banner).toContain("Reranked to the $0.00 mix");
+    expect(banner).toContain("$60,000.00");
+    expect(banner).toContain("$54,375.00");
+    expect(banner).toContain("→");
+    const recommended = container.querySelector("[role='radio'][aria-checked='true']");
+    expect(recommended?.getAttribute("data-spec")).toBe("cash-and-tax-lot-sale");
+    expect(recommended?.textContent).toContain("$0.00");
     expect(
       container.querySelector("[data-testid='funding-diagram']")?.getAttribute("data-funded"),
     ).toBe("true");
@@ -229,5 +236,33 @@ describe("Capital Studio screen", () => {
     expect(
       container.querySelector("[data-spec='cash-crypto-and-lots']")?.getAttribute("aria-checked"),
     ).toBe("true");
+  });
+
+  it("keeps the same words when reduced motion is requested", async () => {
+    Object.defineProperty(window, "matchMedia", {
+      writable: true,
+      value: (query: string) => ({
+        matches: query.includes("reduce"),
+        media: query,
+        addEventListener: () => undefined,
+        removeEventListener: () => undefined,
+        addListener: () => undefined,
+        removeListener: () => undefined,
+        dispatchEvent: () => false,
+      }),
+    });
+    await act(async () => {
+      root.render(<CapitalStudio />);
+    });
+    await flush();
+    expect(container.textContent).toContain("$170.00");
+    expect(container.textContent).toContain("Protect this investment");
+    expect(container.querySelector("[data-testid='stress-banner']")?.textContent).toMatch(
+      /25% drop/,
+    );
+    const sizes = [...container.querySelectorAll("[data-testid='capital-studio'] *")].map((node) =>
+      Number.parseFloat(getComputedStyle(node).fontSize),
+    );
+    expect(sizes.filter((size) => size > 0 && size < 14)).toEqual([]);
   });
 });

@@ -17,6 +17,29 @@ import { FundingDiagram } from "@/components/capital-studio/FundingDiagram";
 import { StrategyPicker } from "@/components/capital-studio/StrategyPicker";
 import { DetailsDialog, SourceDialog } from "@/components/capital-studio/StudioDialogs";
 import { useCapitalStudio } from "@/components/capital-studio/useCapitalStudio";
+import type { StudioView } from "@/lib/demo/capitalStudio/types";
+
+/**
+ * One sentence for the 25% control. Amounts are the view's cents, formatted as dollars.
+ *
+ * @param studio - The latest studio view. Null while the first response is in flight.
+ * @returns The idle hint, or the rerank and borrowing-room line. It does not invent a cost.
+ */
+function stressLine(studio: StudioView | null): string {
+  if (!studio?.stress.active) {
+    return "One click applies a 25% drop and reruns the ranking and the borrowing room.";
+  }
+  const winner = studio.strategies.find((strategy) => strategy.recommended);
+  const cost = winner && winner.funded && winner.costCents !== null ? usd(winner.costCents) : null;
+  const room = `Borrowing room ${usd(studio.stress.capacityBeforeCents)} → ${usd(studio.stress.capacityAfterCents)}.`;
+  if (studio.stress.outcome === "reranked" && cost !== null) {
+    return `Reranked to the ${cost} mix. ${room}`;
+  }
+  if (cost !== null) {
+    return `The recommendation did not change. It is still the ${cost} mix. ${room}`;
+  }
+  return `This recommendation does not fund the goal. ${room}`;
+}
 
 /**
  * Full-viewport Capital Studio.
@@ -177,14 +200,6 @@ export function CapitalStudio({
           {error}
         </p>
       ) : null}
-      {studio?.stress.active ? (
-        <p className="px-6 pt-2 text-sm text-ink" role="status" data-testid="stress-banner">
-          {studio.stress.outcome === "reranked"
-            ? "Reranked under a 25% drop."
-            : "Informational stress. The recommendation did not change."}{" "}
-          {studio.stress.note}
-        </p>
-      ) : null}
       {studio?.protection.message ? (
         <p className="px-6 pt-2 text-sm text-ink" role="status" data-testid="protect-message">
           {studio.protection.message}
@@ -250,19 +265,29 @@ export function CapitalStudio({
         })}
       </div>
 
-      <footer className="flex items-center justify-between gap-3 px-6 py-3">
-        <p className="text-sm text-muted">
-          {studio
-            ? `Needed by ${studio.goalDueLabel}. As of ${studio.asOfLabel}.`
-            : "Loading the scenario."}
-        </p>
+      <footer className="flex items-center gap-4 px-6 py-3">
         <Button
           variant={stressOn ? "primary" : "secondary"}
           onClick={toggleStress}
           data-testid="stress-toggle"
+          className="shrink-0 motion-reduce:transition-none"
         >
           {stressOn ? "Clear 25% drop" : "Simulate 25% market drop"}
         </Button>
+        <p
+          className={`min-w-0 flex-1 text-sm font-medium text-ink ${
+            studio?.stress.active ? "rounded-2xl border border-copper bg-canvas px-3 py-1.5" : ""
+          }`}
+          role="status"
+          data-testid="stress-banner"
+        >
+          {stressLine(studio)}
+        </p>
+        <p className="shrink-0 text-sm text-muted">
+          {studio
+            ? `Needed by ${studio.goalDueLabel}. As of ${studio.asOfLabel}.`
+            : "Loading the scenario."}
+        </p>
       </footer>
 
       <SourceDialog source={source} onClose={() => setSourceId(null)} />

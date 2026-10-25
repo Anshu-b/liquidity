@@ -59,3 +59,23 @@ test("locking a holding reruns the optimizer only when that holding is in the mi
     page.getByRole("radio", { name: /Cash, crypto, and a small stock sale/ }),
   ).toContainText("$170.00");
 });
+
+test("one click applies the 25% drop and shows the reranked mix", async ({ page }) => {
+  test.setTimeout(60_000);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/demo?studio=jordan");
+  await expect(page.getByText("$170.00").first()).toBeVisible({ timeout: 30_000 });
+
+  const toggle = page.getByTestId("stress-toggle");
+  await toggle.focus();
+  await page.keyboard.press("Enter");
+  await expect(toggle).toHaveText("Clear 25% drop");
+  await expect(page.getByTestId("stress-banner")).toContainText("Reranked to the $0.00 mix");
+  await expect(page.getByTestId("stress-banner")).toContainText(
+    "Borrowing room $60,000.00 → $54,375.00",
+  );
+  await expect(page.getByRole("radio", { name: /Cash and a stock lot/ })).toBeChecked();
+  await expect(page.getByRole("radio", { name: /Cash and a stock lot/ })).toContainText("$0.00");
+  await expect(page.getByTestId("funding-diagram")).toHaveAttribute("data-funded", "true");
+  await expect(page.getByTestId("funding-diagram")).toContainText("$35,000.00");
+});
