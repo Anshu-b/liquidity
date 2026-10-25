@@ -8,6 +8,7 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { DemoModeSwitch } from "@/components/custom-situation/DemoModeSwitch";
 import { ExtensionConnect } from "@/components/demo/ExtensionConnect";
+import { Button } from "@/components/ui";
 import { SituationForm } from "@/components/custom-situation/SituationForm";
 import { SituationResults } from "@/components/custom-situation/SituationResults";
 import {
@@ -187,9 +188,17 @@ export function CustomSituation({
           <h2 className="font-serif text-xl leading-tight">Try your own situation</h2>
         </div>
         <DemoModeSwitch current="custom" />
-        <div className="flex shrink-0 items-center gap-4">
+        <div className="flex shrink-0 items-start gap-4">
+          <Button
+            type="button"
+            variant="secondary"
+            data-testid="reset-presets"
+            onClick={() => apply(defaultSituation())}
+          >
+            Reset to presets
+          </Button>
           <ExtensionConnect screen="custom" />
-          <p className="text-sm text-muted">Fictional sandbox</p>
+          <p className="pt-2 text-sm text-muted">Fictional sandbox</p>
         </div>
       </header>
       <div className="grid min-h-0 flex-1 grid-cols-[420px_minmax(0,1fr)] grid-rows-[minmax(0,1fr)]">

@@ -1143,17 +1143,21 @@ arithmetic is in `lib/finance/README.md`. No contract type was added.
      rounding. The results stay at full opacity and keep bottom padding equal to the stress bar.
      Dollar inputs show a `$` prefix. The header mounts `ExtensionConnect` with `screen="custom"`.
 
-140. **The pairing popover says it uses a sample workspace.** This replaces the persona name
-     decision 136 put under the code. The first words are "Uses a sample workspace." The
-     card-and-brokerage seed then lists checking, savings, a card, and a brokerage account. The
-     Capital Studio seed lists checking, savings, a brokerage account, crypto, and a line of credit.
-     Both end with "Your real accounts are never connected." The popover does not name a persona.
-     `personaId` on the pair routes stays `alex` or `jordan`. The custom sandbox is not a session
-     seed, so `screen="custom"` still opens the card-and-brokerage seed and uses that sentence.
-     `?studio=ishayu` and `?persona=ishayu` mount `ExtensionConnect` with `screen="ishayu"`.
+140. **The pairing popover names the screen on display.** Jeronimo, and the `alex` screen, say
+     "Jeronimo's sample workspace" and list checking, savings, a card, and a brokerage account.
+     Ishayu, and the `jordan` screen, say "Ishayu's sample workspace" and list checking, savings, a
+     brokerage account, crypto, and a line of credit. The custom sandbox says "your sandbox" and
+     lists checking, savings, a card, and a brokerage account. Each sentence ends with "Your real
+     accounts are never connected." The popover does not contain Alex or Jordan. `personaId` on the
+     pair routes stays `alex` or `jordan`. `screen="custom"` still opens the card-and-brokerage
+     seed. `?studio=ishayu` and `?persona=ishayu` mount `ExtensionConnect` with `screen="ishayu"`.
      `?studio=jordan` keeps `screen="jordan"`. `?studio=custom` and `?persona=judge` mount it with
-     `screen="custom"`. The card is fixed. At 1440×900 it stays off the balance bars, the diagram
-     nodes, the strategy cards, and the funding line. The expiry reads as minutes left. A failed
-     copy is muted helper text. Jeronimo and Ishayu do not mount a floating persona switch. The
-     header switch on the custom sandbox stays. The landing illustration caption says it uses
-     fictional sample numbers. `app/favicon.ico` answers `/favicon.ico`.
+     `screen="custom"`. On Jeronimo the card is fixed in the right gutter, off the balance bars. On
+     Ishayu and the custom sandbox the card sits in the header under Connect Chrome extension, so
+     the page moves down instead of sitting under the card. At 1440×900 it stays off the balance
+     bars, the diagram nodes, the strategy cards, and the funding line. The expiry reads
+     `Expires in N min.` A failed copy is muted helper text. Jeronimo and Ishayu do not mount a
+     floating persona switch. The header switch on the custom sandbox stays. That header also has
+     Reset to presets, which restores the default situation, including the name Judge and checking
+     of $8,500. The landing illustration shows whole dollars, and its caption says it uses fictional
+     sample numbers. `app/favicon.ico` answers `/favicon.ico`.

@@ -24,12 +24,18 @@ export interface PairingWorkspace {
 
 /**
  * Judge-facing description of the seeded books.
- * The words do not include a persona name. `personaId` stays on the API.
+ * The words name the screen on display. They do not name the seed id.
  */
-const SAMPLE_WORKSPACE: Record<DemoPersonaId, string> = {
-  alex: "Uses a sample workspace. It has checking, savings, a card, and a brokerage account. Your real accounts are never connected.",
+const SCREEN_NOTE: Record<PairingScreen, string> = {
+  jeronimo:
+    "Jeronimo's sample workspace. It has checking, savings, a card, and a brokerage account. Your real accounts are never connected.",
+  alex: "Jeronimo's sample workspace. It has checking, savings, a card, and a brokerage account. Your real accounts are never connected.",
+  ishayu:
+    "Ishayu's sample workspace. It has checking, savings, a brokerage account, crypto, and a line of credit. Your real accounts are never connected.",
   jordan:
-    "Uses a sample workspace. It has checking, savings, a brokerage account, crypto, and a line of credit. Your real accounts are never connected.",
+    "Ishayu's sample workspace. It has checking, savings, a brokerage account, crypto, and a line of credit. Your real accounts are never connected.",
+  custom:
+    "your sandbox. It has checking, savings, a card, and a brokerage account. Your real accounts are never connected.",
 };
 
 /**
@@ -71,13 +77,13 @@ export function pairingWorkspaceForScreen(screen: PairingScreen): PairingWorkspa
 /**
  * Sentence under the pairing code.
  *
- * @param _screen - Who the page is showing. The sentence does not repeat that name.
- * @param personaId - Workspace on the code, from `POST /api/extension/pair/start`.
- * @returns The sample accounts that code can preview. It does not include a persona name.
+ * @param screen - Who the page is showing. Jeronimo, Ishayu, and your sandbox are named here.
+ * @param _personaId - Workspace on the code, from `POST /api/extension/pair/start`. The sentence does not print it.
+ * @returns The sample accounts that code can preview. It does not include Alex or Jordan.
  * Side effects: none.
  */
-export function pairingNote(_screen: PairingScreen, personaId: DemoPersonaId): string {
-  return SAMPLE_WORKSPACE[personaId];
+export function pairingNote(screen: PairingScreen, _personaId: DemoPersonaId): string {
+  return SCREEN_NOTE[screen];
 }
 
 /**
@@ -85,15 +91,13 @@ export function pairingNote(_screen: PairingScreen, personaId: DemoPersonaId): s
  *
  * @param iso - `expiresAt` from `POST /api/extension/pair/start`, an ISO timestamp.
  * @param now - Clock in milliseconds. Defaults to `Date.now()`.
- * @returns `in N minutes`, `in 1 minute`, `in less than a minute`, or `soon` when `iso` is not a time.
+ * @returns `in N min`, or `soon` when `iso` is not a time. A partial minute counts as one.
  *   It does not include a clock time. Does not throw.
  * Side effects: none.
  */
 export function formatPairExpiry(iso: string, now = Date.now()): string {
   const parsed = Date.parse(iso);
   if (Number.isNaN(parsed)) return "soon";
-  const minutes = Math.ceil((parsed - now) / 60_000);
-  if (minutes <= 0) return "in less than a minute";
-  if (minutes === 1) return "in 1 minute";
-  return `in ${minutes} minutes`;
+  const minutes = Math.max(1, Math.ceil((parsed - now) / 60_000));
+  return `in ${minutes} min`;
 }

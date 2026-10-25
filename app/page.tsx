@@ -25,7 +25,7 @@ export const metadata: Metadata = {
 /**
  * Landing page.
  *
- * @returns The product story. The illustration uses Alex's fixture, and says so.
+ * @returns The product story. The illustration quotes fixture cents as whole dollars.
  * Side effects: none.
  */
 export default function HomePage() {

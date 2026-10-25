@@ -25,11 +25,10 @@ type PairState =
  * @param props.screen - Who this page is showing. `jeronimo` is the `/demo` default.
  *   `jordan` and `ishayu` are Capital Studio. `custom` is the later sandbox.
  *   Pass the screen; the server chooses the seeded workspace.
- * @param props.placement - `above` prefers a clear slot low on the right, over a bottom bar.
- *   `below` prefers a clear slot high on the right. Defaults to `below`.
- *   Either way the card is fixed and misses other visible text.
+ * @param props.placement - `above` opens a fixed card beside a footer control.
+ *   `below` opens the card in the header, directly under the Connect button. Defaults to `below`.
  * @returns The **Connect Chrome extension** button and, after a successful response, the code popover.
- *   The popover shows the code, the expiry, Copy code, and the sample accounts. It does not name a persona.
+ *   The popover shows the code, the expiry, Copy code, and whose sample workspace it is. It does not name Alex or Jordan.
  *   A failure shows the server message. The bearer token is never in this response.
  * Side effects: `POST /api/extension/pair/start` with `{ screen }`. The server sets the demo cookie.
  */
@@ -95,23 +94,28 @@ export function ExtensionConnect({
       />
     ) : null;
 
+  const open = state.status === "code";
+  const inHeader = placement !== "above";
+
   return (
-    <div className="relative">
+    <div
+      className={inHeader ? "flex flex-col items-start self-start" : "relative"}
+      data-placement={placement}
+    >
       <button
         type="button"
         onClick={() => void start()}
         disabled={state.status === "loading"}
-        aria-expanded={state.status === "code"}
+        aria-expanded={open}
         data-testid="connect-extension"
         className="whitespace-nowrap text-sm text-forest disabled:opacity-60"
       >
         {state.status === "loading" ? "Creating code…" : "Connect Chrome extension"}
       </button>
-      {state.status === "code" && typeof document !== "undefined"
+      {open && inHeader ? <PairPopover>{card}</PairPopover> : null}
+      {open && !inHeader && typeof document !== "undefined"
         ? createPortal(
-            <AnchoredPairPopover prefer={placement === "above" ? "bottom" : "top"}>
-              {card}
-            </AnchoredPairPopover>,
+            <AnchoredPairPopover prefer="bottom">{card}</AnchoredPairPopover>,
             document.body,
           )
         : null}
@@ -162,6 +166,26 @@ function PairCardBody({
         </p>
       ) : null}
     </>
+  );
+}
+
+/**
+ * Pairing card in normal flow, directly under the Connect button.
+ *
+ * @param props.children - Code, note, expiry, and copy control.
+ * @returns The dialog. It grows the header instead of covering the page.
+ * Side effects: none.
+ */
+function PairPopover({ children }: { children: ReactNode }) {
+  return (
+    <div
+      role="dialog"
+      aria-label="Chrome extension pairing code"
+      data-testid="extension-pair-popover"
+      className="mt-2 w-72 rounded-xl border border-line bg-surface px-3 py-2"
+    >
+      {children}
+    </div>
   );
 }
 

@@ -2,8 +2,8 @@
  * @module
  * Landing hero. The right-hand card is an illustration of the fixture, not a live ledger.
  */
-import { formatUsd, cents } from "@/lib/contracts";
 import { ButtonLink } from "@/components/ui";
+import { formatWholeDollars } from "@/components/landing/format";
 
 /** Figures the hero illustration is allowed to quote. All of them are fixture cents. */
 export interface HeroFigures {
@@ -18,7 +18,7 @@ export interface HeroFigures {
 /**
  * Above-the-fold story.
  *
- * @param props - Illustration figures from the Alex fixture.
+ * @param props - Illustration figures, in cents, from the fixtures.
  * @returns The headline, calls to action, and the labeled illustration.
  * Side effects: none.
  */
@@ -59,17 +59,17 @@ function Illustration({ figures }: { figures: HeroFigures }) {
         <ul className="space-y-2">
           <IllustrationRow
             label="Checking"
-            value={formatUsd(cents(figures.checkingCents))}
+            value={formatWholeDollars(figures.checkingCents)}
             detail="Confirmed balance"
           />
           <IllustrationRow
             label="Savings"
-            value={formatUsd(cents(figures.savingsCents))}
-            detail={`Above the ${formatUsd(cents(figures.savingsFloorCents))} floor`}
+            value={formatWholeDollars(figures.savingsCents)}
+            detail={`Above the ${formatWholeDollars(figures.savingsFloorCents)} floor`}
           />
           <IllustrationRow
             label="Paycheck"
-            value={formatUsd(cents(figures.paycheckCents))}
+            value={formatWholeDollars(figures.paycheckCents)}
             detail={`${figures.paycheckLabel} · unconfirmed`}
           />
         </ul>
@@ -97,7 +97,7 @@ function Illustration({ figures }: { figures: HeroFigures }) {
             Card statement
           </p>
           <p className="mt-2 font-mono text-3xl font-medium tabular-nums">
-            {formatUsd(cents(figures.statementCents))}
+            {formatWholeDollars(figures.statementCents)}
           </p>
           <p className="mt-2 text-sm text-canvas/70">Paying cash alone would press the floor.</p>
         </div>

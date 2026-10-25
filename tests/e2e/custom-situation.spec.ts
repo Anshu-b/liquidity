@@ -140,6 +140,66 @@ test("the tuition preset borrows and stays truthful", async ({ page }) => {
   await page.screenshot({ path: `${ARTIFACTS}/custom-tuition-1440x900.png` });
 });
 
+test("Reset to presets restores the stored situation", async ({ page }) => {
+  await page.goto("/demo?studio=custom");
+  const name = page.getByLabel("Persona name");
+  const checking = page.getByLabel("Checking");
+  await expect(name).toHaveValue("Judge");
+  await expect(checking).toHaveValue("8500");
+  await expect.poll(() => situationParam(page)).toBeTruthy();
+  const preset = await situationParam(page);
+  await name.fill("Edited judge");
+  await checking.fill("100");
+  await expect.poll(() => situationParam(page)).not.toBe(preset);
+  await page.reload();
+  await expect(name).toHaveValue("Edited judge");
+  await expect(checking).toHaveValue("100");
+  const edited = await situationParam(page);
+  const reset = page.getByRole("button", { name: "Reset to presets" });
+  await expect(reset).toBeVisible();
+  await reset.focus();
+  await page.keyboard.press("Enter");
+  await expect(name).toHaveValue("Judge");
+  await expect(checking).toHaveValue("8500");
+  await expect.poll(() => situationParam(page)).not.toBe(edited);
+  await page.reload();
+  await expect(name).toHaveValue("Judge");
+  await expect(checking).toHaveValue("8500");
+  const hits = await page.evaluate(() => {
+    function intersects(a: DOMRect, b: DOMRect): boolean {
+      return (
+        a.left < b.right - 1 && a.right > b.left + 1 && a.top < b.bottom - 1 && a.bottom > b.top + 1
+      );
+    }
+    const button = document.querySelector("[data-testid='reset-presets']");
+    const mode = document.querySelector("[data-testid='demo-mode-switch']");
+    const connect = document.querySelector("[data-testid='connect-extension']");
+    if (
+      !(button instanceof HTMLElement) ||
+      !(mode instanceof HTMLElement) ||
+      !(connect instanceof HTMLElement)
+    ) {
+      return ["missing header control"];
+    }
+    const hits: string[] = [];
+    if (!button.closest("header")) hits.push("reset outside header");
+    if (intersects(button.getBoundingClientRect(), mode.getBoundingClientRect())) {
+      hits.push("reset:switch");
+    }
+    if (intersects(button.getBoundingClientRect(), connect.getBoundingClientRect())) {
+      hits.push("reset:connect");
+    }
+    return hits;
+  });
+  expect(hits).toEqual([]);
+  await page.addStyleTag({ content: "nextjs-portal { display: none !important; }" });
+  await page.screenshot({ path: `${ARTIFACTS}/sandbox-reset-1440x900.png` });
+});
+
+async function situationParam(page: import("@playwright/test").Page): Promise<string | null> {
+  return new URL(page.url()).searchParams.get("situation");
+}
+
 test("adding and removing a holding reruns the plan", async ({ page }) => {
   await page.goto("/demo?studio=custom&persona=judge");
   await expect(page.getByTestId("recommendation")).toBeVisible({ timeout: 30_000 });

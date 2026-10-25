@@ -25,7 +25,7 @@ test("Jeronimo's popover describes the sample card workspace", async ({ page }) 
   await page.setViewportSize({ width: 1440, height: 900 });
   const paired = await pairFrom(page, "/demo", "jeronimo");
   await expect(page.getByTestId("extension-pair-note")).toHaveText(
-    "Uses a sample workspace. It has checking, savings, a card, and a brokerage account. Your real accounts are never connected.",
+    "Jeronimo's sample workspace. It has checking, savings, a card, and a brokerage account. Your real accounts are never connected.",
   );
   expect(paired.personaId).toBe("alex");
   expect(await contentOverlaps(page)).toEqual([]);
@@ -33,15 +33,16 @@ test("Jeronimo's popover describes the sample card workspace", async ({ page }) 
   await shot(page, "pair-jeronimo");
 });
 
-test("the custom sandbox popover describes the sample card workspace", async ({ page }) => {
+test("the custom sandbox popover describes your sandbox", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   const paired = await pairFrom(page, "/demo?studio=custom", "custom");
   await expect(page.getByTestId("extension-pair-note")).toHaveText(
-    "Uses a sample workspace. It has checking, savings, a card, and a brokerage account. Your real accounts are never connected.",
+    "your sandbox. It has checking, savings, a card, and a brokerage account. Your real accounts are never connected.",
   );
   expect(paired.personaId).toBe("alex");
   await expect(page.getByTestId("recommendation")).toBeVisible({ timeout: 30_000 });
   await expect(page.getByTestId("flow-node").first()).toBeVisible();
+  await assertUnderConnect(page);
   expect(await contentOverlaps(page)).toEqual([]);
   await expect.poll(async () => overlappingCopy(page), { timeout: 15_000 }).toEqual([]);
   await shot(page, "pair-custom");
@@ -50,11 +51,12 @@ test("the custom sandbox popover describes the sample card workspace", async ({ 
 test("Capital Studio's popover describes the sample studio workspace", async ({ page }) => {
   const paired = await pairFrom(page, "/demo?studio=jordan", "jordan");
   await expect(page.getByTestId("extension-pair-note")).toHaveText(
-    "Uses a sample workspace. It has checking, savings, a brokerage account, crypto, and a line of credit. Your real accounts are never connected.",
+    "Ishayu's sample workspace. It has checking, savings, a brokerage account, crypto, and a line of credit. Your real accounts are never connected.",
   );
   expect(paired.personaId).toBe("jordan");
   await expect(page.getByTestId("goal-node")).toBeVisible();
   await expect(page.getByTestId("strategy-option").first()).toBeVisible();
+  await assertUnderConnect(page);
   expect(await contentOverlaps(page)).toEqual([]);
   await expect.poll(async () => overlappingCopy(page)).toEqual([]);
 });
@@ -66,12 +68,13 @@ test("Ishayu's screen posts its own screen and shows the sample studio workspace
   const paired = await pairFrom(page, "/demo?studio=ishayu", "ishayu");
   await expect(page.getByTestId("connect-extension")).toBeVisible();
   await expect(page.getByRole("heading", { level: 1 })).toContainText("$40,000");
-  await expect(page.getByTestId("extension-pair-note")).toContainText("line of credit");
-  await expect(page.getByTestId("extension-pair-note")).not.toContainText("Alex");
-  await expect(page.getByTestId("extension-pair-note")).not.toContainText("Jordan");
+  await expect(page.getByTestId("extension-pair-note")).toHaveText(
+    "Ishayu's sample workspace. It has checking, savings, a brokerage account, crypto, and a line of credit. Your real accounts are never connected.",
+  );
   expect(paired.personaId).toBe("jordan");
   await expect(page.getByTestId("goal-node")).toBeVisible();
   await expect(page.getByTestId("strategy-option").first()).toBeVisible();
+  await assertUnderConnect(page);
   expect(await contentOverlaps(page)).toEqual([]);
   await expect.poll(async () => overlappingCopy(page)).toEqual([]);
   await shot(page, "pair-ishayu");
@@ -131,7 +134,7 @@ async function pairFrom(page: Page, path: string, screen: string): Promise<{ per
   const code = (await page.getByTestId("extension-pair-code").textContent())?.trim() ?? "";
   expect(code).toMatch(/^[A-HJ-NP-Z2-9]{4}-[A-HJ-NP-Z2-9]{4}$/);
   const expiry = page.getByTestId("extension-pair-expiry");
-  await expect(expiry).toHaveText(/^Expires in \d+ minutes?\.$/);
+  await expect(expiry).toHaveText(/^Expires in \d+ min\.$/);
   await expect(expiry).not.toContainText(/\d{1,2}:\d{2}/);
   await expect(expiry).not.toContainText("AM");
   await expect(expiry).not.toContainText("PM");
@@ -164,6 +167,25 @@ async function pairFrom(page: Page, path: string, screen: string): Promise<{ per
   expect(preview.affordability).toBeTruthy();
   expect(impact.headers()["access-control-allow-origin"]).toBe(EXTENSION_ORIGIN);
   return paired;
+}
+
+/** Header pairing cards sit in flow under Connect Chrome extension. */
+async function assertUnderConnect(page: Page): Promise<void> {
+  const button = await page.getByTestId("connect-extension").boundingBox();
+  const popover = await page.getByTestId("extension-pair-popover").boundingBox();
+  expect(button).not.toBeNull();
+  expect(popover).not.toBeNull();
+  if (!button || !popover) return;
+  expect(popover.y).toBeGreaterThanOrEqual(button.y + button.height - 2);
+  expect(popover.x).toBeLessThanOrEqual(button.x + 4);
+  expect(popover.x + popover.width).toBeGreaterThan(button.x);
+  const clipped = await page.evaluate(() => {
+    const studio = document.querySelector(
+      "[data-testid='capital-studio'], [data-testid='custom-situation']",
+    );
+    return studio instanceof HTMLElement && studio.scrollHeight > studio.clientHeight + 1;
+  });
+  expect(clipped).toBe(false);
 }
 
 async function shot(page: Page, name: string): Promise<void> {
