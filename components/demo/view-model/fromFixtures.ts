@@ -66,7 +66,7 @@ export interface DemoScreenInput {
 }
 
 const CLAUDE_DISCLAIMER =
-  "Claude is not configured. This answer quotes fixture evidence ids. It is not a model completion.";
+  "This offline screen does not call Claude. The answer quotes fixture evidence ids.";
 
 /**
  * Maps fixture state onto the screen model.
@@ -545,7 +545,11 @@ function alexStrategies(
         ? "Early rent top-up, then card and utilities from savings. Payroll is not counted."
         : "Early rent top-up, then a second transfer after the paycheck posts.",
       tone: stale ? "plain" : "selected",
-      cost: oracleSlot(net, "Oracle net savings contribution. Forgone yield is not computed."),
+      cost: oracleSlot(
+        net,
+        "Oracle net savings contribution. This offline screen does not recompute forgone yield.",
+      ),
+      taxDragCents: null,
     },
     {
       id: "checking-only",
@@ -554,6 +558,7 @@ function alexStrategies(
       body: "Paying the bills from checking alone crosses the checking floor before the statement. The oracle calls the delayed plan feasible only because savings move.",
       tone: "plain",
       cost: pendingSlot("No feasible checking-only cost. The baseline is infeasible."),
+      taxDragCents: null,
     },
     {
       id: "minimum",
@@ -562,6 +567,7 @@ function alexStrategies(
       body: "Leaves the rest of the statement unpaid. Grace is assumed only when the statement is paid in full, so this is not full coverage.",
       tone: "plain",
       cost: oracleSlot(minimum, "Seed minimum due. Not a funding plan."),
+      taxDragCents: null,
     },
     {
       id: "excluded",
@@ -570,6 +576,7 @@ function alexStrategies(
       body: "Brokerage is disabled for routine funding. Policy refuses sales and borrowing. Hypothetical credit is not in this persona.",
       tone: "excluded",
       cost: pendingSlot("Excluded. No cost is shown for an instrument the policy refuses."),
+      taxDragCents: null,
     },
   ];
 }
@@ -594,7 +601,7 @@ function buildCapital(input: DemoScreenInput): CapitalModel {
   const btc = seed.holdings.find((holding) => holding.symbol === "BTC");
   const eth = seed.holdings.find((holding) => holding.symbol === "ETH");
   const notComputed = pendingSlot(
-    "Jordan's cost oracle is null. Interest, tax, and forgone yield are not computed.",
+    "This offline fixture leaves Jordan's cost unpublished. A live session publishes estimatedCostCents, which includes illustrative federal tax on sales.",
   );
 
   const strategies: StrategyColumnModel[] = [
@@ -602,17 +609,19 @@ function buildCapital(input: DemoScreenInput): CapitalModel {
       id: "cash_and_tax_lot_sale",
       eyebrow: "1 · Comparison",
       title: "Cash and a specific lot",
-      body: `Protected cash ${usd(oracle.protectedSpendableCashCents)} plus a sale. Lot-level gain is shown from the marks. Illustrative tax is not computed. Ranking waits on the engine.`,
+      body: `Protected cash ${usd(oracle.protectedSpendableCashCents)} plus a sale. Lot-level gain is shown from the marks. This offline screen does not recompute illustrative tax. Ranking waits on the live engine.`,
       tone: "plain",
       cost: notComputed,
+      taxDragCents: null,
     },
     {
       id: "hybrid",
       eyebrow: "2 · Comparison",
       title: "Hybrid",
-      body: "A mix of cash, a smaller sale, and the existing securities-backed line. The blend is not priced.",
+      body: "A mix of cash, a smaller sale, and the existing securities-backed line. This offline screen does not reprice the blend.",
       tone: "plain",
       cost: notComputed,
+      taxDragCents: null,
     },
     {
       id: "existing_line",
@@ -621,6 +630,7 @@ function buildCapital(input: DemoScreenInput): CapitalModel {
       body: `${formatAnnualRate(oracle.sbloc.apr)} variable · limit ${usd(oracle.sbloc.limitCents)} · fictional pre-approved scenario line, not a live offer. Principal would remain owed.`,
       tone: "plain",
       cost: notComputed,
+      taxDragCents: null,
     },
     {
       id: "hypothetical_heloc",
@@ -629,6 +639,7 @@ function buildCapital(input: DemoScreenInput): CapitalModel {
       body: oracle.hypotheticalHeloc.requiredLabel,
       tone: "excluded",
       cost: pendingSlot("Excluded from feasibility. An application would be required."),
+      taxDragCents: null,
     },
   ];
 
@@ -637,7 +648,8 @@ function buildCapital(input: DemoScreenInput): CapitalModel {
       id: "cash_and_tax_lot_sale",
       strategy: "Cash + lot sale",
       cost: notComputed,
-      risk: "Concentrated sale · tax not computed",
+      taxDragCents: null,
+      risk: "Concentrated sale · tax unpublished on this fixture",
       status: "Awaiting engine",
       excluded: false,
     },
@@ -645,7 +657,8 @@ function buildCapital(input: DemoScreenInput): CapitalModel {
       id: "hybrid",
       strategy: "Hybrid",
       cost: notComputed,
-      risk: "Variable rate · mix not priced",
+      taxDragCents: null,
+      risk: "Variable rate · mix unpublished on this fixture",
       status: "Awaiting engine",
       excluded: false,
     },
@@ -653,6 +666,7 @@ function buildCapital(input: DemoScreenInput): CapitalModel {
       id: "existing_line",
       strategy: "Existing securities line",
       cost: notComputed,
+      taxDragCents: null,
       risk: "Collateral · principal still owed",
       status: "Awaiting engine",
       excluded: false,
@@ -661,6 +675,7 @@ function buildCapital(input: DemoScreenInput): CapitalModel {
       id: oracle.hypotheticalHeloc.id,
       strategy: "Hypothetical HELOC",
       cost: pendingSlot(oracle.hypotheticalHeloc.requiredLabel),
+      taxDragCents: null,
       risk: "Not an existing facility",
       status: oracle.hypotheticalHeloc.requiredLabel,
       excluded: true,
@@ -780,8 +795,8 @@ function buildActivity(input: DemoScreenInput): ActivityModel {
   const planId = delayed ? ALEX_PLAN_V2_ID : ALEX_PLAN_V1_ID;
   const creao =
     state.alex.payroll === "delayed"
-      ? "Pending · not configured · no run id"
-      : "Idle · not configured";
+      ? "Pending on this offline screen · no run id"
+      : "Idle on this offline screen";
 
   return {
     rows: state.audit.map((event) => ({
@@ -824,7 +839,7 @@ function buildActivity(input: DemoScreenInput): ActivityModel {
           ],
     diffNote:
       state.personaId === "jordan"
-        ? "Illustrative mark only. Property equity is not spendable, and no sale has been priced."
+        ? "Illustrative mark only. Property equity is not spendable. This offline screen has not priced a sale."
         : "Opening balances versus the oracle horizon for the active funding identity. Not a posted ledger.",
     proof: [
       {
@@ -834,15 +849,15 @@ function buildActivity(input: DemoScreenInput): ActivityModel {
       { label: "Forecast version", value: delayed ? "fixture-v2" : "fixture-v1" },
       { label: "Chosen candidate", value: planId },
       { label: "Snapshot", value: `v${state.snapshotVersion} · ${FIXTURE_SESSION_ID}` },
-      { label: "Nessie", value: "Not configured · simulation only · nothing posted" },
+      { label: "Nessie", value: "Offline screen · simulation only · nothing posted" },
       { label: "CREAO", value: creao },
-      { label: "Claude", value: "Not configured · explanations are deterministic quotations" },
+      { label: "Claude", value: "Offline screen · answers are fixture quotations" },
     ],
     baselines: [
       {
         id: "checking_then_savings",
         title: "Staged savings",
-        detail: "Oracle identity. Forgone yield is not computed.",
+        detail: "Oracle identity. This offline screen does not recompute forgone yield.",
         tone: state.alex.emergencyExpense ? "neutral" : "positive",
       },
       {
@@ -1004,7 +1019,7 @@ function buildApproval(input: DemoScreenInput, autopilot: AutopilotModel): Appro
     disabled,
     disabledReason: autopilot.recommendation.disabledReason,
     executionLabel:
-      "SIMULATED. Nessie is not configured. Approving records the decision and withholds execution. Nothing is posted to a sandbox.",
+      "SIMULATED. This offline screen has no Nessie acknowledgement. Approving records the decision and withholds execution.",
     idempotencyKey: `fixture-approve-${planId}-sv${state.snapshotVersion}`,
   };
 }
@@ -1014,13 +1029,13 @@ function fixtureProviders(creaoPending: boolean): ProviderHealth[] {
     {
       name: "nessie",
       status: "not_configured",
-      purpose: "Sandbox bank read and transfer. No key is configured, so nothing posts.",
+      purpose: "Sandbox bank read and transfer. This offline screen has no key, so nothing posts.",
       liveCallVerified: false,
     },
     {
       name: "claude",
       status: "not_configured",
-      purpose: "Explain a plan. No model call is made from this page.",
+      purpose: "Explain a plan. This offline screen does not call the model.",
       liveCallVerified: false,
     },
     {
@@ -1028,7 +1043,7 @@ function fixtureProviders(creaoPending: boolean): ProviderHealth[] {
       status: "not_configured",
       purpose: creaoPending
         ? "Recovery chip is pending locally. No request was sent and no run id exists."
-        : "Recovery investigator. Not configured.",
+        : "Recovery investigator. This offline screen does not start a run.",
       liveCallVerified: false,
     },
     {

@@ -24,6 +24,7 @@ import {
   explainBlockedSales,
   explainLiquidationRanking,
   rankLiquidationCandidates,
+  summarizeModeledSale,
   type LiquidationMarketObservation,
 } from "@/lib/finance";
 import { createAlpacaMarketAdapter } from "@/lib/providers";
@@ -203,7 +204,17 @@ export async function POST(request: Request): Promise<Response> {
       obligationDueOn: due,
       fundingDeadline,
       assumptions,
-      candidates: ranking.candidates,
+      candidates: ranking.candidates.map((candidate) => ({
+        ...candidate,
+        taxSummary: summarizeModeledSale({
+          holdings: snapshot.holdings,
+          asOfDate: isoDate(snapshot.persona.asOfDate),
+          legs: candidate.legs,
+          objective: parsed.data.objective,
+          notes: candidate.scoreExplanation,
+          lossOffsetWithinBucket: false,
+        }),
+      })),
       excluded: ranking.excluded,
       warnings: ranking.warnings,
       holdings: ranking.holdings,

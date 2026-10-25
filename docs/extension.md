@@ -122,7 +122,7 @@ exceeds protected safe to spend. It is not a forecast balance, and the verdict s
 would cause a shortfall. A credit card does not use that signed gap. The popup says checking is
 unchanged today, shows the issued statement and the payable date, and says plainly when available
 credit is not on file. Changing the modeled method clears the previous result so a card preview
-cannot keep debit figures. The field rules are `docs/scenario-evaluator.md` and decision 119.
+cannot keep debit figures. The field rules are `docs/scenario-evaluator.md` and decision 121.
 
 ## Tests
 

@@ -33,11 +33,13 @@ export function TraceExample() {
     },
     {
       title: "CREAO not sent",
-      detail: "reason CREAO_NOT_CONFIGURED. No external reference.",
+      detail:
+        "reason CREAO_NOT_CONFIGURED. This fixture trace stored no live acknowledgement. A configured key can still run.",
     },
     {
       title: "User approved, gateway withheld",
-      detail: "reason NESSIE_NOT_CONFIGURED. Work is not POSTED.",
+      detail:
+        "reason NESSIE_NOT_CONFIGURED. This fixture trace stored no live acknowledgement. Work is not POSTED.",
     },
   ];
   return (
@@ -46,8 +48,9 @@ export function TraceExample() {
         One audit trace
       </h2>
       <p className="mt-2 max-w-3xl text-sm text-muted">
-        These ids are fixture fingerprints. They match the Activity panel after the presenter delays
-        payroll and approves. They are not bank references.
+        These ids are fixture fingerprints for the offline reducer. They match the Activity panel
+        after the presenter delays payroll and approves. They are not bank references. The reason
+        codes mean no live acknowledgement was stored on that path.
       </p>
       <ol className="mt-4 space-y-3">
         {rows.map((row, index) => (

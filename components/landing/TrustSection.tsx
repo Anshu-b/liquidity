@@ -9,7 +9,7 @@ const POINTS = [
   },
   {
     title: "Every action needs your approval",
-    body: "Only a person can approve. Only a server gateway can execute. In this build the gateway withholds execution because Nessie is not connected.",
+    body: "Only a person can approve. Only a server gateway can execute. Execution stays withheld until a live Nessie acknowledgement. A missing credential stays not configured.",
   },
   {
     title: "Every decision is auditable",

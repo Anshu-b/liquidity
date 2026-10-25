@@ -850,10 +850,35 @@ arithmetic is in `lib/finance/README.md`. No contract type was added.
      popup shows the verdict, the lowest protected cash before and after, a timeline of those server
      points, the reasons, and the sentence "Hypothetical preview — no money moved or purchase
      placed." `GET /api/activity` is already on main from PR #17. This change does not edit it. An
-     extension bearer stays `403` on that route (decision 115). Decision 119 replaces the
+     extension bearer stays `403` on that route (decision 115). Decision 121 replaces the
      lowest-protected-cash reading of safe to spend. The timeline of protected cash remains.
 
-119. **Safe to spend on a purchase preview is the protected-lane search, and a page review stays on
+119. **Funding sales stay gross. The sale comparison stays net of illustrative tax.** `fillSales` in
+     `lib/finance/schedule.ts` sizes a lot with `quantityForProceeds` against gross proceeds and
+     subtracts those proceeds from the remaining cash gap. Illustrative federal tax is a
+     `capital_gains_tax` cost line inside `estimatedCostCents`. It is not subtracted from the gap.
+     Sizing the funding plan to after-tax proceeds would change Jordan's published costs, including
+     the chosen plan's $170. This change does not alter `optimizeFunding`. Alex's $1,519 and $3,709
+     identities do not sell. `rankLiquidationCandidates` already grows quantity until after-tax net
+     covers the need when tax is known, and that search stays separate from the funding plan.
+     `POST /api/portfolio` reports `optimizerFundsNetOfTax: false` and
+     `saleComparisonFundsNetOfTax: true`. The UI says the funding option credits gross proceeds and
+     that tax is already inside the modeled cash cost.
+
+120. **Portfolio breakdown and illustrative tax are an additive surface.**
+     `lib/finance/portfolioTax.ts` summarizes a sale and builds the investable book. It does not add
+     a field to `FundingPlan`, `StrategyComparison`, or `CONTRACT_SCHEMA_VERSION` (`2026-10-24.1`).
+     `POST /api/portfolio` recomputes with the studio knobs and does not store a plan.
+     `POST /api/liquidation` attaches `taxSummary` on each candidate. The strategy explanation
+     renders `TaxSummary` under a cost line only when that server summary's tax equals the line. The
+     FAQ and `/how-built` read `longTermCapitalGainsRate`, `shortTermCapitalGainsRate`, and
+     `longTermHoldingDays` from `DEFAULT_COST_ASSUMPTIONS` at render. Losses offset gains only
+     inside one holding-period bucket. A net loss is not a refund. The copy says the estimate
+     ignores state tax, wash sales, and the person's bracket. Property equity stays out of the
+     allocation. A `public_market_data` observation is the only live Alpaca value label. Sale marks
+     remain the scenario seed.
+
+121. **Safe to spend on a purchase preview is the protected-lane search, and a page review stays on
      that tab.** A live Chrome pass of main `5021874` labeled the lowest protected forecast balance
      as safe to spend. `ScenarioImpact.safeToSpend` and `PurchaseImpactResult.safeToSpend` are
      `{ beforeCents, afterCents }` from `assessSafeToSpend` on the baseline input and the draft

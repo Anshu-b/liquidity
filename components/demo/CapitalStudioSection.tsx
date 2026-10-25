@@ -2,12 +2,16 @@
  * @module
  * Jordan's capital studio. Frame 07, with unpublished costs left unpublished.
  */
+"use client";
+
+import { useCallback, useState } from "react";
 import { Button } from "@/components/ui";
 import { AssetPanel } from "@/components/demo/AssetPanel";
 import { LiquidationComparison } from "@/components/demo/LiquidationComparison";
 import { PortfolioGuardrails } from "@/components/demo/PortfolioGuardrails";
 import { MoneyFigure } from "@/components/demo/MoneyFigure";
 import { CountUpMoney } from "@/components/motion";
+import { PortfolioBreakdownPanel } from "@/components/demo/portfolio/PortfolioBreakdownPanel";
 import { StrategyComparison } from "@/components/demo/StrategyComparison";
 import { StrategyExplanation } from "@/components/demo/explain";
 import { ValuationBadge } from "@/components/demo/ValuationBadge";
@@ -15,6 +19,7 @@ import { ScenarioLab } from "@/components/demo/scenario-lab/ScenarioLab";
 import { eyebrowClass, panelClass } from "@/components/demo/chrome";
 import type { DemoAction } from "@/components/demo/state/types";
 import type { CapitalModel } from "@/components/demo/view-model/types";
+import type { TaxSummaryModel } from "@/components/demo/portfolio/TaxSummary";
 import type { DemoPersonaId } from "@/lib/contracts";
 
 /**
@@ -40,6 +45,10 @@ export function CapitalStudioSection({
     netCashNeedCents: number;
   };
 }) {
+  const [saleTax, setSaleTax] = useState<Readonly<Record<string, TaxSummaryModel>>>({});
+  const rememberSaleTax = useCallback((taxes: Readonly<Record<string, TaxSummaryModel>>) => {
+    setSaleTax(taxes);
+  }, []);
   const studio = (
     <div className="grid gap-5 lg:grid-cols-[minmax(16rem,0.72fr)_minmax(0,1.4fr)]">
       <AssetPanel assets={capital.assets} />
@@ -126,9 +135,25 @@ export function CapitalStudioSection({
             </label>
           </form>
         </header>
+        {liquidation ? (
+          <PortfolioBreakdownPanel
+            personaId={liquidation.personaId}
+            snapshotVersion={liquidation.snapshotVersion}
+            horizonDays={capital.horizonDays}
+            amountCents={capital.amountCents}
+            repaymentMonths={capital.repaymentMonths}
+            keepFloors={capital.keepFloors}
+            marketDrop={capital.stress.active}
+            onSaleTax={rememberSaleTax}
+          />
+        ) : null}
         <StrategyComparison strategies={capital.strategies} heading="Ways to fund the need" />
         {capital.explanation ? (
-          <StrategyExplanation comparison={capital.explanation} context={capital.explainContext} />
+          <StrategyExplanation
+            comparison={capital.explanation}
+            context={capital.explainContext}
+            saleTax={saleTax}
+          />
         ) : null}
         {capital.guardrails ? (
           <PortfolioGuardrails guardrails={capital.guardrails} dispatch={dispatch} />
@@ -136,15 +161,16 @@ export function CapitalStudioSection({
         <section className={`${panelClass} p-4 sm:p-5`}>
           <h3 className="text-base font-semibold text-ink">Common comparison</h3>
           <p className="mt-1 text-sm text-muted">
-            Loan interest versus a one-off illustrative tax cost needs a shared horizon. Those costs
-            are not in the oracle. Principal on a draw would remain owed, and collateral would move
-            with the market.
+            When the engine publishes a cash cost, illustrative federal tax on a sale is already
+            inside it. Tax drag repeats that component. It is not a second charge. Principal on a
+            draw would remain owed, and collateral would move with the market.
           </p>
           <table className="mt-4 w-full text-left text-sm">
             <thead>
               <tr className="text-muted">
                 <th className="py-2 font-medium">Strategy</th>
                 <th className="py-2 font-medium">Cash cost</th>
+                <th className="py-2 font-medium">Tax drag (included)</th>
                 <th className="py-2 font-medium">Risk</th>
                 <th className="py-2 font-medium">Status</th>
               </tr>
@@ -159,6 +185,17 @@ export function CapitalStudioSection({
                       size="sm"
                       label={`${row.strategy} cost`}
                     />
+                  </td>
+                  <td className="py-3 pr-3">
+                    {row.taxDragCents === null ? (
+                      <span className="text-muted">—</span>
+                    ) : (
+                      <MoneyFigure
+                        amountCents={row.taxDragCents}
+                        size="sm"
+                        label={`${row.strategy} tax drag`}
+                      />
+                    )}
                   </td>
                   <td className="py-3 pr-3 text-muted">{row.risk}</td>
                   <td className="py-3 text-muted">{row.status}</td>
