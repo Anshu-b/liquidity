@@ -18,8 +18,13 @@ import {
   provenancePanelLabel,
 } from "@/components/demo/policyCopy";
 import { eyebrowClass, panelClass } from "@/components/demo/chrome";
+import { StrategyExplanation } from "@/components/demo/explain";
 import { fetchWorkspace } from "@/lib/api/client";
-import type { DemoPersonaId } from "@/lib/contracts";
+import {
+  strategyComparisonSchema,
+  type DemoPersonaId,
+  type StrategyComparison,
+} from "@/lib/contracts";
 
 const OBJECTIVES = [
   { id: "lowest_modeled_cost", label: "Lowest modeled cost" },
@@ -79,6 +84,7 @@ interface AnalysisView {
   warnings: string[];
   holdings: HoldingView[];
   assumptions: { lossOffsetAssumed: boolean; fixedFeeCents: number };
+  comparison?: StrategyComparison;
 }
 
 /**
@@ -200,6 +206,11 @@ export function LiquidationComparison({
         These alternatives use {panelLabel.toLowerCase()}. No investment is sold. Loss offset is
         off. Illustrative tax is not tax advice.
       </p>
+      {current?.comparison ? (
+        <div className="mt-4">
+          <StrategyExplanation comparison={current.comparison} />
+        </div>
+      ) : null}
       {loading ? (
         <p className="mt-3 text-sm text-muted" role="status">
           Modeling sale alternatives. Earlier results stay on screen until the new ones arrive.
@@ -474,7 +485,13 @@ async function fetchObjectives(
       if (!isAnalysis(payload)) {
         throw new Error("The sale response did not name fixture or live provenance.");
       }
-      return [item.id, payload] as const;
+      const comparison = strategyComparisonSchema.safeParse(
+        "comparison" in payload ? payload.comparison : undefined,
+      );
+      return [
+        item.id,
+        { ...payload, comparison: comparison.success ? comparison.data : undefined },
+      ] as const;
     }),
   );
   return Object.fromEntries(entries);

@@ -20,6 +20,7 @@ import {
   confirmAssetPolicyRequestSchema,
   createAssetPolicyDraftRequestSchema,
   deleteAssetPolicyRequestSchema,
+  activityFeedResponseSchema,
   providerStatusResponseSchema,
   recoveryStatusResponseSchema,
   startRecoveryRequestSchema,
@@ -37,6 +38,7 @@ import {
   type InjectScenarioResponse,
   type AssetPolicyDraftResponse,
   type AssetPolicyMutationResponse,
+  type ActivityFeedResponse,
   type AssistantResponse,
   type CreateAssetPolicyDraftRequest,
   type ProviderStatusResponse,
@@ -304,6 +306,30 @@ export function fetchRecovery(recoveryRunId: string): Promise<RecoveryStatusResp
     { method: "GET" },
     recoveryStatusResponseSchema,
   ).then((result) => result.body);
+}
+
+/**
+ * Loads one page of stored activity.
+ *
+ * @param input.limit - Page size, 1–100. Omitted uses the server default.
+ * @param input.cursor - Cursor from the previous page. Omitted reads the oldest page.
+ * @returns Events oldest first. The call does not append an audit row.
+ * @throws ApiClientError when the cookie is missing, the cursor is unknown, or a bearer token is sent.
+ * Side effects: `GET /api/activity` with credentials.
+ */
+export function fetchActivity(
+  input: {
+    limit?: number;
+    cursor?: string;
+  } = {},
+): Promise<ActivityFeedResponse> {
+  const query = new URLSearchParams();
+  if (input.limit !== undefined) query.set("limit", String(input.limit));
+  if (input.cursor) query.set("cursor", input.cursor);
+  const suffix = query.size > 0 ? `?${query.toString()}` : "";
+  return requestJson(`/api/activity${suffix}`, { method: "GET" }, activityFeedResponseSchema).then(
+    (result) => result.body,
+  );
 }
 
 /**
