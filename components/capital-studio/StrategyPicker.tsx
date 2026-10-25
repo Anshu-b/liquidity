@@ -78,13 +78,21 @@ export function StrategyPicker({
             >
               {strategy.title}
             </span>
-            <span
-              className="mt-1 block font-serif text-2xl font-semibold tabular-nums text-ink"
-              data-testid="strategy-cost"
-            >
-              {strategy.funded && strategy.costCents !== null
-                ? usd(strategy.costCents)
-                : "Does not fund the goal"}
+            <span className="mt-1 block" data-testid="strategy-cost">
+              {strategy.funded && strategy.costCents !== null ? (
+                <>
+                  <span className="block text-sm font-medium leading-5 text-muted">
+                    Estimated cost
+                  </span>
+                  <span className="block font-serif text-2xl font-semibold leading-tight tabular-nums text-ink">
+                    {usd(strategy.costCents)}
+                  </span>
+                </>
+              ) : (
+                <span className="block font-serif text-2xl font-semibold leading-tight text-ink">
+                  Does not fund the goal
+                </span>
+              )}
             </span>
             <span className="mt-1 block text-sm leading-snug text-ink">{strategy.tradeoff}</span>
           </button>

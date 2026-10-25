@@ -12,6 +12,7 @@ import { ScenarioLab } from "@/components/demo/scenario-lab/ScenarioLab";
 import { PortfolioGuardrails } from "@/components/demo/PortfolioGuardrails";
 import type { DemoAction } from "@/components/demo/state/types";
 import type { GuardrailModel } from "@/components/demo/view-model/types";
+import { DemoModeSwitch } from "@/components/custom-situation/DemoModeSwitch";
 import { ExtensionConnect, type PairingScreen } from "@/components/demo/ExtensionConnect";
 import { PLAN_CHAT_SUGGESTIONS, PlanChat } from "@/components/plan-chat/PlanChat";
 import { Button, ButtonLink } from "@/components/ui";
@@ -33,7 +34,7 @@ function stressLine(studio: StudioView | null): string {
   }
   const winner = studio.strategies.find((strategy) => strategy.recommended);
   const cost = winner && winner.funded && winner.costCents !== null ? usd(winner.costCents) : null;
-  const room = `Borrowing room ${usdWhole(studio.stress.capacityBeforeCents)} → ${usdWhole(studio.stress.capacityAfterCents)}.`;
+  const room = `Borrowing room drops from ${usdWhole(studio.stress.capacityBeforeCents)} to ${usdWhole(studio.stress.capacityAfterCents)}.`;
   if (studio.stress.outcome === "reranked" && cost !== null) {
     return `Reranked to the ${cost} mix. ${room}`;
   }
@@ -41,6 +42,19 @@ function stressLine(studio: StudioView | null): string {
     return `The recommendation did not change. It is still the ${cost} mix. ${room}`;
   }
   return `This recommendation does not fund the goal. ${room}`;
+}
+
+/**
+ * Dollar text for one snapshot chip.
+ *
+ * @param row - Snapshot row. Amounts are integer cents. A null amount is a disclosure.
+ * @returns Whole dollars. When the note is today's drawn balance, the figure is marked available.
+ *   A null amount returns the note. It does not invent a balance.
+ */
+function chipAmount(row: StudioView["snapshot"][number]): string {
+  if (row.amountCents === null) return row.note;
+  const amount = usdWhole(row.amountCents);
+  return row.note.endsWith("drawn today") ? `${amount} available` : amount;
 }
 
 /**
@@ -171,6 +185,9 @@ export function CapitalStudio({
         </div>
         <div className="flex shrink-0 items-center gap-2">
           <span className="inline-flex" data-header-item>
+            <DemoModeSwitch current="ishayu" />
+          </span>
+          <span className="inline-flex" data-header-item>
             {onShowAlex ? (
               <Button variant="secondary" onClick={onShowAlex}>
                 Alex&apos;s cash plan
@@ -194,15 +211,15 @@ export function CapitalStudio({
         </div>
       </header>
 
-      <div className="mt-3 flex flex-wrap items-center gap-2 px-6">
+      <div className="mt-2 flex flex-wrap items-center gap-2 px-6">
         {(studio?.snapshot ?? []).map((row) => (
           <p
             key={row.id}
             className="rounded-full border border-line bg-surface px-3 py-1 text-sm text-ink"
             data-testid={row.id === "property-equity" ? "heloc-excluded" : undefined}
+            data-snapshot={row.id}
           >
-            <span className="font-medium">{row.label}</span>{" "}
-            {row.amountCents === null ? row.note : usdWhole(row.amountCents)}
+            <span className="font-medium">{row.label}</span> {chipAmount(row)}
             <span className="text-muted"> · {row.note}</span>
           </p>
         ))}
@@ -233,7 +250,7 @@ export function CapitalStudio({
         </p>
       ) : null}
 
-      <div className="min-h-0 flex-1 px-6 py-3">
+      <div className="px-6 pt-2">
         {selected ? (
           <FundingDiagram
             strategy={selected}
@@ -290,7 +307,7 @@ export function CapitalStudio({
         })}
       </div>
 
-      <footer className="flex items-center gap-4 px-6 py-3">
+      <footer className="mt-auto flex items-center gap-4 px-6 py-3">
         <Button
           variant={stressOn ? "primary" : "secondary"}
           onClick={toggleStress}

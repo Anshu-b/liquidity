@@ -53,12 +53,7 @@ export default async function DemoPage({
     );
   }
   if (ishayu || persona === "jordan" || studio === "jordan") {
-    return (
-      <>
-        <CapitalStudioMount screen={ishayu ? "ishayu" : "jordan"} />
-        <DemoModeSwitch current="ishayu" placement="floating" />
-      </>
-    );
+    return <CapitalStudioMount screen={ishayu ? "ishayu" : "jordan"} />;
   }
   return (
     <>

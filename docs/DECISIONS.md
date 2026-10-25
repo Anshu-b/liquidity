@@ -1143,18 +1143,31 @@ arithmetic is in `lib/finance/README.md`. No contract type was added.
      rounding. The results stay at full opacity and keep bottom padding equal to the stress bar.
      Dollar inputs show a `$` prefix. The header mounts `ExtensionConnect` with `screen="custom"`.
 
-140. **Ask about this plan explains the model. It does not plan.** `POST /api/plan-chat` takes
+140. **Ishayu's stressed balance chips use the optimizer's sale marks.** `Simulate 25% market drop`
+     sends the same `stressMarketDrop: 0.25` the ranking already uses. The Stocks and Crypto chips
+     then show the sum of `enumerateFundingSources` lot values for that input, and the note reads
+     `after 25% drop`. Clear runs the unstressed input again and restores the seed balances. Those
+     notes read `two purchases` and `sample prices`. A lock is not applied to the chip sum, so
+     protecting a symbol does not pretend the account disappeared. Checking, savings, and home
+     equity stay on their seed figures. The securities-line chip shows available credit at today's
+     marks. Under the drop it shows the same borrowing room the banner quotes, `capacityAfterCents`
+     from `quoteExistingDraw`, and Clear restores available credit. The banner says that room drops
+     from the earlier figure to the stressed one. The persona switch sits in the studio header
+     beside Details and Reset. No funding formula changed. Balances stay whole dollars. Costs and
+     taxes still show cents.
+
+141. **Ask about this plan explains the model. It does not plan.** `POST /api/plan-chat` takes
      `screen` of `jeronimo`, `ishayu`, or `custom`, a question of at most 500 characters, and at
      most six earlier turns. Jeronimo, Ishayu, and the custom sandbox are recomputed on the server.
      The client may send the knobs the screen already uses. It may not send a balance or a cost. The
      model sees that recomputed text in the dollars and names already on screen: whole dollars when
      the screen drops `.00`, cents when the screen keeps them, and plain names such as
      `Index fund, lot A (stock)`. A withheld-code list in the same prompt names `SCN-A`, `SCN-B`,
-     and `BJ's Wholesale Club` so those strings are not treated as facts. No key, fixture mode, or a
+     and the old merchant name so those strings are not treated as facts. No key, fixture mode, or a
      provider error shows "Assistant unavailable right now" and no template answer. Account numbers,
      credentials, and prompt injection are refused before the model runs. On Jeronimo the drawer is
      available on Reveal, Stress test, and Explain, and the prompt names that stage. Suggestion
      chips stay up until the first question, then collapse. The thread scrolls to the newest
      message. Open, the panel is a right-side drawer over a dimmed backdrop. The closed button sits
-     above the footer and does not cover Connect, a footer, or a card. `devIndicators` is false so
-     the Next.js badge does not cover the demo.
+     above the footer and does not cover Connect, a footer, or a card. Each demo shows one persona
+     switch. `devIndicators` is false so the Next.js badge does not cover the demo.
