@@ -164,6 +164,53 @@ export function wholeDollars(amountCents: number): string {
   return `${negative ? "-" : ""}$${grouped}`;
 }
 
+/**
+ * Formats integer cents with a dollar sign and two fraction digits.
+ *
+ * @param amountCents - Integer cents. A non-integer returns an em dash.
+ * @returns A cost such as `$1,460.96`. Zero is `$0.00`.
+ * Side effects: none.
+ */
+export function centsAsDollars(amountCents: number): string {
+  if (!Number.isSafeInteger(amountCents)) return "—";
+  const negative = amountCents < 0;
+  const abs = Math.abs(amountCents);
+  const dollars = Math.trunc(abs / 100);
+  const remainder = abs % 100;
+  const grouped = dollars.toString().replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+  const text = `$${grouped}.${remainder.toString().padStart(2, "0")}`;
+  return negative ? `-${text}` : text;
+}
+
+/**
+ * Formats a balance or a room in whole dollars when the cents divide evenly.
+ * A remainder keeps the cents so a room such as 11250 cents stays `$112.50`.
+ *
+ * @param amountCents - Integer cents. A non-integer returns an em dash.
+ * @returns `$90,000` or `$112.50`. Amounts from 1 to 49 cents use `wholeDollars`.
+ * Side effects: none.
+ */
+export function shownDollars(amountCents: number): string {
+  if (!Number.isSafeInteger(amountCents)) return "—";
+  if (amountCents % 100 === 0) return wholeDollars(amountCents);
+  if (Math.abs(amountCents) < 50) return wholeDollars(amountCents);
+  return centsAsDollars(amountCents);
+}
+
+/**
+ * Formats a modeled cost. Whole dollars when the amount is a whole dollar.
+ * Any cent remainder stays, including amounts under one dollar.
+ *
+ * @param amountCents - Integer cents. A non-integer returns an em dash.
+ * @returns `$0`, `$0.22`, or `$1,460.96`.
+ * Side effects: none.
+ */
+export function costDollars(amountCents: number): string {
+  if (!Number.isSafeInteger(amountCents)) return "—";
+  if (amountCents % 100 === 0) return wholeDollars(amountCents);
+  return centsAsDollars(amountCents);
+}
+
 const localId = z
   .string()
   .regex(/^[A-Za-z0-9][A-Za-z0-9_-]{0,40}$/, "Use letters, digits, or hyphens.");
@@ -697,7 +744,55 @@ export const customViewSchema = z
       )
       .max(4),
     stressActive: z.boolean(),
-    stressNote: z.string().min(1).max(160).nullable(),
+    stressNote: z.string().min(1).max(500).nullable(),
+    /** Loan math for a plan that borrows. Null when the winner does not draw a line. */
+    calculation: z
+      .object({
+        months: z.number().int().min(1).max(36),
+        days: z.number().int().min(1).max(2000),
+        method: z.literal("simple"),
+        term: z.string().min(1).max(240),
+        methodNote: z.string().min(1).max(240),
+        draws: z
+          .array(
+            z
+              .object({
+                label: z.string().min(1).max(80),
+                principalCents: z.number().int().positive(),
+                /** Decimal APR. `0.079` is 7.9%. */
+                apr: z.number().min(0).max(1),
+                days: z.number().int().min(1).max(2000),
+                interestCents: z.number().int().nonnegative(),
+                formula: z.string().min(1).max(200),
+              })
+              .strict(),
+          )
+          .min(1)
+          .max(4),
+        interestCents: z.number().int().nonnegative(),
+        repayment: z.string().min(1).max(400),
+      })
+      .strict()
+      .nullable(),
+    /**
+     * Before and after the 25% drop. Null when the drop is off.
+     * Investment cents are stock, ETF, and crypto marks. Borrowing cents are
+     * collateral room, or null when no line is modeled.
+     */
+    shock: z
+      .object({
+        investmentsBeforeCents: z.number().int().nonnegative(),
+        investmentsAfterCents: z.number().int().nonnegative(),
+        borrowingBeforeCents: z.number().int().nonnegative().nullable(),
+        borrowingAfterCents: z.number().int().nonnegative().nullable(),
+        planChanged: z.boolean(),
+        /** One line for the footer. States the investment before and after. */
+        investmentLine: z.string().min(1).max(160),
+        /** Why the plan did or did not change, plus the before and after figures. */
+        note: z.string().min(1).max(500),
+      })
+      .strict()
+      .nullable(),
     usesSale: z.boolean(),
     usesBorrowing: z.boolean(),
     /** Short name of the recommended mix. Rejected alternatives must not reuse it. */

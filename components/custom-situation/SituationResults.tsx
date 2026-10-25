@@ -5,7 +5,7 @@
  */
 "use client";
 
-import { wholeDollars, type CustomView } from "@/lib/custom/situation";
+import { costDollars, wholeDollars, type CustomView } from "@/lib/custom/situation";
 
 /**
  * The plan, its cost, the mix, and the paths that lost.
@@ -76,9 +76,15 @@ export function SituationResults({
               {view.stressActive ? "Balance sheet after drop" : "Balance sheet today"}{" "}
               {wholeDollars(view.netWorthCents)}
             </p>
+            {view.shock ? (
+              <p className="mt-3 max-w-xl text-sm text-ink" data-testid="stress-impact">
+                {view.shock.note}
+              </p>
+            ) : null}
             {view.idle ? null : (
               <>
                 <CostCard view={view} />
+                <LoanMath view={view} />
                 <Diagram view={view} />
                 <WhyNot view={view} />
               </>
@@ -102,7 +108,9 @@ export function SituationResults({
           {stress ? "Clear 25% drop" : "Simulate 25% market drop"}
         </button>
         <p className="min-w-0 flex-1 text-sm text-ink" role="status" data-testid="stress-note">
-          {view?.stressNote ?? "Reruns the plan with investments down 25%."}
+          {view?.shock?.investmentLine ??
+            view?.stressNote ??
+            "Reruns the plan with investments down 25%."}
         </p>
         <p className="shrink-0 text-sm text-ink">{view?.disclaimer ?? "Nothing moves."}</p>
       </footer>
@@ -137,7 +145,7 @@ function CostCard({ view }: { view: CustomView }) {
           {view.addedCosts.map((cost) => (
             <p key={cost.label} className="mt-1 flex justify-between gap-4 text-sm text-copper">
               <span>{cost.label}</span>
-              <span>{wholeDollars(cost.cents)}</span>
+              <span>{costDollars(cost.cents)}</span>
             </p>
           ))}
         </div>
@@ -149,7 +157,7 @@ function CostCard({ view }: { view: CustomView }) {
           data-cents={view.totalCents}
         >
           <span>Total cost</span>
-          <span>{wholeDollars(view.totalCents)}</span>
+          <span>{costDollars(view.totalCents)}</span>
         </p>
       ) : (
         <p
@@ -161,6 +169,28 @@ function CostCard({ view }: { view: CustomView }) {
         </p>
       )}
     </div>
+  );
+}
+
+function LoanMath({ view }: { view: CustomView }) {
+  const calculation = view.calculation;
+  if (!calculation) return null;
+  return (
+    <details className="mt-3 max-w-xl" data-testid="loan-calculation">
+      <summary className="cursor-pointer text-sm font-medium text-ink">
+        How this is calculated
+      </summary>
+      <div className="mt-2 space-y-2 text-sm text-ink">
+        <p data-testid="loan-term">{calculation.term}</p>
+        <p data-testid="loan-method">{calculation.methodNote}</p>
+        {calculation.draws.map((draw) => (
+          <p key={`${draw.label}-${draw.principalCents}`} data-testid="interest-formula">
+            {draw.label}: {draw.formula}
+          </p>
+        ))}
+        <p data-testid="repayment-note">{calculation.repayment}</p>
+      </div>
+    </details>
   );
 }
 

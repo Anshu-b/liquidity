@@ -45,6 +45,13 @@ export interface CustomPlanFacts {
   alternatives: { title: string; reason: string }[];
   stressActive: boolean;
   stressNote: string | null;
+  /** Loan term, formula, and repayment limit already shown on the sandbox. */
+  calculation?: {
+    term: string;
+    methodNote: string;
+    formulas: string[];
+    repayment: string;
+  } | null;
   mixLabel: string;
   disclaimer: string;
   feasible: boolean;
@@ -331,6 +338,14 @@ export function linesFromCustom(facts: CustomPlanFacts): string[] {
     `Mix: ${facts.mixLabel}.`,
     facts.stressActive ? "A 25% drop is applied." : "A 25% drop is not applied.",
     facts.stressNote ?? "No stress comparison was published.",
+    ...(facts.calculation
+      ? [
+          facts.calculation.term,
+          facts.calculation.methodNote,
+          ...facts.calculation.formulas,
+          facts.calculation.repayment,
+        ]
+      : []),
     facts.disclaimer,
     "This is a model. Nothing is approved, funded, or executed.",
   ];

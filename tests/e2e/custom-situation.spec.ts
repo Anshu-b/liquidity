@@ -66,6 +66,17 @@ test("the $25 preset stays on cash", async ({ page }) => {
   await expectNoOverlap(page);
   await expectFullContrast(page);
   await page.screenshot({ path: `${ARTIFACTS}/custom-25-1440x900.png` });
+  await page.getByTestId("stress-toggle").click();
+  await expect(page.getByTestId("recommendation")).toContainText("Pay $25 from checking today", {
+    timeout: 30_000,
+  });
+  await expect(page.getByTestId("stress-impact")).toContainText("doesn't use investments");
+  await expect(page.getByTestId("stress-impact")).toContainText(
+    "Investments fell from $39,000 to $29,250.",
+  );
+  await expect(page.getByTestId("stress-note")).toHaveText(
+    "Investments fell from $39,000 to $29,250.",
+  );
 });
 
 test("the $10M preset is infeasible and does not say funded", async ({ page }) => {
@@ -88,6 +99,15 @@ test("the $10M preset is infeasible and does not say funded", async ({ page }) =
   await expectNoOverlap(page);
   await expectFullContrast(page);
   await page.screenshot({ path: `${ARTIFACTS}/custom-10m-1440x900.png` });
+  await page.getByTestId("stress-toggle").click();
+  await expect(page.getByTestId("stress-impact")).toContainText("The 25% drop changed this plan.", {
+    timeout: 30_000,
+  });
+  await expect(page.getByTestId("stress-impact")).toContainText(
+    "Investments fell from $300 to $225.",
+  );
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("$9,999,075");
+  await expect(page.getByTestId("stress-note")).toHaveText("Investments fell from $300 to $225.");
 });
 
 test("a 25% drop restates the invested balance sheet", async ({ page }) => {
@@ -99,6 +119,16 @@ test("a 25% drop restates the invested balance sheet", async ({ page }) => {
   await expect(page.getByTestId("net-worth")).toContainText("Balance sheet after drop $50,850", {
     timeout: 30_000,
   });
+  await expect(page.getByTestId("stress-impact")).toContainText(
+    "Your plan doesn't use investments, so a 25% drop doesn't change it.",
+  );
+  await expect(page.getByTestId("stress-impact")).toContainText(
+    "Investments fell from $39,000 to $29,250.",
+  );
+  await expect(page.getByTestId("stress-note")).toHaveText(
+    "Investments fell from $39,000 to $29,250.",
+  );
+  await expect(page.getByTestId("recommendation")).toContainText("cash");
   await expect(page.getByTestId("stress-note")).not.toContainText("...");
   const clipped = await page.getByTestId("stress-note").evaluate((element) => {
     return (
@@ -138,6 +168,49 @@ test("the tuition preset borrows and stays truthful", async ({ page }) => {
   await expectNoOverlap(page);
   await expectFullContrast(page);
   await page.screenshot({ path: `${ARTIFACTS}/custom-tuition-1440x900.png` });
+  const math = page.getByTestId("loan-calculation");
+  await math.locator("summary").click();
+  await expect(page.getByTestId("loan-term")).toContainText("6 months");
+  await expect(page.getByTestId("loan-term")).toContainText("180 days");
+  await expect(page.getByTestId("loan-method")).toContainText("simple interest");
+  await expect(page.getByTestId("interest-formula")).toContainText(
+    "$37,500 × 7.9% × 180/365 = $1,460.96",
+  );
+  await expect(page.getByTestId("repayment-note")).toContainText("does not schedule repayment");
+  await expect(page.getByTestId("added-costs")).toContainText("$1,460.96");
+  await expect(page.getByTestId("cost-total")).toContainText(/\$41,46[0-9]\.[0-9]{2}/);
+  await page.getByTestId("loan-term").scrollIntoViewIfNeeded();
+  await expectNoOverlap(page);
+  await page.screenshot({ path: `${ARTIFACTS}/custom-tuition-calculation-1440x900.png` });
+  await page.getByTestId("stress-toggle").click();
+  await expect(page.getByTestId("stress-impact")).toContainText("does not change", {
+    timeout: 30_000,
+  });
+  await expect(page.getByTestId("stress-impact")).toContainText(
+    "Investments fell from $180,000 to $135,000.",
+  );
+  await expect(page.getByTestId("stress-impact")).toContainText("$90,000");
+  await expect(page.getByTestId("stress-impact")).toContainText("$67,500");
+  await expect(page.getByTestId("stress-impact")).toContainText("$1,460.96");
+  await expect(page.getByTestId("recommendation")).toContainText("borrowing");
+  await page.getByTestId("loan-calculation").locator("summary").click();
+  await expect(page.getByTestId("interest-formula")).toContainText("$1,460.96");
+  await expect(page.getByTestId("stress-note")).toHaveText(
+    "Investments fell from $180,000 to $135,000.",
+  );
+  await page.getByTestId("results-scroll").evaluate((element) => {
+    element.scrollTop = 0;
+  });
+  await expectBarClear(page);
+  const clipped = await page.getByTestId("stress-note").evaluate((element) => {
+    return (
+      element.scrollWidth > element.clientWidth + 1 ||
+      element.scrollHeight > element.clientHeight + 1
+    );
+  });
+  expect(clipped).toBe(false);
+  await expectNoOverlap(page);
+  await page.screenshot({ path: `${ARTIFACTS}/custom-tuition-drop-1440x900.png` });
 });
 
 test("Reset to defaults clears the saved edit and shows the plan", async ({ page }) => {

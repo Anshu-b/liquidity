@@ -3,6 +3,8 @@
  * Presets only fill inputs.
  */
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { annualRate, cents } from "@/lib/contracts";
+import { simpleInterestCents } from "@/lib/finance/money";
 import { analyzeCustomSituation } from "@/lib/custom/analyze";
 import {
   CUSTOM_MAX_BODY_CHARS,
@@ -36,6 +38,12 @@ function publicText(view: ReturnType<typeof viewOf>): string {
     view.recommendation,
     view.disclaimer,
     view.stressNote ?? "",
+    view.shock?.note ?? "",
+    view.shock?.investmentLine ?? "",
+    view.calculation?.term ?? "",
+    view.calculation?.methodNote ?? "",
+    view.calculation?.repayment ?? "",
+    ...(view.calculation?.draws.map((draw) => `${draw.label} ${draw.formula}`) ?? []),
     ...view.addedCosts.map((row) => row.label),
     ...view.flows.map((row) => row.label),
     ...view.alternatives.flatMap((row) => [row.title, row.reason]),
@@ -188,6 +196,26 @@ describe("custom situation planner", () => {
     );
     expect(`${view.targetLabel} ${view.headline}`).not.toMatch(/amount due/i);
     expect(view.alternatives.map((row) => row.title)).not.toContain(view.mixLabel);
+    expect(view.calculation?.method).toBe("simple");
+    expect(view.calculation?.months).toBe(6);
+    expect(view.calculation?.days).toBe(180);
+    expect(view.calculation?.interestCents).toBe(146_096);
+    expect(view.calculation?.draws).toEqual([
+      expect.objectContaining({
+        label: "Borrow against investments",
+        principalCents: 3_750_000,
+        apr: 0.079,
+        days: 180,
+        interestCents: 146_096,
+        formula: "$37,500 × 7.9% × 180/365 = $1,460.96",
+      }),
+    ]);
+    expect(view.calculation?.term).toContain("6 months");
+    expect(view.calculation?.term).toContain("180 days");
+    expect(view.calculation?.methodNote).toContain("simple interest");
+    expect(view.calculation?.repayment).toContain("does not schedule repayment");
+    expect(view.calculation?.repayment).toContain("paycheck");
+    expect(view.addedCosts.find((cost) => cost.label === "Interest")?.cents).toBe(146_096);
     expect(publicText(view)).not.toMatch(BANNED);
   });
 
@@ -324,14 +352,156 @@ describe("custom situation planner", () => {
     expect(dropped.netWorthCents).toBe(5_085_000);
     expect(dropped.stressActive).toBe(true);
     expect(dropped.recommendation).toBe(calm.recommendation);
+    expect(dropped.shock?.planChanged).toBe(false);
+    expect(dropped.shock?.investmentsBeforeCents).toBe(3_900_000);
+    expect(dropped.shock?.investmentsAfterCents).toBe(2_925_000);
+    expect(dropped.shock?.borrowingBeforeCents).toBe(1_750_000);
+    expect(dropped.shock?.borrowingAfterCents).toBe(1_312_500);
+    expect(dropped.shock?.note).toContain("doesn't use investments");
+    expect(dropped.shock?.note).toContain("Investments fell from $39,000 to $29,250.");
+    expect(dropped.shock?.note).toContain("does not draw the borrowing room");
+    expect(dropped.calculation).toBeNull();
 
     const situation = presetSituation("tuition");
+    const calmTuition = viewOf(situation);
     const stressed = viewOf(situation, 0.25);
     expect(stressed.stressActive).toBe(true);
-    expect(stressed.stressNote).toBeTruthy();
+    expect(stressed.shock?.planChanged).toBe(false);
+    expect(stressed.recommendation).toBe(calmTuition.recommendation);
+    expect(stressed.totalCents).toBe(calmTuition.totalCents);
+    expect(stressed.calculation?.interestCents).toBe(calmTuition.calculation?.interestCents);
+    expect(stressed.shock).toMatchObject({
+      investmentsBeforeCents: 18_000_000,
+      investmentsAfterCents: 13_500_000,
+      borrowingBeforeCents: 9_000_000,
+      borrowingAfterCents: 6_750_000,
+      planChanged: false,
+    });
+    expect(stressed.shock?.note).toContain("does not change");
+    expect(stressed.shock?.note).toContain("$180,000");
+    expect(stressed.shock?.note).toContain("$135,000");
+    expect(stressed.shock?.note).toContain("$90,000");
+    expect(stressed.shock?.note).toContain("$67,500");
+    expect(stressed.shock?.note).toContain("$1,460.96");
+    expect(stressed.shock?.investmentLine).toBe("Investments fell from $180,000 to $135,000.");
+    expect(stressed.stressNote).toBe(stressed.shock?.note);
     const encoded = encodeSituation(situation);
     expect(decodeSituation(encoded)?.expenses[0]?.id).toBe("expense-tuition");
     expect(decodeSituation("not-json")).toBeNull();
+  });
+
+  it("follows the form rate and the repayment length in the interest formula", () => {
+    const longer = presetSituation("tuition");
+    longer.advanced = { ...longer.advanced, repaymentMonths: 12 };
+    const year = viewOf(longer);
+    const principal = year.calculation?.draws[0]?.principalCents ?? 0;
+    expect(year.calculation?.months).toBe(12);
+    expect(year.calculation?.days).toBe(360);
+    expect(year.calculation?.interestCents).toBe(
+      simpleInterestCents(cents(principal), annualRate(0.079), 360),
+    );
+    expect(year.calculation?.draws[0]?.formula).toContain("360/365");
+
+    const pricier = presetSituation("tuition");
+    pricier.advanced = { ...pricier.advanced, securitiesApr: 0.1 };
+    const ten = viewOf(pricier);
+    const drawn = ten.calculation?.draws[0]?.principalCents ?? 0;
+    expect(ten.usesBorrowing).toBe(true);
+    expect(ten.calculation?.draws[0]?.apr).toBe(0.1);
+    expect(ten.calculation?.draws[0]?.formula).toContain("10%");
+    expect(ten.calculation?.interestCents).toBe(
+      simpleInterestCents(cents(drawn), annualRate(0.1), 180),
+    );
+  });
+
+  it("reprices a sale when investments are sold, and leaves property room unchanged", () => {
+    const sale = presetSituation("tuition");
+    sale.advanced = { ...sale.advanced, securitiesLtv: 0, propertyLtv: 0 };
+    const calm = viewOf(sale);
+    const dropped = viewOf(sale, 0.25);
+    expect(calm.usesSale).toBe(true);
+    expect(calm.addedCosts.find((cost) => cost.label === "Estimated tax")?.cents).toBe(457_031);
+    expect(dropped.addedCosts.find((cost) => cost.label === "Estimated tax")?.cents).toBe(421_875);
+    expect(dropped.shock?.planChanged).toBe(true);
+    expect(dropped.totalCents).not.toBe(calm.totalCents);
+    expect(dropped.shock?.investmentsBeforeCents).toBe(18_000_000);
+    expect(dropped.shock?.investmentsAfterCents).toBe(13_500_000);
+    expect(dropped.shock?.borrowingBeforeCents).toBeNull();
+    expect(dropped.shock?.note).toContain("The 25% drop changed this plan.");
+
+    const home = presetSituation("small");
+    home.checkingCents = 50_000;
+    home.savingsCents = 0;
+    home.cushionCents = 0;
+    home.cards = [];
+    home.paychecks = [];
+    home.otherInflows = [];
+    home.holdings = [
+      {
+        id: "holding-home",
+        type: "property",
+        name: "Home",
+        valueCents: 20_000_000,
+        costBasisCents: 20_000_000,
+        holdingPeriod: "long",
+        protect: false,
+      },
+    ];
+    home.advanced = { ...home.advanced, securitiesLtv: 0, propertyLtv: 0.6 };
+    home.expenses = [
+      {
+        id: "expense-roof",
+        kind: "one_time",
+        title: "Roof",
+        amountCents: 4_000_000,
+        dueDate: "2026-12-15",
+      },
+    ];
+    const calmHome = viewOf(home);
+    const droppedHome = viewOf(home, 0.25);
+    expect(calmHome.usesBorrowing).toBe(true);
+    expect(droppedHome.shock?.planChanged).toBe(false);
+    expect(droppedHome.shock?.investmentsBeforeCents).toBe(0);
+    expect(droppedHome.shock?.investmentsAfterCents).toBe(0);
+    expect(droppedHome.shock?.borrowingBeforeCents).toBe(12_000_000);
+    expect(droppedHome.shock?.borrowingAfterCents).toBe(12_000_000);
+    expect(droppedHome.shock?.note).toContain("does not reprice property");
+    expect(droppedHome.shock?.note).toContain("does not change");
+    expect(droppedHome.calculation?.interestCents).toBe(calmHome.calculation?.interestCents);
+  });
+
+  it("returns the same view every time for the same inputs", () => {
+    const situations = [
+      defaultSituation(),
+      presetSituation("small"),
+      presetSituation("tuition"),
+      presetSituation("impossible"),
+    ];
+    for (const situation of situations) {
+      for (const marketShock of [0, 0.25] as const) {
+        const first = analyzeCustomSituation({ situation, marketShock });
+        const second = analyzeCustomSituation({ situation, marketShock });
+        const third = analyzeCustomSituation({ situation, marketShock });
+        expect(second).toEqual(first);
+        expect(third).toEqual(first);
+        expect(first.ok).toBe(true);
+      }
+    }
+  });
+
+  it("shows the impossible bill's sale shrinking under the drop", () => {
+    const calm = viewOf(presetSituation("impossible"));
+    const dropped = viewOf(presetSituation("impossible"), 0.25);
+    expect(calm.shortfallCents).toBe(999_900_000);
+    expect(dropped.shortfallCents).toBe(999_907_500);
+    expect(dropped.shock?.planChanged).toBe(true);
+    expect(dropped.shock?.investmentsBeforeCents).toBe(30_000);
+    expect(dropped.shock?.investmentsAfterCents).toBe(22_500);
+    expect(dropped.shock?.borrowingBeforeCents).toBe(15_000);
+    expect(dropped.shock?.borrowingAfterCents).toBe(11_250);
+    expect(dropped.shock?.note).toContain("Investments fell from $300 to $225.");
+    expect(dropped.shock?.note).toContain("$112.50");
+    expect(publicText(dropped)).not.toMatch(BANNED);
   });
 });
 
