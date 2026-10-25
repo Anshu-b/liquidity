@@ -96,7 +96,15 @@ function DemoFrame({
           />
         ) : null}
         {model.section === "capital" ? (
-          <CapitalStudioSection capital={model.capital} dispatch={dispatch} />
+          <CapitalStudioSection
+            capital={model.capital}
+            dispatch={dispatch}
+            liquidation={{
+              personaId: model.personaId,
+              snapshotVersion: model.snapshotVersion,
+              netCashNeedCents: model.capital.amountCents,
+            }}
+          />
         ) : null}
         {model.section === "activity" ? (
           <ActivitySection activity={model.activity} dispatch={dispatch} />

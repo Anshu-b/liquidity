@@ -389,3 +389,74 @@ arithmetic is in `lib/finance/README.md`. No contract type was added.
     guardrail demo uses Jordan's existing holdings (`SCN-A`, `SCN-B`, `BTC`, `ETH`) plus synthetic
     fixtures in the unit tests. `LIQUIDITY_ENABLE_ASSET_POLICIES=false` passes an empty list into
     the engine and refuses policy mutations. The default, including an empty variable, is on.
+
+## Intelligent liquidation (A2)
+
+69. **The sale ranker consumes `EffectiveAssetRestrictions`.** `rankLiquidationCandidates` takes the
+    object `getEffectiveAssetRestrictions` already merged. It does not re-rank
+    `ASSET_RULE_PRECEDENCE`. Caps go through `applyHoldingCaps`. Chosen legs are checked with
+    `validateSaleLegs` against the same `AssetPolicy[]` that produced the object. Instrument keys
+    come from `canonicalInstrumentKey`. `LIQUIDITY_ENABLE_ASSET_POLICIES=false` omits saved policies
+    from that list, the same way plan generation does. A checkbox on the comparison is an
+    analysis-only policy for that request. It is not stored and it still applies when the flag is
+    off.
+
+70. **The sale search does not change `optimizeFunding`.** Lot bundles are a separate comparison.
+    Passing them into Jordan's ranker would move the $170 plan. The chosen funding plan stays the
+    one `optimizeFunding` already returns. Removing this feature does not change Alex's $1,519 /
+    $3,709 identities or the HELOC exclusion.
+
+71. **Loss offset is off unless the caller sets it.** Illustrative tax uses `applyRatio` on a
+    positive gain at the federal rate plus the state rate. With the default, a loss contributes 0
+    tax cash and does not reduce tax on another lot. `lossOffsetAssumed: true` nets gains and losses
+    inside each holding-period bucket and still floors the tax at 0. Missing basis makes that leg's
+    tax and net null, and the bundle's cost null, so it cannot win a lowest-tax ranking. The HTTP
+    route always sends the engine's 15% / 22% federal illustration, state rate 0, and loss offset
+    false. It does not accept tax rates from the browser.
+
+72. **Settlement is T+1 for securities and a separate calendar lag for crypto.** The trade date is
+    `asOfDate`, or the next business day when that date is not a business day. Stock, ETF, and bond
+    settlement is `addBusinessDays(tradeDate, equitySettlementBusinessDays)`. The scenario default
+    is 1. Crypto settlement is `addCalendarDays(tradeDate, cryptoAccessDays)`. The route uses 1
+    calendar day and says so. A leg whose `settleOn` is after `cashNeededOn` is rejected even when
+    the proceeds would cover the need. The route treats the request date as the obligation due date
+    and passes `businessDaysBefore(due, paymentBufferDays)` into the engine.
+
+73. **HHI and volatility use the documented factors.** HHI is `sum(mark^2) / sum(mark)^2` on
+    positive integer-cent marks, published to 6 decimal places. Missing or non-positive marks are
+    listed and left out. Equity, ETF, and bond volatility is the sample standard deviation of daily
+    log returns, times `sqrt(252)`. Crypto uses `sqrt(365)`. Variance divides by `n − 1`. Fewer than
+    20 log returns publishes null. A book that contains both calendars publishes per-asset
+    volatilities and withholds the combined number. The figure describes the supplied window. It is
+    not a forecast.
+
+74. **The search stops at 25 bundles.** Generation order is single-lot covers, three greedy orders
+    (lowest illustrative tax per dollar, largest mark, smallest mark), one proportional trim, then
+    50/50 splits of the four largest holdings. Duplicates are dropped. If nothing funds, one all-in
+    bundle is added so the shortfall is visible. Sort order is hard violations last, then
+    `POLICY_AVOID_SELLING` bundles, then the objective metric, then smaller overage, then fewer
+    legs, then the bundle id. Balanced score is
+    `0.50 * cost/need + 0.30 * HHI after + 0.20 * volatility after` when all three exist. Missing
+    volatility renormalizes the first two weights to 0.625 and 0.375. Missing cost or HHI leaves the
+    score null. The weights are printed on the candidate. They are a tradeoff, not an optimality
+    claim.
+
+75. **Pledged units are not sold, and line capacity is recomputed.** `collateralPledged` without a
+    `pledgedUnits` breakdown excludes the holding with `PLEDGED_NO_BREAKDOWN`. A known breakdown is
+    reserved from lots in `acquiredOn`, then lot id, order, before `applyHoldingCaps`. A pledged
+    holding with no confirmed policy would otherwise have a zero unencumbered cap. That blanket zero
+    is replaced with the unpledged remainder so the breakdown can be sold. A confirmed `never_sell`
+    or `min_units_held` cap is not lifted. After the modeled sale, capacity is
+    `floor(maxLtv × stressed remaining collateral)`. Crypto marks are omitted. Outstanding balance
+    above that capacity rejects the bundle with `COLLATERAL_SHORTFALL`. The route only passes a line
+    when it has a drawn balance or a pledged holding, so Jordan's unused securities line does not
+    veto a sale.
+
+76. **A2 prices are fixture marks.** Observations must use `provenance: "fixture"` and
+    `source: "scenario"` or `"manual_demo"`. Anything else throws `live_price_refused`. The route
+    copies each holding's unit price and observation timestamp, sets status `scenario`, and does not
+    call a vendor. `retrievedAt` echoes that timestamp because no fetch happened. Evidence status is
+    `scenario_only`, `partial`, or `unavailable`. Fees on the route are 0 fixed cents and 0 spread,
+    and the response says so. Volume is not turned into slippage. `saleLegsFromActions` stays on the
+    funding-plan path, where actions store cents. This comparison already has decimal quantities, so
+    it passes those quantities to `validateSaleLegs` directly.

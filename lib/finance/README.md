@@ -26,6 +26,7 @@ UI must not.
 | `enumerateFundingSources`       | `(input: ProjectionInput) => FundingSourceSet`                                                     | Usable sources and the instruments that were refused, with a sentence each.                                               |
 | `estimateCashCost`              | `(actions, horizonDays, context?) => CostBreakdown`                                                | Forgone yield, loan interest, illustrative tax, and card interest. `totalCents` is null when `context.infeasible` is set. |
 | `planSpecificLotSale`           | `(lot, quantity, unitPriceCents) => LotSale`                                                       | Proceeds, allocated basis, and gain. Throws `insufficient_lot` instead of clamping.                                       |
+| `rankLiquidationCandidates`     | `(input) => LiquidationRanking`                                                                    | At most 25 modeled sale bundles for one objective. Does not place an order. See `docs/liquidation.md`.                    |
 | `quantityForProceeds`           | `(unitPriceCents, targetProceedsCents, maxQuantity) => string`                                     | Largest quantity whose proceeds do not exceed the target.                                                                 |
 | `quoteExistingDraw`             | `(facility, principal, rate, days, marketDrop, collateral?, marksAlreadyStressed?) => BorrowQuote` | Interest and stressed capacity. Throws `over_limit` instead of clamping.                                                  |
 | `estimatePropertyValue`         | `(property) => Valuation`                                                                          | Estimate and equity. A missing scenario estimate stays null. The purchase price is not substituted.                       |
@@ -215,6 +216,21 @@ Binary search the largest as-of checking outflow such that a protected plan, usi
 savings above the savings floor, still has no floor breach. Sales and estimated lines are off. If
 checking is missing, stale, or unavailable, `amountCents` is null.
 
+## Liquidation comparison
+
+`rankLiquidationCandidates` builds at most 25 modeled sale bundles for one objective: lowest
+immediate cash cost, lower post-sale HHI, or the documented balanced weights. It takes the
+`EffectiveAssetRestrictions` object from `getEffectiveAssetRestrictions` and does not merge policies
+itself. Caps go through `applyHoldingCaps`. Chosen legs go through `validateSaleLegs`. It does not
+place an order and it does not change `optimizeFunding`. The design, formulas, settlement rule,
+pledge rule, and removal steps are in `docs/liquidation.md`.
+
+Prices are caller-supplied. This phase accepts fixture provenance only. Loss offset defaults off: a
+modeled loss adds no tax credit. Equity settlement is T+1 business days. Crypto uses its own
+calendar lag. HHI is the sum of squared positive marks. Volatility annualizes with `sqrt(252)` for
+stocks, ETFs, and bonds, and `sqrt(365)` for crypto. A mixed book does not publish a combined
+volatility.
+
 ## How to add a funding source
 
 1. Prefer an existing `FundingKind`. A new kind is a contract change: keep it minimal, put it in a
@@ -257,6 +273,9 @@ checking is missing, stale, or unavailable, `amountCents` is null.
 | `assetPolicyRules.ts`                      | Effective caps and sale-leg checks.           |
 | `strategies.ts`                            | Source list and exclusion sentences.          |
 | `taxLots.ts`, `borrow.ts`, `valuation.ts`  | Lot sales, line quotes, property values.      |
+| `liquidation.ts`                           | Lot bundles, settlement, three objectives.    |
+| `portfolioRisk.ts`                         | Herfindahl index on positive marks.           |
+| `marketMetrics.ts`                         | Annualized volatility from supplied closes.   |
 | `safeSpend.ts`                             | Protected-lane spend search.                  |
 | `baselines.ts`                             | The three naive plans the benchmark compares. |
 | `explain.ts`                               | Facts a narrator can quote.                   |

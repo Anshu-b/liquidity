@@ -1,0 +1,115 @@
+{
+  "note": "Synthetic liquidation cases for tests. These are not a customer's holdings. Prices and closes are scenario fixtures, never live quotes.",
+  "cases": {
+    "P11": {
+      "netCashNeedCents": 500000,
+      "asOfDate": "2026-10-24",
+      "cashNeededOn": "2026-12-21",
+      "holdings": [
+        {
+          "id": "conc",
+          "symbol": "CONC",
+          "assetKind": "stock",
+          "units": "800",
+          "unitPriceCents": 10000,
+          "basisCents": 7900000,
+          "acquiredOn": "2020-01-15"
+        },
+        {
+          "id": "gain",
+          "symbol": "GAIN",
+          "assetKind": "stock",
+          "units": "100",
+          "unitPriceCents": 10000,
+          "basisCents": 100000,
+          "acquiredOn": "2020-01-15"
+        },
+        {
+          "id": "other",
+          "symbol": "OTHER",
+          "assetKind": "stock",
+          "units": "100",
+          "unitPriceCents": 10000,
+          "basisCents": 1000000,
+          "acquiredOn": "2020-01-15"
+        }
+      ]
+    },
+    "P13": {
+      "netCashNeedCents": 300000,
+      "fixedFeeCents": 5000,
+      "holdings": [
+        {
+          "id": "gross",
+          "symbol": "GROSS",
+          "assetKind": "stock",
+          "units": "30",
+          "unitPriceCents": 10000,
+          "basisCents": 0,
+          "acquiredOn": "2020-01-15"
+        }
+      ]
+    },
+    "P14": {
+      "netCashNeedCents": 100000,
+      "basisUnavailableLotIds": ["thin-lot"],
+      "closeCount": 10,
+      "holdings": [
+        {
+          "id": "thin",
+          "symbol": "THIN",
+          "assetKind": "stock",
+          "units": "20",
+          "unitPriceCents": 10000,
+          "basisCents": 100000,
+          "acquiredOn": "2020-01-15",
+          "lotId": "thin-lot"
+        }
+      ]
+    },
+    "P15": {
+      "blocked": {
+        "netCashNeedCents": 100000,
+        "pledgedHoldingId": "pledged-block"
+      },
+      "breakdown": {
+        "netCashNeedCents": 100000,
+        "units": "100",
+        "pledgedUnits": "40",
+        "unitPriceCents": 10000,
+        "outstandingBalanceCents": 300000,
+        "maxLtv": 0.5,
+        "marketDrop": 0
+      },
+      "decline": {
+        "netCashNeedCents": 100000,
+        "units": "100",
+        "pledgedUnits": "40",
+        "unitPriceCents": 10000,
+        "outstandingBalanceCents": 400000,
+        "maxLtv": 0.5,
+        "marketDrop": 0.25
+      }
+    },
+    "P16": {
+      "asOfDate": "2026-10-23",
+      "cashNeededOn": "2026-10-23",
+      "laterDeadline": "2026-10-26",
+      "netCashNeedCents": 100000,
+      "equitySettlementBusinessDays": 1
+    },
+    "P17": {
+      "closeCount": 40,
+      "startDate": "2026-01-01",
+      "startCloseCents": 10000,
+      "netCashNeedCents": 100000
+    },
+    "P18": {
+      "netCashNeedCents": 180000,
+      "gainBasisCents": 50000,
+      "lossBasisCents": 150000,
+      "units": "10",
+      "unitPriceCents": 10000
+    }
+  }
+}
