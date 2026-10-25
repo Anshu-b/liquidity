@@ -119,7 +119,7 @@ describe("Jeronimo exploratory engine check", () => {
     expect(winner.actions.some((action) => action.sourceId === "jeronimo-lot-orch")).toBe(true);
     expect(winner.actions.some((action) => action.sourceId === "jeronimo-lot-drop")).toBe(true);
     expect(card.purchase?.method).toBe("credit_card");
-    expect(card.purchase?.paymentTiming.projectedPurchasePayableOn).toBe("2026-12-18");
+    expect(card.purchase?.paymentTiming.projectedPurchasePayableOn).toBe("2026-11-18");
     expect(card.strategy.excludedInstruments.some((row) => row.id === "jeronimo-nvda")).toBe(true);
 
     expect(unprotected.strategy.hypotheticalPlan.estimatedCostCents).toBe(5);
@@ -133,7 +133,7 @@ describe("Jeronimo exploratory engine check", () => {
     expect(debit.strategy.hypotheticalPlan.estimatedCostCents).toBeNull();
     expect(debit.purchase?.affordability).toBe("not_safely_funded");
 
-    expect(delayed.strategy.hypotheticalPlan.estimatedCostCents).toBe(5_915);
+    expect(delayed.strategy.hypotheticalPlan.estimatedCostCents).toBe(13_115);
     expect(raised.strategy.hypotheticalPlan.estimatedCostCents).toBe(7_115);
     expect(bigger.strategy.hypotheticalPlan.estimatedCostCents).toBe(15_515);
     expect(dropped.strategy.hypotheticalPlan.estimatedCostCents).toBe(1_899);
@@ -182,9 +182,10 @@ describe("Jeronimo exploratory engine check", () => {
     const costs = new Set(candidates.map((row) => row.costCents));
     expect(costs.has(cents(5_915))).toBe(true);
     expect(costs.has(cents(21_150))).toBe(true);
+    // Identical cash signatures collapse to one infeasible candidate.
     expect(
       candidates.filter((row) => row.status === "infeasible" && row.costCents === null),
-    ).toHaveLength(3);
+    ).toHaveLength(1);
     expect(decision.candidates.some((plan) => plan.id.includes("existing-line"))).toBe(false);
     expect(decision.candidates.some((plan) => plan.id.includes("hybrid"))).toBe(false);
   });
@@ -285,12 +286,14 @@ describe("Alex infeasible copy characterization", () => {
 
     expect(planned.plan.version).toBe(2);
     expect(planned.plan.status).toBe("infeasible");
-    expect(screen.autopilot.heading).toBe(INFEASIBLE_HEADLINE);
-    expect(screen.autopilot.heading).not.toMatch(/\bfunded\b/i);
+    expect(screen.autopilot.heading.startsWith(INFEASIBLE_HEADLINE)).toBe(true);
+    expect(screen.autopilot.heading).toContain("Lowest checking is $600.00");
+    expect(screen.autopilot.heading).toContain("$1,000.00 floor");
+    expect(screen.autopilot.heading).not.toMatch(/\b(funded|safe|approved)\b/i);
     expect(screen.autopilot.kicker).toBe("Plan v2 · infeasible");
     expect(reportLine.lowestCheckingCents).toBe(60_000);
     expect(reportLine.floorDetail).toBe("Floor $1,000.00.");
-    expect(reportLine.minProtectedCents).toBe(-159_000);
+    expect(reportLine.minProtectedCents).toBe(-39_000);
     expect(screen.autopilot.strategies).toHaveLength(3);
     expect(screen.autopilot.strategies.map((column) => column.title).sort()).toEqual([
       "Checking then savings",

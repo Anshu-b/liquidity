@@ -13,6 +13,7 @@ import {
   scenarioImpactSchema,
   type ProposedChange,
 } from "@/lib/contracts";
+import { jeronimoCardPurchase, jeronimoPersona } from "@/lib/demo/jeronimo/fixture";
 import { alexPersona } from "@/lib/demo/personas";
 import {
   evaluateScenarioImpact,
@@ -178,6 +179,51 @@ describe("T05 rapid responses", () => {
     expect(shouldApplyPreviewResponse("2", "2", 4, 4)).toBe(true);
     expect(shouldApplyPreviewResponse("2", "1", 4, 4)).toBe(false);
     expect(shouldApplyPreviewResponse("2", "2", 3, 4)).toBe(false);
+  });
+});
+
+describe("open card cycle", () => {
+  it("keeps a purchase on or before the close on that statement due date", () => {
+    const snapshot: ScenarioSnapshot = {
+      snapshotVersion: 1,
+      asOfDate: jeronimoPersona.asOfDate,
+      horizonDays: 60,
+      accounts: jeronimoPersona.accounts,
+      obligations: jeronimoPersona.obligations,
+      inflows: jeronimoPersona.inflows,
+      transactions: jeronimoPersona.transactions,
+      holdings: jeronimoPersona.holdings,
+      properties: jeronimoPersona.properties,
+      hypotheticalFacilities: jeronimoPersona.hypotheticalFacilities,
+    };
+    const impact = evaluateScenarioImpact(
+      snapshot,
+      [jeronimoCardPurchase],
+      jeronimoPersona.policy,
+      jeronimoPersona.asOfDate,
+    );
+    expect(impact.purchase?.applied).toBe(true);
+    expect(impact.purchase?.paymentTiming.existingStatementDueCents).toBe(38_000);
+    expect(impact.purchase?.paymentTiming.existingStatementUnchanged).toBe(true);
+    expect(impact.purchase?.paymentTiming.projectedPurchasePayableOn).toBe("2026-11-18");
+    expect(impact.purchase?.paymentTiming.timingConfidence).toBe("confirmed");
+    expect(impact.purchase?.immediate.debitCashDeltaCents).toBeUndefined();
+    expect(impact.assumptions.some((row) => row.id === "estimated-card-cycle-30-days")).toBe(false);
+    if (jeronimoCardPurchase.type !== "purchase") {
+      throw new Error("Jeronimo card purchase fixture is not a purchase change.");
+    }
+    const later = {
+      ...jeronimoCardPurchase,
+      purchase: { ...jeronimoCardPurchase.purchase, intendedPurchaseOn: isoDate("2026-10-29") },
+    };
+    const afterClose = evaluateScenarioImpact(
+      snapshot,
+      [later],
+      jeronimoPersona.policy,
+      jeronimoPersona.asOfDate,
+    );
+    expect(afterClose.purchase?.paymentTiming.projectedPurchasePayableOn).toBe("2026-12-18");
+    expect(afterClose.purchase?.paymentTiming.timingConfidence).toBe("estimated");
   });
 });
 

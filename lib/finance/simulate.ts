@@ -87,19 +87,27 @@ export function simulate(snapshot: EngineSnapshot, config: SimConfig): SimDay[] 
       checkingTrough = Math.min(checkingTrough, checkingBalance);
       savingsTrough = Math.min(savingsTrough, savingsBalance);
       labels.push(event.label);
-      if (checkingBalance < snapshot.policy.checkingFloorCents) {
-        breaches.push(`checking_floor:${date}:${event.id}`);
-      }
-      if (checkingBalance < 0) {
-        breaches.push(`negative_checking:${date}:${event.id}`);
-      }
-      if (savingsBalance < snapshot.policy.savingsFloorCents) {
-        breaches.push(`savings_floor:${date}:${event.id}`);
-      }
-      if (savingsBalance < 0) {
-        breaches.push(`negative_savings:${date}:${event.id}`);
-      }
+      recordFloorBreaches(
+        breaches,
+        date,
+        event.id,
+        checkingBalance,
+        savingsBalance,
+        snapshot.policy.checkingFloorCents,
+        snapshot.policy.savingsFloorCents,
+      );
     }
+    // A day with no event can still open under a floor. The trough is the
+    // balance, and feasibility already uses it. The forecast must say so too.
+    recordFloorBreaches(
+      breaches,
+      date,
+      "closing",
+      checkingTrough,
+      savingsTrough,
+      snapshot.policy.checkingFloorCents,
+      snapshot.policy.savingsFloorCents,
+    );
 
     rows.push({
       date,
@@ -246,6 +254,47 @@ function collectEvents(snapshot: EngineSnapshot, config: SimConfig): TimedEvent[
  * @returns True when the transaction should be ignored.
  * Side effects: none.
  */
+/**
+ * Records a reserve or negative-balance breach once per day and kind.
+ *
+ * @param breaches - Day list. Not duplicated when an earlier event already recorded the kind.
+ * @param date - Scenario date.
+ * @param sourceId - Event id, or `closing` when the day opened under the floor.
+ * @param checkingCents - Checking balance being tested, in cents.
+ * @param savingsCents - Savings balance being tested, in cents.
+ * @param checkingFloorCents - Policy floor, in cents.
+ * @param savingsFloorCents - Policy floor, in cents.
+ * Side effects: appends to `breaches`.
+ */
+function recordFloorBreaches(
+  breaches: string[],
+  date: IsoDate,
+  sourceId: string,
+  checkingCents: number,
+  savingsCents: number,
+  checkingFloorCents: number,
+  savingsFloorCents: number,
+): void {
+  if (
+    checkingCents < checkingFloorCents &&
+    !breaches.some((row) => row.startsWith(`checking_floor:${date}:`))
+  ) {
+    breaches.push(`checking_floor:${date}:${sourceId}`);
+  }
+  if (checkingCents < 0 && !breaches.some((row) => row.startsWith(`negative_checking:${date}:`))) {
+    breaches.push(`negative_checking:${date}:${sourceId}`);
+  }
+  if (
+    savingsCents < savingsFloorCents &&
+    !breaches.some((row) => row.startsWith(`savings_floor:${date}:`))
+  ) {
+    breaches.push(`savings_floor:${date}:${sourceId}`);
+  }
+  if (savingsCents < 0 && !breaches.some((row) => row.startsWith(`negative_savings:${date}:`))) {
+    breaches.push(`negative_savings:${date}:${sourceId}`);
+  }
+}
+
 function isDuplicateCardPayment(transaction: Transaction, snapshot: EngineSnapshot): boolean {
   if (transaction.kind !== "card_payment") {
     return false;

@@ -3,6 +3,7 @@
  * Amounts are integer cents. The sample bodies are not engine results.
  */
 import { describe, expect, it } from "vitest";
+import { runJeronimoShellAnalysis } from "@/app/api/_lib/analyzeFunding";
 import { fundingAnalysisSchema } from "@/lib/contracts/fundingAnalysis";
 import { JERONIMO_PURCHASE_CENTS, jeronimoPersona } from "@/lib/demo/jeronimo/fixture";
 import {
@@ -98,6 +99,38 @@ describe("Jeronimo analysis application", () => {
     expect(statusLabel(applied.view)).not.toMatch(/\bfunded\b/i);
     expect(shouldAnimateAsFeasible(applied.view)).toBe(false);
     expect(applied.view.candidates.every((row) => !row.recommended)).toBe(true);
+  });
+
+  it("applies the engine shell response and does not call an infeasible plan funded", () => {
+    const requestId = "22222222-2222-4222-8222-222222222222";
+    const body = runJeronimoShellAnalysis(
+      { protectNvda: true, marketShock: 0, requestId },
+      "req_x",
+    );
+    const applied = applyAnalysisResult({
+      aborted: false,
+      callRequestId: requestId,
+      latestRequestId: requestId,
+      body,
+    });
+    expect(applied.status).toBe("applied");
+    if (applied.status !== "applied") return;
+    expect(applied.view.planStatus).toBe(body.analysis.status);
+    expect(applied.view.raw.recommendedCandidateId).toBe(body.analysis.recommendedCandidateId);
+    expect(statusLabel(applied.view)).not.toMatch(/\b(funded|safe|approved)\b/i);
+
+    const debit = runJeronimoShellAnalysis({ checkout: "debit", requestId }, "req_x");
+    const debitApplied = applyAnalysisResult({
+      aborted: false,
+      callRequestId: requestId,
+      latestRequestId: requestId,
+      body: debit,
+    });
+    expect(debitApplied.status).toBe("applied");
+    if (debitApplied.status !== "applied") return;
+    expect(debitApplied.view.infeasible).toBe(true);
+    expect(shouldAnimateAsFeasible(debitApplied.view)).toBe(false);
+    expect(statusLabel(debitApplied.view)).not.toMatch(/\bfunded\b/i);
   });
 
   it("applies a body that omits requestId when the call is still current", () => {

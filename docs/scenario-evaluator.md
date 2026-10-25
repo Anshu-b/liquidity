@@ -107,11 +107,13 @@ Credit card (`paymentMethod: "credit_card"`):
 - Checking does not move on the purchase date.
 - The issued `credit_card_statement` amounts are not increased. `existingStatementUnchanged` is
   true.
-- A purchase on or before `statementCloseDate`, when no statement is issued yet and `dueDate`
-  exists, is payable on that due date.
-- Otherwise, if `dueDate` exists, the purchase is payable `30` calendar days after that due date.
-  Assumption id `estimated-card-cycle-30-days`, verification `estimated`. That length is not a
-  statement term from the issuer.
+- A purchase on or before `statementCloseDate` is payable on that cycle's `dueDate`, including when
+  an unpaid statement balance already exists. The issued balance is not increased. The new charge is
+  a separate obligation on the same due date. Timing confidence is `confirmed`.
+- A purchase after the close, or a card with no close date and an existing statement, is payable
+  `30` calendar days after `dueDate`. Assumption id `estimated-card-cycle-30-days`, verification
+  `estimated`. That length is not a statement term from the issuer. A card with no close date and no
+  issued statement uses the stored due date with confidence `estimated`.
 - If `dueDate` is missing, no repayment date is invented. Warning `card_due_date_unknown`. Timing
   confidence is `unknown`.
 - `gracePeriodAssumed: true` does not add interest to the cash forecast. A missing flag does not
