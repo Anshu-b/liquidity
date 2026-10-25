@@ -1155,9 +1155,23 @@ arithmetic is in `lib/finance/README.md`. No contract type was added.
      `screen="custom"`. On Jeronimo the card is fixed in the right gutter, off the balance bars. On
      Ishayu and the custom sandbox the card sits in the header under Connect Chrome extension, so
      the page moves down instead of sitting under the card. At 1440×900 it stays off the balance
-     bars, the diagram nodes, the strategy cards, and the funding line. The expiry reads
-     `Expires in N min.` A failed copy is muted helper text. Jeronimo and Ishayu do not mount a
-     floating persona switch. The header switch on the custom sandbox stays. Reset to defaults
-     clears the saved edit and plans the preset again, including the name Judge and checking of
-     $8,500. The landing illustration shows whole dollars, and its caption says it uses fictional
-     sample numbers. `app/favicon.ico` answers `/favicon.ico`.
+     bars, the diagram nodes, the strategy cards, the funding line, the snapshot chips, and the
+     header persona switch. The expiry reads `Expires in N min.` A failed copy is muted helper
+     text. Jeronimo and Ishayu do not mount a floating persona switch. Ishayu's switch sits in the
+     studio header beside Details and Reset. The header switch on the custom sandbox stays. Reset
+     to defaults clears the saved edit and plans the preset again, including the name Judge and
+     checking of $8,500. The landing illustration shows whole dollars, and its caption says it uses
+     fictional sample numbers. `app/favicon.ico` answers `/favicon.ico`.
+
+141. **Ishayu's stressed balance chips use the optimizer's sale marks.** `Simulate 25% market drop`
+     sends the same `stressMarketDrop: 0.25` the ranking already uses. The Stocks and Crypto chips
+     then show the sum of `enumerateFundingSources` lot values for that input, and the note reads
+     `after 25% drop`. Clear runs the unstressed input again and restores the seed balances. Those
+     notes read `two purchases` and `sample prices`. A lock is not applied to the chip sum, so
+     protecting a symbol does not pretend the account disappeared. Checking, savings, and home
+     equity stay on their seed figures. The securities-line chip shows available credit at today's
+     marks. Under the drop it shows the same borrowing room the banner quotes, `capacityAfterCents`
+     from `quoteExistingDraw`, and Clear restores available credit. The banner says that room drops
+     from the earlier figure to the stressed one. The persona switch sits in the studio header
+     beside Details and Reset. No funding formula changed. Balances stay whole dollars. Costs and
+     taxes still show cents.

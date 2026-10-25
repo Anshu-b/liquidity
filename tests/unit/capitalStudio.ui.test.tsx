@@ -5,7 +5,10 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CapitalStudio } from "@/components/capital-studio/CapitalStudio";
+import { usd, usdWhole } from "@/components/capital-studio/money";
 import { analyzeCapitalStudio } from "@/lib/demo/capitalStudio/analyze";
+import { jordanPersona } from "@/lib/demo/personas";
+import { saleMarkCents } from "./support";
 
 function jsonResponse(body: unknown): Response {
   return new Response(JSON.stringify(body), {
@@ -166,7 +169,8 @@ describe("Capital Studio screen", () => {
     );
     const banner = container.querySelector("[data-testid='stress-banner']")?.textContent ?? "";
     expect(banner).toContain("Reranked to the $0.00 mix");
-    expect(banner).toContain("Borrowing room $60,000 → $54,375");
+    expect(banner).toContain("Borrowing room drops from $60,000 to $54,375.");
+    expect(banner).not.toContain("→");
     const recommended = container.querySelector("[role='radio'][aria-checked='true']");
     expect(recommended?.getAttribute("data-spec")).toBe("cash-and-tax-lot-sale");
     expect(recommended?.textContent).toContain("$0.00");
@@ -179,15 +183,79 @@ describe("Capital Studio screen", () => {
       container.querySelector("[data-testid='funding-diagram']")?.getAttribute("data-funded"),
     ).toBe("true");
     expect(container.textContent).not.toContain("Cash on hand only");
+    const brokerage = jordanPersona.accounts.find((account) => account.kind === "brokerage");
+    const cryptoAccount = jordanPersona.accounts.find((account) => account.kind === "crypto");
+    const stockChip = container.querySelector(`[data-snapshot="${brokerage?.id}"]`);
+    const cryptoChip = container.querySelector(`[data-snapshot="${cryptoAccount?.id}"]`);
+    const stockText = stockChip?.textContent?.replace(/\s+/g, " ") ?? "";
+    const cryptoText = cryptoChip?.textContent?.replace(/\s+/g, " ") ?? "";
+    expect(stockText).toContain(
+      `Stocks ${usdWhole(saleMarkCents(jordanPersona, "sell_security", true))} · after 25% drop`,
+    );
+    expect(cryptoText).toContain(
+      `Crypto ${usdWhole(saleMarkCents(jordanPersona, "sell_crypto", true))} · after 25% drop`,
+    );
+    expect(stockText).not.toMatch(/\$[\d,]+\.\d{2}/);
+    expect(cryptoText).not.toMatch(/\$[\d,]+\.\d{2}/);
+    expect(stockText).not.toContain("two purchases");
+    expect(cryptoText).not.toContain("sample prices");
+    const stressedStudio = analyzeCapitalStudio({ marketShockPct: -25 });
+    expect(stressedStudio.ok).toBe(true);
+    if (!stressedStudio.ok) return;
+    const stressedLine = stressedStudio.studio.snapshot.find(
+      (row) => row.label === "Securities line",
+    );
+    expect(stressedLine?.amountCents).toBe(stressedStudio.studio.stress.capacityAfterCents);
+    const lineText =
+      container
+        .querySelector(`[data-snapshot="${stressedLine?.id}"]`)
+        ?.textContent?.replace(/\s+/g, " ") ?? "";
+    expect(lineText).toContain(
+      `Securities line ${usdWhole(stressedLine?.amountCents ?? 0)} available`,
+    );
+    expect(lineText).toContain("$54,375 available");
+
     await act(async () => {
       container
-        .querySelector<HTMLButtonElement>("[data-testid='reset-studio']")
+        .querySelector<HTMLButtonElement>("[data-testid='stress-toggle']")
         ?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
     });
     await flush();
+    const restoredStocks =
+      container
+        .querySelector(`[data-snapshot="${brokerage?.id}"]`)
+        ?.textContent?.replace(/\s+/g, " ") ?? "";
+    const restoredCrypto =
+      container
+        .querySelector(`[data-snapshot="${cryptoAccount?.id}"]`)
+        ?.textContent?.replace(/\s+/g, " ") ?? "";
     expect(container.querySelector("[data-testid='stress-toggle']")?.textContent).toContain(
       "Simulate 25% market drop",
     );
+    expect(restoredStocks).toContain(
+      `Stocks ${usdWhole(saleMarkCents(jordanPersona, "sell_security", false))} · two purchases`,
+    );
+    expect(restoredCrypto).toContain(
+      `Crypto ${usdWhole(saleMarkCents(jordanPersona, "sell_crypto", false))} · sample prices`,
+    );
+    expect(restoredStocks).not.toContain("after 25% drop");
+    expect(restoredCrypto).not.toContain("after 25% drop");
+    const calmStudio = analyzeCapitalStudio({});
+    expect(calmStudio.ok).toBe(true);
+    if (!calmStudio.ok) return;
+    const calmLine = calmStudio.studio.snapshot.find((row) => row.label === "Securities line");
+    const restoredLine =
+      container
+        .querySelector(`[data-snapshot="${calmLine?.id}"]`)
+        ?.textContent?.replace(/\s+/g, " ") ?? "";
+    expect(calmLine?.amountCents).toBe(
+      jordanPersona.accounts.find((account) => account.kind === "line_of_credit")
+        ?.availableCreditCents,
+    );
+    expect(restoredLine).toContain(
+      `Securities line ${usdWhole(calmLine?.amountCents ?? 0)} available`,
+    );
+    expect(restoredLine).not.toContain("$54,375");
     expect(container.textContent).toContain("$1,873.97");
   });
 
@@ -247,5 +315,45 @@ describe("Capital Studio screen", () => {
     expect(container.querySelector("[data-spec='existing-line']")?.textContent).toContain(
       "$1,873.97",
     );
+  });
+
+  it("labels each option cost and does not call a drawn line undrawn", async () => {
+    await act(async () => {
+      root.render(<CapitalStudio />);
+    });
+    await flush();
+    const result = analyzeCapitalStudio({});
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    const recommended = result.studio.strategies.find((strategy) => strategy.recommended);
+    expect(
+      recommended?.sources.some((source) => source.kind === "credit" && source.amountCents > 0),
+    ).toBe(true);
+    const checked = container.querySelector("[role='radio'][aria-checked='true']");
+    expect(checked?.getAttribute("data-spec")).toBe(recommended?.specId);
+    expect(checked?.textContent).toMatch(/Estimated cost/);
+
+    const featured = result.studio.strategies.filter((strategy) =>
+      result.studio.featuredSpecIds.includes(strategy.specId),
+    );
+    expect(featured.length).toBeGreaterThan(0);
+    for (const strategy of featured) {
+      const cost = container.querySelector(
+        `[data-spec="${strategy.specId}"] [data-testid="strategy-cost"]`,
+      );
+      expect(cost?.textContent).toContain("Estimated cost");
+      expect(strategy.costCents).not.toBeNull();
+      if (strategy.costCents !== null) expect(cost?.textContent).toContain(usd(strategy.costCents));
+      expect(cost?.textContent).not.toMatch(/\d{5,}/);
+    }
+
+    const line = result.studio.snapshot.find((row) => row.label === "Securities line");
+    expect(line?.amountCents).not.toBeNull();
+    const chip = container.querySelector(`[data-snapshot="${line?.id}"]`);
+    const chipText = chip?.textContent?.replace(/\s+/g, " ") ?? "";
+    expect(chipText).toContain(`${usdWhole(line?.amountCents ?? 0)} available`);
+    expect(chipText).toContain(line?.note ?? "");
+    expect(chipText.toLowerCase()).not.toContain("not drawn");
+    expect(container.textContent?.toLowerCase()).not.toContain("not drawn");
   });
 });
