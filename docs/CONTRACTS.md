@@ -404,3 +404,23 @@ Convex documents use `accountId` where the domain type says `id`, because `_id` 
 layer maps the column back to `id` before it returns a `FinancialAccount`. Session-scoped tables add
 `sessionId`. The domain account type does not have `sessionId`. The engine stays session-agnostic.
 The handler does not.
+
+## Strategy comparison
+
+`StrategyComparison` is additive. `FundingPlan` is unchanged, so `CONTRACT_SCHEMA_VERSION` stays
+`2026-10-24.1`. `createPlanResponseSchema.comparison` is optional. When it is present, `eligible`
+holds at most five ranked candidates and `rejected` holds the rest. `reasonCodes` are
+`blocked_by_policy`, `insufficient_liquidity`, `settlement_too_late`, `unapproved_credit`,
+`unfavorable_cost`, `portfolio_risk`, and `insufficient_data`. `costBreakdown` values are cents and
+sum to `estimatedCostCents` when that total is non-null. `facts` are deterministic sentences. A
+model may rephrase them and must not add a dollar amount. `US_EQUITY:NVDA` cannot appear on an
+eligible row. When `eligible` is empty, `headline` is `No feasible strategy under these constraints`
+and `recommendedId` is null.
+
+## Activity feed
+
+`GET /api/activity` returns `ActivityFeedResponse`: `events`, `nextCursor`, `snapshotVersion`, and
+`requestId`. Events are oldest first. `eventType` is the stored audit name. `title` is a label.
+`tone` is `recorded`, `pending`, `failed`, or `denied`. `externalReference` is present only when a
+provider run stored one. `details` is a flat record of strings, numbers, booleans, and null. It does
+not carry `result.text`, an email, or a secret. The route is read-only.
