@@ -55,7 +55,7 @@ const ENGINE = [
   },
   {
     title: "Constraints",
-    body: "The protected lane skips inflows that are not verified. Hypothetical credit and property equity stay out. A sale that does not match a verified holding is refused before approval. The engine never calls a bank. Browser execute is rejected. A transfer is posted only after Nessie returns a live reference.",
+    body: "The protected lane skips inflows that are not verified. Hypothetical credit and property equity stay out. A sale that does not match a verified holding is refused before approval. The engine never calls a bank. Browser execute is rejected. Approval records a decision, and no money moves.",
   },
   {
     title: "Ranking",
@@ -66,7 +66,6 @@ const ENGINE = [
 const ADAPTERS = [
   ["Claude", "Explains the stored plan. Cannot choose it."],
   ["CREAO", "Proposes a recovery. The engine recomputes it."],
-  ["Nessie", "Sandbox read and transfer. Posted only with a live reference."],
   ["Alpaca", "Daily bars for volatility, and only when the gate is open."],
 ] as const;
 
@@ -143,7 +142,7 @@ export function ArchitectureSection() {
             >
               Called by routes, not by the engine
             </p>
-            <ul className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <ul className="mt-3 grid gap-3 sm:grid-cols-3">
               {ADAPTERS.map(([name, detail]) => (
                 <li key={name} className="min-w-0">
                   <p data-check-overlap="" className="text-sm font-semibold text-ink">

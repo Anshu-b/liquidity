@@ -72,7 +72,7 @@ export default function HowBuiltPage() {
           What we used
         </h2>
         <p data-check-overlap="" className="mt-4 max-w-3xl text-base leading-relaxed text-muted">
-          Six products show up in the code or in the design file the screens were built from. Each
+          Five products show up in the code or in the design file the screens were built from. Each
           card is a call site.
         </p>
         <div className="mt-8 space-y-5">

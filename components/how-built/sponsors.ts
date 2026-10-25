@@ -74,24 +74,6 @@ const SPONSORS: readonly SponsorProfile[] = [
       "Supabase would give Postgres, and Firebase a similar document model. We gave up SQL joins. No deployment URL means an in-memory gateway, not Convex cloud.",
   },
   {
-    id: "nessie",
-    name: "Capital One Nessie",
-    path: "Sandbox bank",
-    logo: {
-      src: "/sponsors/capital-one.svg",
-      alt: "Capital One logo",
-      width: 418,
-      height: 150,
-    },
-    accent: "#013d5b",
-    why: "The demo needs a bank sandbox that can read accounts and accept a transfer, without linking a real bank.",
-    fit: "A transfer is posted only when the sandbox returns a live result and a provider reference. Fixture activity is not copied into the ledger. The browser is not allowed to call execute.",
-    where:
-      "lib/providers/nessie calls api.nessieisreal.com. app/api/_lib/nessieLedger.ts counts a transfer as posted only when it is live, posted, and has a provider reference. Browser approval in app/api/_lib/actions.ts records NESSIE_NOT_CONFIGURED and does not post. Jeronimo's dinner demo does not send a transfer.",
-    tradeoff:
-      "Plaid covers real institutions. We gave that up on purpose. Nessie stays a sandbox, and missing credentials or seeded account ids keep reads on the fixture.",
-  },
-  {
     id: "alpaca",
     name: "Alpaca",
     path: "POST /api/liquidation",
