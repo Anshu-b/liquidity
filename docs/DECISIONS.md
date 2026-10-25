@@ -950,7 +950,36 @@ arithmetic is in `lib/finance/README.md`. No contract type was added.
      not buy, transfer, or sell, and it still does not read login, card, address, CVV, or password
      fields. This change does not edit `app/api` or `lib/finance`.
 
-126. **A shortfall before the earliest settlement is repaired later and still infeasible.** An
+## Jeronimo motion (Agent F)
+
+126. **Jeronimo motion reads `FundingAnalysis` and animates with `framer-motion`.** Agent F owns
+     `components/jeronimo/flow`, `components/jeronimo/analysis`, `components/jeronimo/timeline`,
+     `components/jeronimo/twist`, `components/jeronimo/motion`, and `tests/unit/jeronimo`. The shell
+     mounts those components. There is no fourth page. The view imports
+     `@/lib/contracts/fundingAnalysis` directly, as that module requires. It is not re-exported from
+     `@/lib/contracts`. The components do not recompute tax, yield, feasibility, or a balance.
+     `needs_approval` is a real plan that still needs a person. It is not drawn as funded or
+     approved. An empty `timeline.withPlan` is infeasible and never receives success emphasis. A
+     flow from a `holding` with `phase: "checkout"` is not drawn. Animation imports `framer-motion`,
+     which is already a dependency. Do not add the `motion` package for `motion/react`. The count
+     tween uses `MOTION.countMs`. The diagram does not read `debug`.
+
+127. **Checkout and later are different geometries.** Checkout paths are solid forest curves in the
+     upper band and are only the card or debit purchase. Later paths use the lower gutter, copper,
+     then a dash, and the label `Later · {date}`. The accessible name for a later path contains "not
+     at checkout". A locked node draws a lock, and every path that touches it is omitted.
+     `allowsSuccessEmphasis` is true only when `status` is `feasible`, the candidate is feasible,
+     its id is `recommendedCandidateId`, and `withPlan` is non-empty.
+     `prefers-reduced-motion: reduce` renders the final state. Reveal delays stay under 1.5 seconds.
+
+128. **The Jeronimo shell slots render the motion components from the latest analysis.**
+     `CapitalFlowSlot`, `AnalysisSceneSlot`, and `ForecastTimelineSlot` stay idle until
+     `fundingAnalysis` is a parsed response. They then mount `CapitalFlowDiagram`,
+     `AnalysisSequence`, and `ForecastTimeline`. `previousFundingAnalysis` is the previous applied
+     payload, and `TwistTransition` reads that pair on disrupt and reoptimize. A pending request
+     keeps the last payload. It does not invent a percent or a plan. Reduced motion still snaps.
+
+129. **A shortfall before the earliest settlement is repaired later and still infeasible.** An
      upcoming bill on the as-of date can drop checking under the floor before savings can settle
      (Saturday 2026-10-24 expense, earliest savings credit Tuesday 2026-10-27). Those cents are
      scheduled onto the first settleable date instead of being dropped, which had left checking at
@@ -964,14 +993,14 @@ arithmetic is in `lib/finance/README.md`. No contract type was added.
      is that headline. Alex $1,519 / $3,709 and Jordan's $170 are unchanged. No contract field was
      added.
 
-127. **An open card cycle keeps its due date.** `cardPayable` used `dueDate + 30` whenever an unpaid
+130. **An open card cycle keeps its due date.** `cardPayable` used `dueDate + 30` whenever an unpaid
      statement obligation existed, so Jeronimo's 2026-10-26 purchase (close 2026-10-28) was payable
      2026-12-18. A purchase on or before `statementCloseDate` is now payable on that cycle's due
      date, 2026-11-18. The issued statement amount is still not increased. A purchase after the
      close, and Alex's card with no `statementCloseDate`, still use the previous rule. The $1,519
      and $3,709 identities do not move.
 
-128. **Funding analysis is a read-only view of the same draft.** `buildFundingAnalysis` and
+131. **Funding analysis is a read-only view of the same draft.** `buildFundingAnalysis` and
      `analyzeFunding` in `lib/finance/fundingAnalysis.ts` rank `optimizeFunding` on the books
      `scenarioOptimizeInputs` already built for `evaluateScenarioImpact`. They do not price a second
      tax and they do not store a plan. `POST /api/analyze` loads the Jeronimo fixture on the server.

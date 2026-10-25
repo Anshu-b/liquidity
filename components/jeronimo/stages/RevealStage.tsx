@@ -8,7 +8,9 @@
 import type { FundingAnalysis } from "@/lib/contracts/fundingAnalysis";
 import { CountUpMoney } from "@/components/motion";
 import { Badge } from "@/components/ui";
+import { AnalysisSequence } from "@/components/jeronimo/analysis/AnalysisSequence";
 import { CapitalFlowSlot, type EngineSelection } from "@/components/jeronimo/shell/slots";
+import { TwistTransition } from "@/components/jeronimo/twist/TwistTransition";
 import {
   plainDollars,
   shouldAnimateAsFeasible,
@@ -27,11 +29,13 @@ import {
 export function RevealStage({
   view,
   analysis,
+  previous,
   change,
   onSelect,
 }: {
   view: RecommendationView | null;
   analysis: FundingAnalysis | null;
+  previous: FundingAnalysis | null;
   change: PlanChange | null;
   onSelect: (selection: EngineSelection) => void;
 }) {
@@ -53,6 +57,7 @@ export function RevealStage({
       data-testid="reveal-stage"
     >
       <div className="min-h-0">
+        {previous && analysis ? <TwistTransition previous={previous} next={analysis} /> : null}
         {change ? <ChangeNote change={change} /> : null}
         <div className="flex items-center gap-2">
           <Badge tone={view.infeasible ? "danger" : view.approvalRequired ? "risk" : "positive"}>
@@ -102,8 +107,15 @@ export function RevealStage({
         )}
         {view.why ? <p className="mt-4 max-w-xl text-sm text-ink">{view.why}</p> : null}
       </div>
-      <div className="flex min-h-0 flex-col gap-3">
-        <CandidateList view={view} />
+      <div className="flex min-h-0 flex-col gap-3 overflow-auto">
+        {analysis ? (
+          <AnalysisSequence
+            analysis={analysis}
+            onSelect={(id) => onSelect({ id, kind: "candidate" })}
+          />
+        ) : (
+          <CandidateList view={view} />
+        )}
         <CapitalFlowSlot analysis={analysis} onSelect={onSelect} />
       </div>
     </div>
