@@ -527,6 +527,7 @@ function merchantStatement(node: FundingAnalysisNode, analysis: FundingAnalysis)
 
 function visibleNodeName(node: FundingAnalysisNode, analysis: FundingAnalysis): string {
   if (merchantStatement(node, analysis)) return "Card statement";
+  if (node.kind === "purchase") return purchaseCaption(node.label);
   return holdingCaption(node);
 }
 
@@ -535,7 +536,14 @@ function spokenNodeName(node: FundingAnalysisNode, analysis: FundingAnalysis): s
     const due = statementDue(analysis);
     return due ? `Card statement (${due})` : "Card statement";
   }
+  if (node.kind === "purchase") return node.label;
   return visibleNodeName(node, analysis);
+}
+
+/** Visible purchase title. The full merchant stays on the accessible name. */
+function purchaseCaption(label: string): string {
+  if (label === "BJ's Restaurant & Brewhouse") return "BJ's Brewhouse";
+  return label;
 }
 
 function nodeDetail(node: FundingAnalysisNode, analysis: FundingAnalysis): string | null {

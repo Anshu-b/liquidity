@@ -39,7 +39,7 @@ const nodes = [
   {
     id: "party-purchase",
     kind: "purchase",
-    label: "Party supplies",
+    label: "Group dinner for about 10",
     locked: false,
     balanceCents: 240_000,
   },
@@ -270,7 +270,7 @@ function frame(
   return fundingAnalysisSchema.parse({
     asOfDate: "2026-10-24",
     purchaseAmountCents: 240_000,
-    merchant: "BJ's Wholesale Club",
+    merchant: "BJ's Restaurant & Brewhouse",
     status,
     recommendedCandidateId,
     candidates,

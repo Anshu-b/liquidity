@@ -135,7 +135,7 @@ describe("Jeronimo exploratory engine check", () => {
     const party: Obligation = {
       id: "jeronimo-party-statement",
       type: "credit_card_statement",
-      title: "BJ's party",
+      title: "BJ's dinner",
       amountCents: cents(240_000),
       dueDate: isoDate("2026-12-18"),
       status: "upcoming",

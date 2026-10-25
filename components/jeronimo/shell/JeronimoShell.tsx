@@ -1,12 +1,13 @@
 /**
  * @module
  * Fixed single-screen shell for the Jeronimo story.
- * Jordan's Capital Studio stays one link away. The marketing footer stays underneath.
+ * Ishayu's Capital Studio and the editable sandbox are one switch away.
+ * The marketing footer stays underneath.
  */
 "use client";
 
-import Link from "next/link";
 import { useEffect, type KeyboardEvent as ReactKeyboardEvent } from "react";
+import { DemoSwitcher } from "@/components/demo/DemoSwitcher";
 import { ExtensionConnect } from "@/components/demo/ExtensionConnect";
 import { Button } from "@/components/ui";
 import { DeveloperDrawer } from "@/components/jeronimo/shell/DeveloperDrawer";
@@ -79,9 +80,7 @@ export function JeronimoShell({ demo }: { demo: JeronimoController }) {
           <StageRail stage={demo.stage} onSelect={demo.goTo} />
         </div>
         <div className="flex shrink-0 items-center gap-3 text-sm">
-          <Link href="/demo?persona=ishayu" className="text-muted">
-            Ishayu
-          </Link>
+          <DemoSwitcher current="jeronimo" />
           <Button variant="secondary" data-testid="reset-demo" onClick={demo.reset}>
             Reset demo
           </Button>

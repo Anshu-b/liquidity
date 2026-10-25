@@ -11,9 +11,24 @@ test("problem, reset, and one fictional disclosure", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/demo");
   await expect(page.getByTestId("problem-headline")).toHaveText(
-    "Jeronimo has $18,500 invested. So why can't he comfortably pay for a $2,400 party?",
+    "Jeronimo has $18,500 invested. So why can't he comfortably pay for a $2,400 group dinner?",
   );
   await expect(page.getByTestId("fictional-demo")).toHaveCount(1);
+  const switcher = page.getByTestId("demo-switcher");
+  await expect(switcher.getByRole("link", { name: "Jeronimo" })).toHaveAttribute(
+    "aria-current",
+    "page",
+  );
+  await expect(switcher.getByRole("link", { name: "Ishayu" })).toHaveAttribute(
+    "href",
+    "/demo?studio=ishayu",
+  );
+  await expect(switcher.getByRole("link", { name: "Your situation" })).toHaveAttribute(
+    "href",
+    "/demo?studio=custom",
+  );
+  await expect(page.getByTestId("jeronimo-stage")).not.toContainText("Wholesale");
+  await expect(page.getByTestId("jeronimo-stage")).not.toContainText(/\bparty\b/i);
   await page.getByTestId("stage-stress").click();
   await expect(page.getByTestId("jeronimo-stage")).toHaveAttribute("data-stage", "stress");
   await page.getByTestId("reset-demo").click();
@@ -372,8 +387,8 @@ test("stress test unlocks NVIDIA and keeps the diagram with the plan", async ({ 
   await expect(page.getByTestId("plan-change")).toHaveCount(0);
   await expect(page.getByTestId("reveal-stage")).toContainText("Funding needed");
   await expect(page.getByTestId("reveal-stage")).toContainText("Oct 24");
-  await expect(page.getByTestId("reveal-stage")).toContainText("Sell DROP + ORCH");
-  await expect(page.getByTestId("reveal-stage")).toContainText("Sell PEAK");
+  await expect(page.getByTestId("reveal-stage")).toContainText("Sell DROP (stock) + ORCH (ETF)");
+  await expect(page.getByTestId("reveal-stage")).toContainText("Sell PEAK (stock)");
   await expect(page.getByTestId("transaction-total")).toContainText(
     "Total cost of this transaction",
   );
@@ -383,8 +398,17 @@ test("stress test unlocks NVIDIA and keeps the diagram with the plan", async ({ 
   await expect(page.getByTestId("capital-flow")).toContainText("ORCH (ETF)");
   await expect(page.getByTestId("capital-flow")).toContainText("Credit card");
   await expect(page.locator("[data-column=checkout]")).toContainText("$2,400.00");
+  await expect(page.locator("[data-column=checkout]")).toContainText("BJ's Brewhouse");
+  await expect(page.locator("[data-column=checkout]")).toHaveAttribute(
+    "aria-label",
+    /BJ's Restaurant & Brewhouse/,
+  );
+  await expect(page.locator("[data-node-id]").filter({ hasText: "BJ's" })).toHaveCount(1);
+  await expect(page.locator("g[data-from]")).not.toHaveCount(0);
+  await expect(page.locator("[data-node-id]")).not.toHaveCount(0);
   await expect(page.locator("[data-column=later]")).toContainText("Card statement");
   await expect(page.locator("[data-column=later]")).not.toContainText("Wholesale");
+  await expect(page.locator("[data-column=later]")).not.toContainText("BJ's");
   await expect(page.getByTestId("flow-legend")).toBeVisible();
   await expect.poll(async () => page.evaluate(settledDiagramIssues)).toEqual([]);
   await expect.poll(async () => page.evaluate(decisionIssues)).toEqual([]);
@@ -403,10 +427,16 @@ test("stress test unlocks NVIDIA and keeps the diagram with the plan", async ({ 
   await expect(page.getByTestId("plan-change")).toContainText("$0.05");
   await expect(page.getByTestId("plan-change")).toContainText("NVIDIA");
   await expect(page.getByTestId("plan-change")).toContainText("NVIDIA is no longer locked");
+  await expect(page.getByTestId("reveal-stage")).toContainText(
+    "Sell DROP (stock) + NVIDIA (stock)",
+  );
   await expect(page.getByTestId("capital-flow")).toHaveAttribute("data-settled", "true");
+  await expect(page.locator("g[data-from]")).not.toHaveCount(0);
+  await expect(page.locator("[data-node-id]").filter({ hasText: "BJ's" })).toHaveCount(1);
   await expect(page.locator("[data-column=checkout]")).toContainText("$2,400.00");
   await expect(page.locator("[data-column=later]")).toContainText("Card statement");
   await expect(page.locator("[data-column=later]")).not.toContainText("Wholesale");
+  await expect(page.locator("[data-column=later]")).not.toContainText("BJ's");
   await expect.poll(async () => page.evaluate(settledDiagramIssues)).toEqual([]);
   await expect(page.getByTestId("later-funding")).toContainText("Later funding totals");
   await expect(page.getByTestId("why-not")).toBeVisible();
@@ -446,7 +476,7 @@ test("an infeasible analysis keeps the infeasible sentence", async ({ page }) =>
   await page.getByTestId("find-plan").click();
   await expect(page.getByTestId("decision-headline")).toHaveText(INFEASIBLE_HEADLINE);
   await expect(page.getByTestId("infeasible-copy")).toContainText(
-    "Cash cannot cover the party and the reserve.",
+    "Cash cannot cover the dinner and the reserve.",
   );
   await expect(page.getByText(/\bfunded\b/i)).toHaveCount(0);
 });

@@ -1,9 +1,10 @@
 # Jeronimo engine output
 
 Measured from `analyzeFunding` on `lib/demo/jeronimo/fixture.ts` after the open-cycle due date in
-decision 133. Amounts are integer cents. The purchase is BJ's Wholesale Club, intended 2026-10-26.
-The card close is 2026-10-28, so the new charge is payable 2026-11-18. The issued $380.00 statement
-is unchanged. Nothing in this file is a stored plan.
+decision 133. Amounts are integer cents. The purchase is a group dinner for about 10 at BJ's
+Restaurant & Brewhouse, intended 2026-10-26. The card close is 2026-10-28, so the new charge is
+payable 2026-11-18. The issued $380.00 statement is unchanged. Nothing in this file is a stored
+plan.
 
 `POST /api/analyze` with `{}` is the card column. `checkout: "debit"` is the debit column.
 `POST /api/jeronimo/analyze` accepts the shell twist and echoes `requestId`. `marketShock: 0.2` is

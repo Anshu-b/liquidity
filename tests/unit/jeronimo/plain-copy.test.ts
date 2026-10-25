@@ -57,6 +57,8 @@ describe("plain decision copy", () => {
     expect(view.fundingWhenLabel).toBe("Funding needed");
     const titles = view.raw.candidates.map((candidate) => candidateTitle(candidate));
     expect(new Set(titles).size).toBe(titles.length);
-    expect(titles).toEqual(expect.arrayContaining(["Sell DROP + ORCH", "Sell PEAK"]));
+    expect(titles).toEqual(
+      expect.arrayContaining(["Sell DROP (stock) + ORCH (ETF)", "Sell PEAK (stock)"]),
+    );
   });
 });

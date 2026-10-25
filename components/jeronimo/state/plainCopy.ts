@@ -5,6 +5,14 @@
  */
 import { cents, formatUsd } from "@/lib/contracts";
 import { formatCents, formatScenarioDate } from "@/components/jeronimo/motion/format";
+import { jeronimoPersona } from "@/lib/demo/jeronimo/fixture";
+
+const HOLDING_WORD: Record<string, string> = {
+  stock: "stock",
+  etf: "ETF",
+  bond: "bond",
+  crypto: "crypto",
+};
 
 const TICKER_NAME: Record<string, string> = {
   NVDA: "NVIDIA",
@@ -69,7 +77,9 @@ export function plainSentence(text: string): string {
  * A card title taken from the holdings the candidate actually sells.
  *
  * @param candidate - A published candidate. Sold keys are instrument keys.
- * @returns `Sell DROP + ORCH` when the candidate sells. Otherwise the plain engine label.
+ * @returns `Sell DROP (stock) + ORCH (ETF)` when the candidate sells. The word in
+ *   parentheses is that holding's kind in the Jeronimo books. A ticker with no
+ *   matching holding stays unlabeled. Otherwise the plain engine label.
  *   Two different sales do not share this title.
  * Side effects: none.
  */
@@ -77,9 +87,26 @@ export function candidateTitle(candidate: {
   label: string;
   portfolioImpact: { soldInstrumentKeys: readonly string[] };
 }): string {
-  const sold = candidate.portfolioImpact.soldInstrumentKeys.map((key) => plainTicker(key));
+  const sold = candidate.portfolioImpact.soldInstrumentKeys.map((key) => labeledTicker(key));
   if (sold.length > 0) return `Sell ${sold.join(" + ")}`;
   return plainSentence(candidate.label);
+}
+
+/**
+ * Ticker plus holding kind, for a plan name.
+ *
+ * @param key - An instrument key such as `US_EQUITY:NVDA`, or a ticker.
+ * @returns `NVIDIA (stock)` when the Jeronimo books know the kind. Otherwise the plain ticker.
+ * Side effects: none.
+ */
+function labeledTicker(key: string): string {
+  const raw = key.includes(":") ? (key.split(":").pop() ?? key) : key;
+  const name = plainTicker(raw);
+  const holding = jeronimoPersona.holdings.find(
+    (item) => item.symbol.toUpperCase() === raw.toUpperCase(),
+  );
+  const word = holding ? HOLDING_WORD[holding.assetKind] : undefined;
+  return word ? `${name} (${word})` : name;
 }
 
 /**

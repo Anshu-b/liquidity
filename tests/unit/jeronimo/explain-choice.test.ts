@@ -92,15 +92,19 @@ describe("explainChoice on the Jeronimo card analysis", () => {
     expect(model.verdict).toContain(formatCents(cost));
     expect(model.verdict).toContain(formatCents((next ?? 0) - cost));
     expect(model.verdict.endsWith(".")).toBe(true);
+    expect(model.verdict).toContain("BJ's Restaurant & Brewhouse");
+    expect(visibleCopy(model)).toContain("BJ's Restaurant & Brewhouse");
+    expect(visibleCopy(model)).not.toMatch(/Wholesale/);
+    expect(visibleCopy(model)).not.toMatch(/party supplies/i);
     const winner = model.alternatives.find((row) => row.status === "chosen");
     expect(winner?.costLabel).toBe(formatCents(cost));
-    expect(winner?.name).toBe("Sell DROP + ORCH");
+    expect(winner?.name).toBe("Sell DROP (stock) + ORCH (ETF)");
     expect(winner?.name).toBe(chosen ? candidateTitle(chosen) : "");
     const costlier = model.alternatives.find((row) => row.status === "costlier");
-    expect(costlier?.name).toBe("Sell PEAK");
+    expect(costlier?.name).toBe("Sell PEAK (stock)");
     const view = parseRecommendation(analysis, "req-explain");
     expect(view?.candidates.map((row) => row.label)).toEqual(
-      expect.arrayContaining(["Sell DROP + ORCH", "Sell PEAK"]),
+      expect.arrayContaining(["Sell DROP (stock) + ORCH (ETF)", "Sell PEAK (stock)"]),
     );
     for (const row of view?.candidates ?? []) {
       const source = analysis.candidates.find((candidate) => candidate.id === row.id);

@@ -16,7 +16,7 @@ export function feasibleAnalysis(label = "Card, then savings"): FundingAnalysis 
   return {
     asOfDate: isoDate("2026-10-24"),
     purchaseAmountCents: cents(240_000),
-    merchant: "BJ's Wholesale Club",
+    merchant: "BJ's Restaurant & Brewhouse",
     status: "feasible",
     recommendedCandidateId: "card-plan",
     candidates: [candidate(true, label)],
@@ -56,7 +56,7 @@ function candidate(feasible: boolean, label: string): FundingAnalysisCandidate {
       : [
           {
             code: "insufficient_liquidity",
-            text: "Cash cannot cover the party and the reserve.",
+            text: "Cash cannot cover the dinner and the reserve.",
           },
         ],
     costs: {

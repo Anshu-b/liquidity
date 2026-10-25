@@ -11,9 +11,9 @@ test("explain ranks the engine's plans without raw codes or overlap", async ({ p
   await page.goto("/demo");
   await page.getByTestId("find-plan").click();
   await expect(page.getByTestId("capital-flow")).toBeVisible();
-  await expect(page.getByTestId("reveal-stage")).toContainText("Sell DROP + ORCH");
+  await expect(page.getByTestId("reveal-stage")).toContainText("Sell DROP (stock) + ORCH (ETF)");
   await page.getByTestId("why-not").locator("summary").click();
-  await expect(page.getByTestId("why-not")).toContainText("Sell PEAK");
+  await expect(page.getByTestId("why-not")).toContainText("Sell PEAK (stock)");
   await page.getByTestId("stage-explain").click();
   await expect(page.getByTestId("jeronimo-stage")).toHaveAttribute("data-stage", "explain");
 
@@ -37,7 +37,17 @@ test("explain ranks the engine's plans without raw codes or overlap", async ({ p
   const collapsed = await page.getByTestId("explain-stage").innerText();
   expect(collapsed).not.toMatch(RAW);
   expect(collapsed).toContain("NVIDIA");
-  expect(collapsed).toContain("Sell DROP + ORCH");
+  expect(collapsed).toContain("Sell DROP (stock) + ORCH (ETF)");
+  expect(collapsed).toContain("BJ's Restaurant & Brewhouse");
+  expect(collapsed).not.toContain("Wholesale");
+  expect(collapsed).not.toMatch(/\bparty\b/i);
+  const headerGap = await page.evaluate(() => {
+    const header = document.querySelector("[data-testid=jeronimo-stage] header");
+    const kicker = document.querySelector("[data-testid=explain-kicker]");
+    if (!(header instanceof HTMLElement) || !(kicker instanceof HTMLElement)) return -1;
+    return kicker.getBoundingClientRect().top - header.getBoundingClientRect().bottom;
+  });
+  expect(headerGap).toBeGreaterThanOrEqual(12);
   expect(collapsed).toContain("No complete plan");
   expect(collapsed).not.toContain("Not computed");
   expect(collapsed).toContain("short of your safety cushion");

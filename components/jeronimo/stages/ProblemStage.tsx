@@ -29,7 +29,7 @@ export function ProblemStage({ onAnalyze }: { onAnalyze: () => void }) {
       className="mx-auto flex h-full max-w-3xl flex-col justify-center"
       data-testid="problem-stage"
     >
-      <p className="font-mono text-[11px] uppercase tracking-[0.16em] text-muted">The party</p>
+      <p className="font-mono text-[11px] uppercase tracking-[0.16em] text-muted">The dinner</p>
       <h1
         data-testid="problem-headline"
         className="mt-3 font-serif text-4xl leading-tight tracking-tight text-ink xl:text-5xl"
@@ -37,7 +37,7 @@ export function ProblemStage({ onAnalyze }: { onAnalyze: () => void }) {
         {problemHeadline(SITUATION.portfolioCents, SITUATION.purchaseCents)}
       </h1>
       <p className="mt-4 max-w-xl text-sm text-muted">
-        Cash on hand is {plainDollars(cashCents)}. The party is{" "}
+        Cash on hand is {plainDollars(cashCents)}. The dinner is{" "}
         {plainDollars(SITUATION.purchaseCents)}. Checking is {share}% of the invested balance.
       </p>
       <style>{BAR_MOTION}</style>

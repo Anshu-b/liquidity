@@ -42,7 +42,7 @@ describe("Jeronimo stage flow", () => {
 
   it("states the problem in the required sentence", () => {
     expect(problemHeadline(1_850_000, 240_000)).toBe(
-      "Jeronimo has $18,500 invested. So why can't he comfortably pay for a $2,400 party?",
+      "Jeronimo has $18,500 invested. So why can't he comfortably pay for a $2,400 group dinner?",
     );
     expect(checkingSharePercent(45_000, 1_850_000)).toBe(2.4);
   });
@@ -190,7 +190,7 @@ describe("Jeronimo analysis application", () => {
       "You chose to never sell NVIDIA, so this plan leaves it alone.",
     );
     expect(before.view.candidates.map((candidate) => candidate.label)).toEqual(
-      expect.arrayContaining(["Sell DROP + ORCH", "Sell PEAK"]),
+      expect.arrayContaining(["Sell DROP (stock) + ORCH (ETF)", "Sell PEAK (stock)"]),
     );
     expect(new Set(before.view.candidates.map((candidate) => candidate.label)).size).toBe(
       before.view.candidates.length,
