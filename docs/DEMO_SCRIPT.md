@@ -34,9 +34,9 @@ doesn’t.”
 $3,709”. The total stays unpublished while the engine is running.
 
 **Say:** “Same optimizer. Payroll is now November 7, so the old plan depended on cash that is not
-there. Savings funding goes from $1,519 to $3,709. Rent, utilities, and the statement stay covered.
-The $1,000 checking floor and the $2,000 savings floor still hold. Safe to spend on Alex stays the
-protected-lane figure, $291.”
+there. Watch the savings figure count from $1,519 to $3,709. Rent, utilities, and the statement stay
+covered. The $1,000 checking floor and the $2,000 savings floor still hold. Safe to spend on Alex
+stays the protected-lane figure, $291.”
 
 **Sponsor:** the number is TypeScript, not the model.
 
@@ -65,17 +65,20 @@ simulated.”
 ## 1:10–1:30 — Jordan
 
 **Click:** **Next step** switches to Scenario B. **Next step** runs **Simulate 25% market drop**.
-**Next step** leaves you on the HELOC line and safe to spend.
+**Next step** leaves you on the HELOC line and safe to spend. Do not add a click. Protected assets
+and the modeled sale comparison are already on Capital Studio.
 
 **Say:** “Jordan needs $40,000 in 60 days. The studio compares a tax-lot sale, the existing
 fictional securities line, and a blend. Before the haircut, the chosen cash cost is the engine’s,
-$170. The 25% drop is illustrative, not a live quote. On this seed the stressed ranking chooses a
-loss lot and the modeled cash cost becomes $0, because a loss is not a cash refund. Borrowing
-capacity steps down from $60,000 to $54,375. Home equity says ‘Not an existing facility—requires
-application’ and stays out of the ranking. Safe to spend is the protected lane. On this seed that
-figure is $0, because verified cash is already reserved. Hyphenate’s ask is the moment the plan
-breaks and a person still has to approve. Microsoft’s interest is the same audit: what changed, who
-allowed it, and what was refused.”
+$170. On this same screen, Protected assets starts with no saved restriction, and the modeled sale
+comparison is labeled with fixture marks. Nothing there is an order. The 25% drop is illustrative,
+not a live quote. On this seed the stressed ranking chooses a loss lot and the modeled cash cost
+becomes $0, because a loss is not a cash refund. Borrowing capacity steps down from $60,000 to
+$54,375. Home equity says ‘Not an existing facility—requires application’ and stays out of the
+ranking. Safe to spend is the protected lane. On this seed that figure is $0, because verified cash
+is already reserved. Hyphenate’s ask is the moment the plan breaks and a person still has to
+approve. Microsoft’s interest is the same audit: what changed, who allowed it, and what was
+refused.”
 
 **Sponsor glance:**
 

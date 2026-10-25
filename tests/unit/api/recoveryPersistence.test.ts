@@ -5,8 +5,15 @@ import { describe, expect, it, vi } from "vitest";
 import { createMemoryGateway } from "@/app/api/_lib/memoryGateway";
 import { recomputePlan } from "@/app/api/_lib/planning";
 import { beginRecovery, readRecovery, recoveryWatches } from "@/app/api/_lib/recovery";
-import type { CreaoAdapter, CreaoIncidentPacket, CreaoRunHandle } from "@/lib/contracts";
+import type {
+  CreaoAdapter,
+  CreaoIncidentPacket,
+  CreaoRunHandle,
+  StoredRecoveryResult,
+} from "@/lib/contracts";
 import type { ConvexGateway, GatewaySession } from "@/lib/api/gateway";
+
+const EXTERNAL = "22222222-2222-4222-8222-222222222222";
 
 const PROPOSAL = {
   failureCause: "Payroll was delayed.",
@@ -144,7 +151,185 @@ describe("recovery persistence", () => {
     expect(JSON.stringify(status)).not.toContain('"proposedCandidateId"');
     expect(getRecovery).toHaveBeenCalledTimes(1);
   });
+
+  it("reads a pending run by the stored external id when the process cache is empty", async () => {
+    const gateway = createMemoryGateway({ isolated: true });
+    const session = await openAlex(gateway);
+    await planAlex(gateway, session);
+    const providerRunId = await openRun(gateway, session, "req-cold-pending");
+    await seed(gateway, session, {
+      recoveryRunId: "creao-cold-pending",
+      providerRunId,
+      status: "pending",
+      provenance: "live",
+      externalReference: EXTERNAL,
+      evidenceRefs: [],
+    });
+    const getRecovery = vi.fn(
+      async (recoveryRunId: string, externalReference?: string): Promise<CreaoRunHandle> => {
+        expect(recoveryRunId).toBe("creao-cold-pending");
+        expect(externalReference).toBe(EXTERNAL);
+        expect(recoveryRunId.startsWith("creao-")).toBe(true);
+        return {
+          recoveryRunId,
+          providerStatus: "pending",
+          externalReference,
+          evidenceRefs: [],
+          provenance: "live",
+        };
+      },
+    );
+    const creao = fakeCreao("unused", getRecovery, () => undefined);
+    const status = await readRecovery({
+      session,
+      recoveryRunId: "creao-cold-pending",
+      requestId: "req-cold-pending-read",
+      gateway,
+      creao,
+    });
+    expect(status.status).toBe("pending");
+    expect(status.provenance).toBe("live");
+    const again = await readRecovery({
+      session,
+      recoveryRunId: "creao-cold-pending",
+      requestId: "req-cold-pending-again",
+      gateway,
+      creao,
+    });
+    expect(again.status).toBe("pending");
+    expect(getRecovery).toHaveBeenCalledTimes(1);
+    expect(JSON.stringify(again)).not.toContain("@");
+    const workspace = await gateway.getWorkspace(session);
+    expect(
+      workspace.snapshot.providerStatuses.find((row) => row.name === "creao")?.status,
+    ).not.toBe("connected");
+  });
+
+  it("reads a stored live completion without calling CREAO when the process cache is empty", async () => {
+    const gateway = createMemoryGateway({ isolated: true });
+    const session = await openAlex(gateway);
+    await planAlex(gateway, session);
+    const providerRunId = await openRun(gateway, session, "req-cold-done");
+    await seed(gateway, session, {
+      recoveryRunId: "creao-cold-done",
+      providerRunId,
+      status: "completed",
+      provenance: "live",
+      externalReference: EXTERNAL,
+      analysis: "Failure: Payroll was delayed.",
+      ...PROPOSAL,
+      evidenceRefs: [...PROPOSAL.evidence],
+    });
+    const getRecovery = vi.fn(async (): Promise<CreaoRunHandle> => {
+      return {
+        recoveryRunId: "creao-cold-done",
+        providerStatus: "failed",
+        evidenceRefs: [],
+        provenance: "fixture",
+        fallbackReason: "degraded: CREAO completed without a Recovery Investigator proposal",
+        analysis: "fixture note",
+      };
+    });
+    const creao = fakeCreao("unused", getRecovery, () => undefined);
+    const status = await readRecovery({
+      session,
+      recoveryRunId: "creao-cold-done",
+      requestId: "req-cold-done-read",
+      gateway,
+      creao,
+    });
+    expect(getRecovery).not.toHaveBeenCalled();
+    expect(status.status).toBe("completed");
+    expect(status.provenance).toBe("live");
+    expect(status.failureCause).toBe(PROPOSAL.failureCause);
+    expect(status.comparison).toBe(PROPOSAL.comparison);
+    expect(status.proposal).toBe(PROPOSAL.proposal);
+    expect(status.evidence).toEqual(PROPOSAL.evidence);
+    expect(status.nextQuestion).toBe(PROPOSAL.nextQuestion);
+    expect(JSON.stringify(status)).not.toContain("@");
+    const workspace = await gateway.getWorkspace(session);
+    expect(workspace.snapshot.providerStatuses.find((row) => row.name === "creao")).toMatchObject({
+      status: "connected",
+      liveCallVerified: true,
+    });
+  });
+
+  it("finishes a pending run from the stored external id on GET alone", async () => {
+    const gateway = createMemoryGateway({ isolated: true });
+    const session = await openAlex(gateway);
+    await planAlex(gateway, session);
+    const providerRunId = await openRun(gateway, session, "req-cold-finish");
+    await seed(gateway, session, {
+      recoveryRunId: "creao-cold-finish",
+      providerRunId,
+      status: "pending",
+      provenance: "live",
+      externalReference: EXTERNAL,
+      evidenceRefs: [],
+    });
+    const getRecovery = vi.fn(
+      async (recoveryRunId: string, externalReference?: string): Promise<CreaoRunHandle> => ({
+        recoveryRunId,
+        providerStatus: "completed",
+        externalReference,
+        provenance: "live",
+        analysis: "Failure: Payroll was delayed.",
+        ...PROPOSAL,
+        evidenceRefs: [...PROPOSAL.evidence],
+      }),
+    );
+    const creao = fakeCreao("unused", getRecovery, () => undefined);
+    const status = await readRecovery({
+      session,
+      recoveryRunId: "creao-cold-finish",
+      requestId: "req-cold-finish-read",
+      gateway,
+      creao,
+    });
+    expect(getRecovery).toHaveBeenCalledTimes(1);
+    expect(getRecovery.mock.calls[0]?.[1]).toBe(EXTERNAL);
+    expect(status.status).toBe("completed");
+    expect(status.provenance).toBe("live");
+    expect(status.failureCause).toBe(PROPOSAL.failureCause);
+    const again = await readRecovery({
+      session,
+      recoveryRunId: "creao-cold-finish",
+      requestId: "req-cold-finish-again",
+      gateway,
+      creao,
+    });
+    expect(getRecovery).toHaveBeenCalledTimes(1);
+    expect(again.provenance).toBe("live");
+    expect(again.status).toBe("completed");
+    const workspace = await gateway.getWorkspace(session);
+    expect(workspace.snapshot.providerStatuses.find((row) => row.name === "creao")?.status).toBe(
+      "connected",
+    );
+  });
 });
+
+async function openRun(
+  gateway: ConvexGateway,
+  session: GatewaySession,
+  requestId: string,
+): Promise<string> {
+  const started = await gateway.startProviderRun(session, {
+    provider: "creao",
+    operation: "startRecovery",
+    requestId,
+  });
+  if (!started.ok) throw new Error(started.message);
+  return started.providerRunId;
+}
+
+async function seed(
+  gateway: ConvexGateway,
+  session: GatewaySession,
+  row: StoredRecoveryResult,
+): Promise<void> {
+  const saved = await gateway.saveRecoveryResult(session, row);
+  if (!saved.ok) throw new Error(saved.message);
+}
 
 async function openAlex(gateway: ConvexGateway): Promise<GatewaySession> {
   const created = await gateway.createSession("alex");
@@ -175,7 +360,7 @@ async function planAlex(gateway: ConvexGateway, session: GatewaySession) {
  */
 function fakeCreao(
   recoveryRunId: string,
-  getRecovery: (recoveryRunId: string) => Promise<CreaoRunHandle>,
+  getRecovery: (recoveryRunId: string, externalReference?: string) => Promise<CreaoRunHandle>,
   onStart: (packet: CreaoIncidentPacket) => void,
 ): CreaoAdapter {
   return {

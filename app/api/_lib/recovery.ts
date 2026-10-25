@@ -1,12 +1,16 @@
 /**
  * @module
- * CREAO recovery. `startRecovery` returns immediately. Polling stays in the
- * background, waits about 4.5 seconds, and backs off when CREAO returns 429.
+ * CREAO recovery. `startRecovery` returns immediately and stores CREAO's run id.
+ * `GET /api/recovery` can finish the run on a process that has never seen it.
+ * `follow()` is scheduled with `after()` so a warm process can keep polling, and
+ * a correct read does not depend on that callback. In-memory maps are caches.
  * A live `completed` proposal is stored in Convex and later reads return it
- * without calling CREAO.
+ * without calling CREAO. A status poll is at most one CREAO call per interval.
  */
+import { after } from "next/server";
 import {
   CREAO_BACKGROUND_BUDGET_MS,
+  CREAO_POLL_INTERVAL_MS,
   type CreaoAdapter,
   type CreaoIncidentPacket,
   type CreaoRunHandle,
@@ -27,13 +31,33 @@ interface TrackedRecovery {
   snapshotVersion: number;
   recoveryRunId: string;
   providerRunId: string;
+  /** CREAO's run id. The status URL uses this, not `recoveryRunId`. */
+  externalReference?: string;
   packet: CreaoIncidentPacket;
+  /** True when this process observed the snapshot version at start. */
+  watchSnapshot: boolean;
   dropped: boolean;
   /** Consecutive polls whose fallback mentioned HTTP 429. */
   pollStreak: number;
 }
 
+interface PollHit {
+  handle: CreaoRunHandle;
+  /** True when this call performed the status read. A shared or cached hit is false. */
+  fresh: boolean;
+}
+
+interface PollLease {
+  at: number;
+  /** How long this result may be reused, in milliseconds. Matches the poll delay. */
+  quietMs: number;
+  handle?: CreaoRunHandle;
+  inflight?: Promise<CreaoRunHandle>;
+}
+
 const tracks = new Map<string, TrackedRecovery>();
+const leases = new Map<string, PollLease>();
+const settlements = new Map<string, Promise<void>>();
 const watches = new Set<Promise<void>>();
 
 /**
@@ -58,7 +82,8 @@ export function recoveryIsFinished(handle: CreaoRunHandle): boolean {
  * @param input.creao - Adapter. Defaults to the process instance.
  * @returns `pending` or `failed`, plus provenance. Not a funding plan.
  * @throws GatewayCallError when the work item is missing or the counter is stale.
- * Side effects: `startRecovery`, a pending provider run, a recovery row, and a background poll.
+ * Side effects: `startRecovery`, a pending provider run, a recovery row that includes
+ *   `externalReference` when CREAO returned one, and a background poll scheduled with `after()`.
  */
 export async function beginRecovery(input: {
   gateway: ConvexGateway;
@@ -88,16 +113,15 @@ export async function beginRecovery(input: {
     snapshotVersion: packet.snapshotVersion,
     recoveryRunId: handle.recoveryRunId,
     providerRunId: started.providerRunId,
+    ...(handle.externalReference ? { externalReference: handle.externalReference } : {}),
     packet,
+    watchSnapshot: true,
     dropped: false,
     pollStreak: 0,
   };
   tracks.set(handle.recoveryRunId, tracked);
   await persist(input.gateway, input.session, tracked, handle);
-  const job = follow(input.gateway, input.session, creao, tracked).finally(() =>
-    watches.delete(job),
-  );
-  watches.add(job);
+  scheduleFollow(input.gateway, input.session, creao, tracked);
   const failed = handle.providerStatus === "failed" || handle.providerStatus === "timed_out";
   return {
     recoveryRunId: handle.recoveryRunId,
@@ -111,18 +135,21 @@ export async function beginRecovery(input: {
 /**
  * Reads a recovery this session started.
  *
- * A stored live `completed` row is returned without calling CREAO. A fixture
- * returned by the adapter does not replace that row.
+ * A stored live `completed` row is returned without calling CREAO. When the
+ * in-memory track is missing, the stored row supplies `externalReference`.
+ * The same persist, recompute, and finish steps the background loop uses run
+ * here and are safe to repeat.
  *
  * @param input.session - Cookie session. Another session's run is refused.
  * @param input.recoveryRunId - Id returned by `beginRecovery`.
  * @param input.requestId - HTTP request id.
  * @param input.gateway - Convex gateway. Required to read a stored proposal.
- * @param input.creao - Adapter that holds the run.
+ * @param input.creao - Adapter that polls CREAO. The in-memory cache is optional.
  * @returns Status, the six proposal fields when they exist, and provenance.
  * @throws GatewayCallError `INVALID_INPUT` when the id is unknown.
  * @throws GatewayCallError `FORBIDDEN` when the run belongs to another session.
- * Side effects: may call `getRecovery` when no live completion is stored.
+ * Side effects: may call `getRecovery` once when no live completion is stored.
+ *   May persist, recompute, and finish the provider run.
  */
 export async function readRecovery(input: {
   session: GatewaySession;
@@ -138,20 +165,37 @@ export async function readRecovery(input: {
   const stored = await loadStored(input.gateway, input.session, input.recoveryRunId);
   if (tracked?.dropped) return droppedResponse(input.recoveryRunId, input.requestId, stored);
   if (isLiveCompletion(stored)) {
-    return responseFromStored(stored, input.requestId, tracked?.packet.approvedCandidateIds ?? []);
+    await ensureCompleted(input.gateway, input.session, stored, tracked ?? null);
+    if (tracked?.dropped) return droppedResponse(input.recoveryRunId, input.requestId, stored);
+    return responseFromStored(
+      stored,
+      input.requestId,
+      tracked?.packet.approvedCandidateIds ?? [],
+    );
   }
-  if (!tracked && !stored) {
+  let context: TrackedRecovery;
+  if (tracked) {
+    context = tracked;
+  } else if (stored) {
+    context = await contextFromStored(input.gateway, input.session, input.recoveryRunId, stored);
+  } else {
     throw new GatewayCallError("INVALID_INPUT", "Recovery run is not in this session.");
   }
   const creao = input.creao ?? getAdapters().creao;
-  const handle = await creao.getRecovery(input.recoveryRunId);
-  if (tracked) await persist(input.gateway, input.session, tracked, handle);
+  const hit = await pollRecovery(creao, context);
+  await applyHandle(input.gateway, input.session, context, hit);
   const again = await loadStored(input.gateway, input.session, input.recoveryRunId);
-  if (isLiveCompletion(again)) {
-    return responseFromStored(again, input.requestId, tracked?.packet.approvedCandidateIds ?? []);
+  if (context.dropped) {
+    return droppedResponse(input.recoveryRunId, input.requestId, again ?? stored);
   }
-  const packet = tracked?.packet;
-  return responseFromHandle(handle, input.requestId, packet?.approvedCandidateIds ?? [], false);
+  if (isLiveCompletion(again)) {
+    return responseFromStored(again, input.requestId, context.packet.approvedCandidateIds);
+  }
+  const handle =
+    hit.handle.recoveryRunId === context.recoveryRunId
+      ? hit.handle
+      : { ...hit.handle, recoveryRunId: context.recoveryRunId };
+  return responseFromHandle(handle, input.requestId, context.packet.approvedCandidateIds, false);
 }
 
 /**
@@ -164,6 +208,33 @@ export function recoveryWatches(): Promise<void> {
   return Promise.all([...watches]).then(() => undefined);
 }
 
+/**
+ * Keeps `follow` alive after the response. Outside a request, `after()` throws
+ * and the promise is already running, which is what unit tests wait on.
+ *
+ * @param gateway - Convex gateway.
+ * @param session - Cookie session.
+ * @param creao - Adapter that polls.
+ * @param tracked - Run started in this call.
+ * Side effects: starts `follow`. Registers it with `after()` when a request is active.
+ */
+function scheduleFollow(
+  gateway: ConvexGateway,
+  session: GatewaySession,
+  creao: CreaoAdapter,
+  tracked: TrackedRecovery,
+): void {
+  const job = follow(gateway, session, creao, tracked).finally(() => {
+    watches.delete(job);
+  });
+  watches.add(job);
+  try {
+    after(job);
+  } catch {
+    // No request scope. The promise is already running.
+  }
+}
+
 async function follow(
   gateway: ConvexGateway,
   session: GatewaySession,
@@ -172,48 +243,197 @@ async function follow(
 ): Promise<void> {
   const deadline = Date.now() + CREAO_BACKGROUND_BUDGET_MS;
   for (;;) {
-    const workspace = await gateway.getWorkspace(session);
-    if (workspace.snapshot.snapshotVersion !== tracked.snapshotVersion) {
-      tracked.dropped = true;
-      await finish(gateway, session, tracked, "failed", "SNAPSHOT_MOVED");
+    const hit = await pollRecovery(creao, tracked);
+    const pending =
+      hit.handle.providerStatus === "pending" || hit.handle.providerStatus === "running";
+    if (pending && Date.now() >= deadline) {
+      await finish(gateway, session, tracked, "timed_out", "BACKGROUND_BUDGET");
       return;
     }
-    const handle = await creao.getRecovery(tracked.recoveryRunId);
-    if (handle.providerStatus === "pending" || handle.providerStatus === "running") {
-      if (Date.now() >= deadline) {
-        await finish(gateway, session, tracked, "timed_out", "BACKGROUND_BUDGET");
-        return;
-      }
+    await applyHandle(gateway, session, tracked, hit);
+    if (tracked.dropped || !pending) return;
+    const slot = leases.get(tracked.recoveryRunId);
+    if (hit.fresh) {
       const delay = creaoPollDelayMs({
-        fallbackReason: handle.fallbackReason,
+        fallbackReason: hit.handle.fallbackReason,
         streak: tracked.pollStreak,
       });
       tracked.pollStreak = delay.streak;
       await sleep(delay.delayMs);
       continue;
     }
-    await persist(gateway, session, tracked, handle);
-    if (recoveryIsFinished(handle)) {
-      await recompute(gateway, session, workspace.snapshot.snapshotVersion);
-      await finish(
-        gateway,
-        session,
-        tracked,
-        "completed",
-        undefined,
-        handle.externalReference ?? handle.recoveryRunId,
-      );
-      return;
+    const quiet = slot?.quietMs ?? CREAO_POLL_INTERVAL_MS;
+    const elapsed = slot ? Date.now() - slot.at : 0;
+    await sleep(Math.max(25, quiet - elapsed));
+  }
+}
+
+/**
+ * One status read per poll interval for this process. A GET and `follow` share it.
+ *
+ * @param creao - Adapter. The second argument is the stored CREAO run id.
+ * @param tracked - Local run. `externalReference` is forwarded when present.
+ * @returns The handle, and whether this call contacted the adapter.
+ * Side effects: at most one `getRecovery` per {@link CREAO_POLL_INTERVAL_MS}, longer after a 429.
+ */
+async function pollRecovery(creao: CreaoAdapter, tracked: TrackedRecovery): Promise<PollHit> {
+  const key = tracked.recoveryRunId;
+  const slot = leases.get(key);
+  if (slot?.inflight) return { handle: await slot.inflight, fresh: false };
+  if (slot?.handle && Date.now() - slot.at < slot.quietMs) {
+    return { handle: slot.handle, fresh: false };
+  }
+  const inflight = creao.getRecovery(tracked.recoveryRunId, tracked.externalReference);
+  leases.set(key, {
+    at: slot?.at ?? Date.now(),
+    quietMs: slot?.quietMs ?? CREAO_POLL_INTERVAL_MS,
+    ...(slot?.handle ? { handle: slot.handle } : {}),
+    inflight,
+  });
+  try {
+    const handle = await inflight;
+    if (handle.externalReference && !isLocalCreaoId(handle.externalReference)) {
+      tracked.externalReference = handle.externalReference;
     }
-    await finish(
-      gateway,
-      session,
-      tracked,
-      handle.providerStatus === "timed_out" ? "timed_out" : "failed",
-      handle.providerStatus === "timed_out" ? "TIMED_OUT" : "NOT_A_FINISHED_RUN",
-    );
+    const quiet = creaoPollDelayMs({
+      fallbackReason: handle.fallbackReason,
+      streak: tracked.pollStreak,
+    });
+    leases.set(key, { at: Date.now(), quietMs: quiet.delayMs, handle });
+    return { handle, fresh: true };
+  } catch (error) {
+    if (slot?.handle) leases.set(key, { at: slot.at, quietMs: slot.quietMs, handle: slot.handle });
+    else leases.delete(key);
+    throw error;
+  }
+}
+
+async function applyHandle(
+  gateway: ConvexGateway,
+  session: GatewaySession,
+  tracked: TrackedRecovery,
+  hit: PollHit,
+): Promise<void> {
+  const workspace = await gateway.getWorkspace(session);
+  if (tracked.watchSnapshot && workspace.snapshot.snapshotVersion !== tracked.snapshotVersion) {
+    tracked.dropped = true;
+    await finish(gateway, session, tracked, "failed", "SNAPSHOT_MOVED");
     return;
   }
+  await persist(gateway, session, tracked, hit.handle);
+  if (hit.handle.providerStatus === "pending" || hit.handle.providerStatus === "running") return;
+  if (recoveryIsFinished(hit.handle)) {
+    await ensureCompleted(gateway, session, trackedToStored(tracked, hit.handle), tracked);
+    return;
+  }
+  await finish(
+    gateway,
+    session,
+    tracked,
+    hit.handle.providerStatus === "timed_out" ? "timed_out" : "failed",
+    hit.handle.providerStatus === "timed_out" ? "TIMED_OUT" : "NOT_A_FINISHED_RUN",
+  );
+}
+
+/**
+ * Finishes a live completion and recomputes once per process. A repeat is a no-op.
+ *
+ * @param gateway - Convex gateway.
+ * @param session - Cookie session.
+ * @param stored - Live completed fields, or the handle just polled.
+ * @param tracked - Cache row when this process has the original snapshot version.
+ * Side effects: `finishProviderRun` and `recomputePlan`. Neither calls CREAO.
+ */
+async function ensureCompleted(
+  gateway: ConvexGateway,
+  session: GatewaySession,
+  stored: Pick<StoredRecoveryResult, "recoveryRunId" | "providerRunId" | "externalReference">,
+  tracked: TrackedRecovery | null,
+): Promise<void> {
+  const key = stored.recoveryRunId;
+  const existing = settlements.get(key);
+  if (existing) return existing;
+  const job = finishCompleted(gateway, session, stored, tracked).catch((error: unknown) => {
+    settlements.delete(key);
+    throw error;
+  });
+  settlements.set(key, job);
+  await job;
+}
+
+async function finishCompleted(
+  gateway: ConvexGateway,
+  session: GatewaySession,
+  stored: Pick<StoredRecoveryResult, "recoveryRunId" | "providerRunId" | "externalReference">,
+  tracked: TrackedRecovery | null,
+): Promise<void> {
+  const workspace = await gateway.getWorkspace(session);
+  const anchor = tracked ?? {
+    sessionId: session.sessionId,
+    snapshotVersion: workspace.snapshot.snapshotVersion,
+    recoveryRunId: stored.recoveryRunId,
+    providerRunId: stored.providerRunId,
+    ...(stored.externalReference ? { externalReference: stored.externalReference } : {}),
+    packet: emptyPacket(workspace.snapshot.snapshotVersion),
+    watchSnapshot: false,
+    dropped: false,
+    pollStreak: 0,
+  };
+  if (anchor.watchSnapshot && workspace.snapshot.snapshotVersion !== anchor.snapshotVersion) {
+    anchor.dropped = true;
+    if (tracked) tracked.dropped = true;
+    await finish(gateway, session, anchor, "failed", "SNAPSHOT_MOVED");
+    return;
+  }
+  const version = anchor.watchSnapshot
+    ? anchor.snapshotVersion
+    : workspace.snapshot.snapshotVersion;
+  await recompute(gateway, session, version);
+  const external = stored.externalReference ?? anchor.externalReference ?? anchor.recoveryRunId;
+  await finish(gateway, session, anchor, "completed", undefined, external);
+}
+
+async function contextFromStored(
+  gateway: ConvexGateway,
+  session: GatewaySession,
+  recoveryRunId: string,
+  stored: StoredRecoveryResult,
+): Promise<TrackedRecovery> {
+  const workspace = await gateway.getWorkspace(session);
+  const work = workspace.snapshot.workItems[0];
+  let packet = emptyPacket(workspace.snapshot.snapshotVersion, work?.id);
+  if (work) {
+    try {
+      packet = buildRecoveryPacket(workspace, work.id);
+    } catch {
+      packet = emptyPacket(workspace.snapshot.snapshotVersion, work.id);
+    }
+  }
+  const tracked: TrackedRecovery = {
+    sessionId: session.sessionId,
+    snapshotVersion: workspace.snapshot.snapshotVersion,
+    recoveryRunId,
+    providerRunId: stored.providerRunId,
+    ...(stored.externalReference ? { externalReference: stored.externalReference } : {}),
+    packet,
+    watchSnapshot: false,
+    dropped: false,
+    pollStreak: 0,
+  };
+  tracks.set(recoveryRunId, tracked);
+  return tracked;
+}
+
+function trackedToStored(
+  tracked: TrackedRecovery,
+  handle: CreaoRunHandle,
+): Pick<StoredRecoveryResult, "recoveryRunId" | "providerRunId" | "externalReference"> {
+  const external = handle.externalReference ?? tracked.externalReference;
+  return {
+    recoveryRunId: tracked.recoveryRunId,
+    providerRunId: tracked.providerRunId,
+    ...(external ? { externalReference: external } : {}),
+  };
 }
 
 async function recompute(
@@ -262,13 +482,14 @@ async function persist(
 ): Promise<void> {
   const shown = presentedCandidate(handle, tracked.packet.approvedCandidateIds);
   const status = terminalStatus(handle);
+  const externalReference = handle.externalReference ?? tracked.externalReference;
   const saved = await gateway.saveRecoveryResult(session, {
-    recoveryRunId: handle.recoveryRunId,
+    recoveryRunId: tracked.recoveryRunId,
     providerRunId: tracked.providerRunId,
     status,
     provenance: handle.provenance,
     evidenceRefs: handle.evidenceRefs,
-    ...(handle.externalReference ? { externalReference: handle.externalReference } : {}),
+    ...(externalReference ? { externalReference } : {}),
     ...(handle.analysis ? { analysis: handle.analysis } : {}),
     ...(handle.failureCause ? { failureCause: handle.failureCause } : {}),
     ...(handle.comparison ? { comparison: handle.comparison } : {}),
@@ -550,6 +771,22 @@ function terminalStatus(handle: CreaoRunHandle): StoredRecoveryResult["status"] 
 function nonFinished(handle: CreaoRunHandle): RecoveryStatusResponse["status"] {
   if (handle.providerStatus === "completed") return "failed";
   return handle.providerStatus;
+}
+
+function emptyPacket(snapshotVersion: number, workItemId = "work-recovery"): CreaoIncidentPacket {
+  return {
+    workItemId,
+    snapshotVersion,
+    beforePlanSummary: "Previous plan.",
+    afterPlanSummary: "Current plan.",
+    infeasibilityReasons: [],
+    approvedCandidateIds: [],
+    allowedActions: ["approve", "reject", "cancel"],
+  };
+}
+
+function isLocalCreaoId(id: string): boolean {
+  return id.startsWith("creao-") || id.startsWith("fxcreao-");
 }
 
 function sleep(ms: number): Promise<void> {

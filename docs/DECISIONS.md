@@ -526,7 +526,56 @@ arithmetic is in `lib/finance/README.md`. No contract type was added.
     `liveCallVerified` is true. Decision 47's "stays degraded until explain" is superseded for the
     configured-key case. A missing key stays `not_configured`.
 
-83. **CREAO recovery artifacts are any JSON file, and a null candidate is not an engine id.** On a
+## Guardrail and liquidation UI (A4)
+
+83. **The presenter path stays nine steps.** Protected assets, the confirmation card, the sale
+    comparison, and the holding badge stay inside Capital Studio. `/demo?presenter=1` still opens on
+    Alex. The Jordan beat in `docs/DEMO_SCRIPT.md` names the panels; the bar does not gain a click,
+    so the spoken path stays inside two minutes. Provenance badges say fixture or live in words. A
+    missing provenance is shown as fixture and is never called a live quote. Policy and sale codes
+    render as sentences from `components/demo/policyCopy.ts`. Ask’s explanation rewrite, the
+    `/how-built` technical description, an owner review, and three continuous Playwright runs are
+    outside this change.
+
+84. **Motion is presentation and stays off the presenter click path.** Count-up, stagger, the replan
+    morph, the thinking trail, the live-provider pulse, the approval flash, and the blocked leg
+    shake live in `components/motion`. They do not change `optimizeFunding`, a policy, or a sale.
+    The first paint shows the engine figure. A later change counts for 680ms.
+    `prefers-reduced-motion` snaps to the final value and skips shake, stagger, and confetti.
+    Provider pills pulse only when provenance is live and the call is verified. Fixture pills stay
+    still. The nine presenter steps are unchanged. `docs/MOTION.md` lists each piece and where it is
+    used.
+
+85. **The recovery panel keeps the six fields and reveals them.** `failureCause`, `comparison`,
+    `proposal`, `evidence`, `nextQuestion`, and `proposedCandidateId` still come from the recovery
+    read. While they are absent and the chip is pending, the panel shows a thinking trail and does
+    not claim that no request was sent. When the fields arrive they stagger in. The proposed
+    candidate row is marked in words, and the strategy card with that plan id gets the same label.
+    The highlight does not approve the plan or submit an order.
+
+## Serverless CREAO recovery
+
+86. **CREAO recovery survives a fresh serverless process, and production builds use webpack.**
+    Vercel runs each request in its own process. The in-memory `tracks` map and the adapter `runs`
+    map are caches. `startRecovery` already stores `externalReference` (CREAO's run id) on the
+    `recoveryResults` row before the response returns. `GET /api/recovery` loads that row when the
+    cache is empty and passes `externalReference` to `getRecovery`. The status URL is
+    `GET /runs/{externalReference}`. The adapter does not request `/runs/creao-<localId>`. A missing
+    external id with no cache does not invent one. A stored live `completed` row is returned without
+    calling CREAO, and `saveRecoveryResult` still refuses to replace it with a fixture. The GET
+    handler persists, recomputes, and finishes the provider run itself, idempotently, so a frozen
+    background loop cannot drop a result. `follow()` is passed to `after()` from `next/server` so
+    the POST invocation can keep polling, and correctness does not depend on that callback. A status
+    poll makes one `GET /runs/{id}` and does not retry inside that request. A 429, a 5xx, or a
+    missing artifact on a run CREAO reports completed still stays `running` for five polls, and the
+    outer wait still backs off. `result.text` and any email stay out of logs and Convex. An artifact
+    302 is still followed with no `Authorization` header. Plain `next build` on Next.js 16.4.3
+    crashes with `NFT module has no content` locally and on Vercel. `pnpm build` is
+    `next build --webpack`. The live host is a Vercel CLI deploy pointed at the Convex dev
+    deployment. It does not run `npx convex deploy`. Decision 55's background loop remains, and it
+    is no longer the only writer.
+
+87. **CREAO recovery artifacts are any JSON file, and a null candidate is not an engine id.** On a
     completed run every JSON artifact counts, by content type or by a `.json` extension. The name
     and title only order that list. Matching is case-insensitive, and hyphen, underscore, and space
     are the same character. Names containing `liquidity`, `recovery`, `investigat`, or the work item
@@ -536,10 +585,12 @@ arithmetic is in `lib/finance/README.md`. No contract type was added.
     that object. A redirect to S3 is still followed with no `Authorization` header. A completed run
     with no JSON artifact yet stays `running` for five polls, as in decision 79. A downloaded JSON
     body that is not a proposal, and whose `result.text` is not one either, is still an immediate
-    fixture. `proposedCandidateId` stays CREAO's value when it is in `approvedCandidateIds`. When
-    CREAO sends null, omits the id, or names an id that decision 80 drops, and that list is not
+    fixture. Decision 86's cold read still uses the stored `externalReference`, `after()`, and one
+    status poll. `proposedCandidateId` stays CREAO's value when it is in `approvedCandidateIds`.
+    When CREAO sends null, omits the id, or names an id that decision 80 drops, and that list is not
     empty, `recommendedCandidateId` is the first approved id. That list is the engine's ranking,
     winner first. `recommendationSource` is `creao` or `engine`. The engine id is not written into
-    `proposedCandidateId`. The recovery panel says "CREAO pick" or "Engine pick".
-    `CONTRACT_SCHEMA_VERSION` stays `2026-10-24.1` because the fields are optional. The stored
-    recovery row keeps the pair so a later read does not have to call CREAO again.
+    `proposedCandidateId`. The recovery panel says "CREAO pick" or "Engine pick". The strategy card
+    highlight from decision 85 still uses CREAO's `proposedCandidateId` only. The thinking trail and
+    stagger stay. `CONTRACT_SCHEMA_VERSION` stays `2026-10-24.1` because the fields are optional.
+    The stored recovery row keeps the pair so a later read does not have to call CREAO again.

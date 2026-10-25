@@ -3,6 +3,7 @@
  * The signature funding flow: savings into checking, then the obligation.
  */
 import { MoneyFigure } from "@/components/demo/MoneyFigure";
+import { StaggerGroup, StaggerCard } from "@/components/motion";
 import { panelClass, eyebrowClass } from "@/components/demo/chrome";
 import type { WorkRowModel } from "@/components/demo/view-model/types";
 
@@ -18,11 +19,11 @@ export function FundingStack({ works, pulse }: { works: WorkRowModel[]; pulse: b
   return (
     <section className={`${panelClass} p-4 sm:p-5`} aria-label="Funding flow">
       <p className={eyebrowClass}>Funding flow</p>
-      <ol className="mt-4 space-y-3">
+      <StaggerGroup className="mt-4 space-y-3">
         {live.map((work, index) => (
-          <li key={work.id} className="flex items-center gap-3">
+          <StaggerCard key={work.id} className="flex items-center gap-3">
             <span
-              className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-mint font-mono text-xs text-ink ${pulse ? "animate-pulse" : ""}`}
+              className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-mint font-mono text-xs text-ink ${pulse ? "live-pulse" : ""}`}
               aria-hidden="true"
             >
               {index + 1}
@@ -32,12 +33,12 @@ export function FundingStack({ works, pulse }: { works: WorkRowModel[]; pulse: b
               <p className="truncate text-xs text-muted">{work.statusLabel}</p>
             </div>
             <MoneyFigure amountCents={work.amountCents} size="sm" label={work.title} />
-          </li>
+          </StaggerCard>
         ))}
-      </ol>
+      </StaggerGroup>
       <p className="mt-4 text-xs text-muted">
-        Savings converge on checking before the bill. A pulse marks a fresh replan. Currency itself
-        does not count up.
+        Savings converge on checking before the bill. The headline total counts. These rows stay on
+        the engine figure. A pulse marks a fresh replan.
       </p>
     </section>
   );

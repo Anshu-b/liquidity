@@ -7,6 +7,7 @@ import { AssetPanel } from "@/components/demo/AssetPanel";
 import { LiquidationComparison } from "@/components/demo/LiquidationComparison";
 import { PortfolioGuardrails } from "@/components/demo/PortfolioGuardrails";
 import { MoneyFigure } from "@/components/demo/MoneyFigure";
+import { CountUpMoney } from "@/components/motion";
 import { StrategyComparison } from "@/components/demo/StrategyComparison";
 import { ValuationBadge } from "@/components/demo/ValuationBadge";
 import { eyebrowClass, panelClass } from "@/components/demo/chrome";
@@ -164,7 +165,7 @@ export function CapitalStudioSection({
           <div className="mt-4 border-t border-line pt-4" data-testid="safe-to-spend">
             <p className={eyebrowClass}>Safe to spend</p>
             <div className="mt-2">
-              <MoneyFigure
+              <CountUpMoney
                 amountCents={capital.safeToSpend.amountCents}
                 size="md"
                 label="Safe to spend"
