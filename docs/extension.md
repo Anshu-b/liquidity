@@ -102,7 +102,7 @@ This change does not deploy.
 
 The popup's production origin is `https://liquidity-app.biz`. `https://www.liquidity-app.biz` is
 allowlisted because it redirects to that apex. If the apex does not answer, calls use
-`https://liquidity-ten-eosin.vercel.app`. Localhost does not. Decision 122.
+`https://liquidity-ten-eosin.vercel.app`. Localhost does not. Decision 123.
 
 ## Purchase impact
 

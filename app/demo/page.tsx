@@ -5,6 +5,7 @@
  * No provider is called. The fictional label stays on screen.
  */
 import type { Metadata } from "next";
+import { CapitalStudio } from "@/components/capital-studio/CapitalStudio";
 import { DemoApp } from "@/components/demo/DemoApp";
 import { alexOracle, alexPersona, jordanOracle, jordanPersona } from "@/lib/demo";
 
@@ -23,10 +24,14 @@ export const metadata: Metadata = {
 export default async function DemoPage({
   searchParams,
 }: {
-  searchParams: Promise<{ presenter?: string | string[] }>;
+  searchParams: Promise<{ presenter?: string | string[]; studio?: string | string[] }>;
 }) {
   const params = await searchParams;
   const presenter = params.presenter === "1";
+  const studio = Array.isArray(params.studio) ? params.studio[0] : params.studio;
+  if (!presenter && studio === "jordan") {
+    return <CapitalStudio />;
+  }
   return (
     <DemoApp
       presenter={presenter}
