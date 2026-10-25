@@ -9,6 +9,7 @@
  */
 import { FUNDING_RANKING_POLICY, type FundingDecision, type FundingPlan } from "@/lib/contracts";
 import { explanationFacts } from "@/lib/finance/explain";
+import { derivePlanStatus } from "@/lib/finance/planStatus";
 import { snapshotFingerprint } from "@/lib/finance/fingerprint";
 import { draftPlan, type DraftedPlan } from "@/lib/finance/planDraft";
 import { projectDailyBalances } from "@/lib/finance/project";
@@ -47,11 +48,20 @@ export function optimizeFunding(input: OptimizeInput): FundingDecision {
       excludedInstruments: excluded,
       rankingPolicy,
     };
-    plan.explanationFacts = explanationFacts(decision, {
-      family: "checking_then_savings",
-      notes: uncertainty.map((code) => `Uncertainty: ${code}.`),
-      safeToSpend,
+    const uncertainStatus = derivePlanStatus({
+      context: "proposal",
+      planStatus: plan.status,
+      protectedFeasible: false,
+      reasons: uncertainty,
     });
+    plan.explanationFacts = [
+      uncertainStatus.headline,
+      ...explanationFacts(decision, {
+        family: "checking_then_savings",
+        notes: uncertainty.map((code) => `Uncertainty: ${code}.`),
+        safeToSpend,
+      }),
+    ];
     return decision;
   }
 
@@ -65,11 +75,10 @@ export function optimizeFunding(input: OptimizeInput): FundingDecision {
           `${action.kind}:${action.sourceId}:${action.amountCents}:${action.expectedSettlementOn}`,
       )
       .join("|");
-    const key = `${signature}#${candidate.cardInterestCents}#${spec.paymentTiming}#${candidate.unfilledCents}`;
-    if (seen.has(key)) {
+    if (seen.has(signature)) {
       continue;
     }
-    seen.add(key);
+    seen.add(signature);
     drafted.push(draftPlan(snapshot, candidate, hash));
     if (drafted.length >= 25) {
       break;
@@ -98,17 +107,33 @@ export function optimizeFunding(input: OptimizeInput): FundingDecision {
     excludedInstruments: excluded,
     rankingPolicy,
   };
+  const lowestChecking = forecast.reduce<number | null>(
+    (lowest, day) =>
+      lowest === null || day.checkingClosingCents < lowest ? day.checkingClosingCents : lowest,
+    null,
+  );
   for (const row of ranked) {
-    row.plan.explanationFacts = explanationFacts(
-      { ...decision, plan: row.plan },
-      {
-        family: row.candidate.spec.family,
-        notes: row.candidate.notes,
-        feasibilityReasons: row.feasibility.reasons,
-        uncoveredCents: row.feasibility.uncoveredCents,
-        safeToSpend: row === winner ? safeToSpend : undefined,
-      },
-    );
+    const derived = derivePlanStatus({
+      context: "proposal",
+      planStatus: row.plan.status,
+      protectedFeasible: row.feasibility.protectedFeasible,
+      reasons: row.feasibility.reasons,
+      lowestCheckingCents: row === winner ? lowestChecking : null,
+      checkingFloorCents: snapshot.policy.checkingFloorCents,
+    });
+    row.plan.explanationFacts = [
+      derived.headline,
+      ...explanationFacts(
+        { ...decision, plan: row.plan },
+        {
+          family: row.candidate.spec.family,
+          notes: row.candidate.notes,
+          feasibilityReasons: row.feasibility.reasons,
+          uncoveredCents: row.feasibility.uncoveredCents,
+          safeToSpend: row === winner ? safeToSpend : undefined,
+        },
+      ),
+    ];
   }
   return decision;
 }
@@ -126,6 +151,13 @@ function compareDrafts(left: DraftedPlan, right: DraftedPlan): number {
   const coverage = Number(right.feasibility.feasible) - Number(left.feasibility.feasible);
   if (coverage !== 0) {
     return coverage;
+  }
+  if (!left.feasibility.feasible && !right.feasibility.feasible) {
+    const leftHole = left.feasibility.uncoveredCents;
+    const rightHole = right.feasibility.uncoveredCents;
+    if (leftHole !== null && rightHole !== null && leftHole !== rightHole) {
+      return leftHole - rightHole;
+    }
   }
   const preference =
     Number(left.plan.riskFlags.includes("asset_policy_avoided")) -

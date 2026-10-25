@@ -104,38 +104,59 @@ interface Draft {
  *   Ledger failures from the wrapped engine propagate unchanged. Nothing is written.
  * Side effects: none.
  */
+/**
+ * Books after a draft change, before ranking.
+ * `baseline` is the snapshot with no change. `hypothetical` is the same books
+ * after `proposedChanges`. Amounts are cents. Dates are `YYYY-MM-DD`.
+ */
+export interface ScenarioOptimizeInputs {
+  baseline: OptimizeInput;
+  hypothetical: OptimizeInput;
+  /** Purchase effect after the draft. Null when the changes include no purchase. */
+  purchase: PurchaseEffect | null;
+}
+
+/**
+ * Applies a draft and returns the optimizer inputs.
+ * This is the same draft `evaluateScenarioImpact` ranks, so a later
+ * `optimizeFunding` sees the card cycle, the debit, and the floors that preview uses.
+ *
+ * @param snapshot - Versioned balances. Not modified.
+ * @param proposedChanges - Draft edits. At most one purchase. Amounts are cents.
+ * @param policy - Reserve and permission policy. Floor changes overlay a copy.
+ * @param asOfDate - Scenario date `YYYY-MM-DD`.
+ * @returns Baseline and hypothetical optimizer inputs, plus the purchase effect.
+ * @throws FinanceError `invalid_scenario` for a bad date, a second purchase, or a preview longer than the horizon.
+ * Side effects: none.
+ */
+export function scenarioOptimizeInputs(
+  snapshot: ScenarioSnapshot,
+  proposedChanges: readonly ProposedChange[],
+  policy: Policy,
+  asOfDate: IsoDate,
+): ScenarioOptimizeInputs {
+  const prepared = prepareScenario(snapshot, proposedChanges, policy, asOfDate);
+  return {
+    baseline: prepared.baselineInput,
+    hypothetical: prepared.hypotheticalInput,
+    purchase: prepared.hypothetical.purchase,
+  };
+}
+
 export function evaluateScenarioImpact(
   snapshot: ScenarioSnapshot,
   proposedChanges: readonly ProposedChange[],
   policy: Policy,
   asOfDate: IsoDate,
 ): ScenarioImpact {
-  const asOf = parseDate(asOfDate);
-  const horizon = snapshot.horizonDays;
-  const preview = snapshot.previewHorizonDays ?? horizon;
-  if (preview > horizon) {
-    throw new FinanceError(
-      "invalid_scenario",
-      `Preview horizon ${preview} is longer than the engine horizon ${horizon}.`,
-    );
-  }
-  if (proposedChanges.length > 8) {
-    throw new FinanceError("invalid_scenario", "A preview accepts at most 8 changes.");
-  }
-  if (proposedChanges.filter((change) => change.type === "purchase").length > 1) {
-    throw new FinanceError("invalid_scenario", "Only one purchase change is applied per preview.");
-  }
-
-  const horizonEnd = addCalendarDays(asOf, horizon);
-  const baseline = copyDraft(snapshot, policy);
-  const hypothetical = copyDraft(snapshot, policy);
-  for (const change of proposedChanges) {
-    applyChange(hypothetical, change, asOf, horizonEnd);
-  }
-
-  const createdAt = `${asOf}T00:00:00.000Z`;
-  const baselineInput = toInput(snapshot, baseline, asOf, horizon, createdAt);
-  const hypotheticalInput = toInput(snapshot, hypothetical, asOf, horizon, createdAt);
+  const prepared = prepareScenario(snapshot, proposedChanges, policy, asOfDate);
+  const asOf = prepared.asOf;
+  const horizon = prepared.horizon;
+  const preview = prepared.preview;
+  const baseline = prepared.baseline;
+  const hypothetical = prepared.hypothetical;
+  const baselineInput = prepared.baselineInput;
+  const hypotheticalInput = prepared.hypotheticalInput;
   const beforeSafe = assessSafeToSpend(baselineInput);
   const afterSafe = assessSafeToSpend(hypotheticalInput);
   const uncertainty = checkingUncertainty(normalizeSnapshot(baselineInput));
@@ -775,6 +796,22 @@ function rejectedCard(
   };
 }
 
+/**
+ * Dates the card repayment.
+ *
+ * A purchase on or before `statementCloseDate` joins that cycle's due date even
+ * when an unpaid statement balance is already on the books. The issued balance
+ * is not increased. A purchase after the close, or a card with no close date
+ * and an existing statement, is payable `CARD_CYCLE_DAYS` after the known due
+ * date. That 30-day step is an estimate.
+ *
+ * @param card - Card account. `dueDate` and `statementCloseDate` are `YYYY-MM-DD`.
+ * @param issued - True when an unpaid statement obligation already exists for this card.
+ * @param purchaseOn - Checkout date.
+ * @returns The payable date and whether it came from a stored cycle or an estimate.
+ *   `payableOn` is null when the card has no due date. No date is invented.
+ * Side effects: none.
+ */
 function cardPayable(
   card: FinancialAccount,
   issued: boolean,
@@ -782,11 +819,8 @@ function cardPayable(
 ): { payableOn: IsoDate | null; confidence: "confirmed" | "estimated" | "unknown" } {
   const close = card.statementCloseDate;
   const due = card.dueDate;
-  if (!issued && close && purchaseOn <= close && due) {
-    return {
-      payableOn: due,
-      confidence: card.gracePeriodAssumed === undefined ? "estimated" : "confirmed",
-    };
+  if (close && due && purchaseOn <= close) {
+    return { payableOn: due, confidence: "confirmed" };
   }
   if (!due) return { payableOn: null, confidence: "unknown" };
   if (!issued && !close) {
@@ -1035,6 +1069,55 @@ function marker(input: {
   };
   if (input.planId) row.planId = input.planId;
   return row;
+}
+
+interface PreparedScenario {
+  asOf: IsoDate;
+  horizon: HorizonDays;
+  preview: PreviewHorizonDays;
+  baseline: Draft;
+  hypothetical: Draft;
+  baselineInput: OptimizeInput;
+  hypotheticalInput: OptimizeInput;
+}
+
+function prepareScenario(
+  snapshot: ScenarioSnapshot,
+  proposedChanges: readonly ProposedChange[],
+  policy: Policy,
+  asOfDate: IsoDate,
+): PreparedScenario {
+  const asOf = parseDate(asOfDate);
+  const horizon = snapshot.horizonDays;
+  const preview = snapshot.previewHorizonDays ?? horizon;
+  if (preview > horizon) {
+    throw new FinanceError(
+      "invalid_scenario",
+      `Preview horizon ${preview} is longer than the engine horizon ${horizon}.`,
+    );
+  }
+  if (proposedChanges.length > 8) {
+    throw new FinanceError("invalid_scenario", "A preview accepts at most 8 changes.");
+  }
+  if (proposedChanges.filter((change) => change.type === "purchase").length > 1) {
+    throw new FinanceError("invalid_scenario", "Only one purchase change is applied per preview.");
+  }
+  const horizonEnd = addCalendarDays(asOf, horizon);
+  const baseline = copyDraft(snapshot, policy);
+  const hypothetical = copyDraft(snapshot, policy);
+  for (const change of proposedChanges) {
+    applyChange(hypothetical, change, asOf, horizonEnd);
+  }
+  const createdAt = `${asOf}T00:00:00.000Z`;
+  return {
+    asOf,
+    horizon,
+    preview,
+    baseline,
+    hypothetical,
+    baselineInput: toInput(snapshot, baseline, asOf, horizon, createdAt),
+    hypotheticalInput: toInput(snapshot, hypothetical, asOf, horizon, createdAt),
+  };
 }
 
 function toInput(

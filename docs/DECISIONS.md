@@ -978,3 +978,75 @@ arithmetic is in `lib/finance/README.md`. No contract type was added.
      `AnalysisSequence`, and `ForecastTimeline`. `previousFundingAnalysis` is the previous applied
      payload, and `TwistTransition` reads that pair on disrupt and reoptimize. A pending request
      keeps the last payload. It does not invent a percent or a plan. Reduced motion still snaps.
+
+129. **Capital Studio keeps the site footer and the funding lines off the title.** The root
+     disclaimer sits at the top of `/demo?studio=jordan` because the studio is `position: fixed` and
+     the page footer then has no content above it. The studio hides that footer while it is mounted
+     and paints an opaque canvas, so the integration names are not on the main view. A one-line
+     fictional-demo note stays in the studio footer. The home-equity chip carries the HELOC
+     disclosure, and spendable cash is its own chip. The proposal sentence sits on the goal. Each
+     funding line is one path measured from the source card's right edge to the goal card's left
+     edge. Stroke width is linear in the slice's share of the goal, from 2 to 8 CSS pixels. The draw
+     uses the path length, and the finished stroke is continuous.
+
+130. **Protect this investment is a main-screen lock, one symbol at a time.** The buttons call
+     `POST /api/capital-studio` with that symbol. The policy is not stored. If the symbol is in the
+     mix on screen, the pin clears and the diagram follows the new recommendation. Locking SCN-B
+     does that: the new recommendation is $910.71 and SCN-B is no longer a source. If the symbol is
+     not in the mix on screen, the pin stays. Locking SCN-A leaves that picture and the $170
+     recommendation in place, and the screen says so. Reset clears the lock.
+
+131. **The 25% control names the reranked mix and the borrowing room.** The button text stays
+     `Simulate 25% market drop` and `Clear 25% drop`. Turning it on sends `marketShockPct: -25` and
+     clears the strategy pin, so the diagram follows the new recommendation. The sentence beside the
+     button formats that recommendation's `estimatedCostCents` and `capacityBeforeCents` →
+     `capacityAfterCents`. On Jordan that is the $0.00 stock-lot mix, and borrowing room moves from
+     $60,000 to $54,375. A funded borrowing mix stays funded and is marked riskier. The recommended
+     card does not say the mix is unchanged when the ranking itself moved.
+
+132. **A shortfall before the earliest settlement is repaired later and still infeasible.** An
+     upcoming bill on the as-of date can drop checking under the floor before savings can settle
+     (Saturday 2026-10-24 expense, earliest savings credit Tuesday 2026-10-27). Those cents are
+     scheduled onto the first settleable date instead of being dropped, which had left checking at
+     the post-expense balance for the rest of the horizon. Days before settlement still breach, so
+     the plan stays `infeasible` and `estimatedCostCents` stays null. A quiet day that opens under a
+     floor records `checking_floor:<date>:closing` even when it has no event. Candidates with the
+     same action signature are kept once. Among infeasible plans that both report `uncoveredCents`,
+     the smaller hole ranks first. `derivePlanStatus` in `lib/finance/planStatus.ts` is the only
+     headline. It does not say funded, safe, or approved unless execution, the protected lane, or a
+     person's acceptance is already true. The first `explanationFacts` entry on every optimized plan
+     is that headline. Alex $1,519 / $3,709 and Jordan's $170 are unchanged. No contract field was
+     added.
+
+133. **An open card cycle keeps its due date.** `cardPayable` used `dueDate + 30` whenever an unpaid
+     statement obligation existed, so Jeronimo's 2026-10-26 purchase (close 2026-10-28) was payable
+     2026-12-18. A purchase on or before `statementCloseDate` is now payable on that cycle's due
+     date, 2026-11-18. The issued statement amount is still not increased. A purchase after the
+     close, and Alex's card with no `statementCloseDate`, still use the previous rule. The $1,519
+     and $3,709 identities do not move.
+
+134. **Funding analysis is a read-only view of the same draft.** `buildFundingAnalysis` and
+     `analyzeFunding` in `lib/finance/fundingAnalysis.ts` rank `optimizeFunding` on the books
+     `scenarioOptimizeInputs` already built for `evaluateScenarioImpact`. They do not price a second
+     tax and they do not store a plan. `POST /api/analyze` loads the Jeronimo fixture on the server.
+     Jeronimo is not a demo session persona, so the route does not require a session cookie. `{}` is
+     the fixture. Overrides are `purchaseCents`, `paycheckDate` (written to `expectedOn`, still
+     unverified), `paycheckCents`, `checkingFloorCents`, `protectedSymbols` (an empty list drops
+     `never_sell`), `marketShockPct`, and `checkout` (`card` or `debit`). `-10`, `-20`, and `-30`
+     use the lab haircut. Any other percent scales marks once and does not also set that haircut.
+     The response is `requestId`, `headline`, `lifecycle`, and `analysis`. The headline is
+     `derivePlanStatus` with context `hypothetical`. `FundingAnalysis` was not given a new field,
+     and `CONTRACT_SCHEMA_VERSION` stays `2026-10-24.1`. A card checkout whose later actions sell
+     lots is `card_then_fund`. A debit checkout that sells is `liquidate`. Checking and savings only
+     is `cash`. A sale plus an approved line would be `hybrid`. No securities line is invented.
+     Short-term and long-term tax are filled only when `summarizeFundingPlanSales` reports the same
+     tax as `capital_gains_tax` and the two legs sum to it. The default DROP plus ORCH plan
+     publishes one combined tax, so those legs stay null. `POST /api/purchase-impact` keeps its
+     first candidate summary and may append adapter rows up to 8. The measured Jeronimo cents are in
+     `docs/jeronimo-engine.md`. The open-cycle due date moved the large sale from 2026-12-15 to
+     2026-11-13 and left the default cost at 5915. A paycheck on 2026-11-27 misses that payment, so
+     that stress costs 13115. The engine was not retuned to hold the older date.
+     `POST /api/jeronimo/analyze` is the shell. It accepts `purchaseAmountCents`, `paycheckDate`,
+     `protectNvda`, `marketShock` (a decimal decline; `0.2` is the 20% lab haircut),
+     `reserveFloorCents`, and `checkout`. It echoes the caller's `requestId`. `protectNvda: false`
+     drops `never_sell`. The analysis object is the same view.
