@@ -9,6 +9,16 @@ const UNUSED = ["CRS", "Auth0", "FHFA", "Hyphenate", "Visa", "Microsoft", "Verce
 const REMOVED_HEADINGS = ["What runs today", "Source legend", "Boundaries"] as const;
 
 test("renders the architecture and the products we used", async ({ page }) => {
+  await page.addInitScript(() => {
+    const hideDevIndicator = () => {
+      document.querySelectorAll("nextjs-portal").forEach((node) => node.remove());
+    };
+    new MutationObserver(hideDevIndicator).observe(document.documentElement, {
+      childList: true,
+      subtree: true,
+    });
+    hideDevIndicator();
+  });
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/how-built");
   await expect(
@@ -35,6 +45,11 @@ test("renders the architecture and the products we used", async ({ page }) => {
   }
 
   const text = await page.locator("body").innerText();
+  expect(text).toContain("Ishayu");
+  expect(text).toContain("Your situation");
+  expect(text).toContain("BJ's Restaurant & Brewhouse");
+  expect(text).not.toMatch(/Jordan/i);
+  expect(text).toContain("This commit does not include it.");
   for (const name of UNUSED) {
     expect(text).not.toMatch(new RegExp(`\\b${name}\\b`, "i"));
   }
