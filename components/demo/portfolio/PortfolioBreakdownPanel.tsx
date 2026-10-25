@@ -11,10 +11,11 @@ import { Badge } from "@/components/ui";
 import { ValuationBadge } from "@/components/demo/ValuationBadge";
 import { MoneyFigure } from "@/components/demo/MoneyFigure";
 import { AllocationChart } from "@/components/demo/portfolio/AllocationChart";
-import { TaxSummary } from "@/components/demo/portfolio/TaxSummary";
+import { TaxSummary, type TaxSummaryModel } from "@/components/demo/portfolio/TaxSummary";
 import type {
   PortfolioHoldingModel,
   PortfolioResponseModel,
+  SaleStrategyModel,
 } from "@/components/demo/portfolio/model";
 import { CountUpMoney, StaggerItem, StaggerList } from "@/components/motion";
 import { eyebrowClass, panelClass } from "@/components/demo/chrome";
@@ -42,6 +43,7 @@ export function PortfolioBreakdownPanel({
   repaymentMonths,
   keepFloors,
   marketDrop,
+  onSaleTax,
 }: {
   personaId: DemoPersonaId;
   snapshotVersion: number;
@@ -50,6 +52,8 @@ export function PortfolioBreakdownPanel({
   repaymentMonths: number;
   keepFloors: boolean;
   marketDrop: boolean;
+  /** Sale summaries keyed by plan id, for the strategy explanation. */
+  onSaleTax?: (taxes: Readonly<Record<string, TaxSummaryModel>>) => void;
 }) {
   const [status, setStatus] = useState<"loading" | "ready" | "error">("loading");
   const [message, setMessage] = useState<string | null>(null);
@@ -78,6 +82,7 @@ export function PortfolioBreakdownPanel({
         if (controller.signal.aborted) return;
         setBody(next);
         setStatus("ready");
+        onSaleTax?.(saleTaxByPlan(next.saleStrategies));
       } catch (error: unknown) {
         if (controller.signal.aborted) return;
         setStatus("error");
@@ -93,6 +98,7 @@ export function PortfolioBreakdownPanel({
     repaymentMonths,
     keepFloors,
     marketDrop,
+    onSaleTax,
   ]);
 
   const book = body?.breakdown;
@@ -283,6 +289,14 @@ function Stat({ label, cents: amount }: { label: string; cents: number }) {
       </dd>
     </div>
   );
+}
+
+function saleTaxByPlan(strategies: readonly SaleStrategyModel[]): Record<string, TaxSummaryModel> {
+  const taxes: Record<string, TaxSummaryModel> = {};
+  for (const row of strategies) {
+    if (row.tax) taxes[row.planId] = row.tax;
+  }
+  return taxes;
 }
 
 function planTitle(id: string): string {

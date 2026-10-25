@@ -13,6 +13,7 @@ import { MoneyFigure } from "@/components/demo/MoneyFigure";
 import { StaggerItem, StaggerList } from "@/components/motion";
 import { eyebrowClass, panelClass } from "@/components/demo/chrome";
 import { costLabel, REASON_LABELS } from "@/components/demo/explain/labels";
+import { TaxSummary, type TaxSummaryModel } from "@/components/demo/portfolio/TaxSummary";
 import { askAssistant } from "@/lib/api/client";
 import type { StrategyCandidateEvaluation, StrategyComparison } from "@/lib/contracts";
 
@@ -21,15 +22,18 @@ import type { StrategyCandidateEvaluation, StrategyComparison } from "@/lib/cont
  *
  * @param props.comparison - Server evaluation. Eligible length is 0–5.
  * @param props.context - Snapshot counter and plan id for an optional rephrase. Omitted hides the button.
+ * @param props.saleTax - Illustrative summaries keyed by candidate id. A summary renders only when its tax equals that candidate's tax cost line.
  * @returns The ranked cards, the rejected list, and the fixed infeasible headline when nothing qualifies.
  * Side effects: the rephrase button calls `POST /api/assistant`. Rendering does not.
  */
 export function StrategyExplanation({
   comparison,
   context,
+  saleTax,
 }: {
   comparison: StrategyComparison;
   context?: { snapshotVersion: number; planId: string };
+  saleTax?: Readonly<Record<string, TaxSummaryModel>>;
 }) {
   const recommended = comparison.eligible[0];
   const facts = [...(recommended?.facts ?? []), ...comparison.rejected.flatMap((row) => row.facts)];
@@ -65,7 +69,11 @@ export function StrategyExplanation({
         <StaggerList className="grid gap-3 lg:grid-cols-2">
           {comparison.eligible.map((candidate) => (
             <StaggerItem key={candidate.candidateId}>
-              <CandidateCard candidate={candidate} recommended={candidate.rank === 1} />
+              <CandidateCard
+                candidate={candidate}
+                recommended={candidate.rank === 1}
+                tax={saleTax?.[candidate.candidateId]}
+              />
             </StaggerItem>
           ))}
         </StaggerList>
@@ -106,11 +114,16 @@ export function StrategyExplanation({
 function CandidateCard({
   candidate,
   recommended,
+  tax,
 }: {
   candidate: StrategyCandidateEvaluation;
   recommended: boolean;
+  tax?: TaxSummaryModel;
 }) {
   const lines = Object.entries(candidate.costBreakdown);
+  const taxLine = taxLineCents(candidate.costBreakdown);
+  const showTax =
+    tax !== undefined && tax.estimatedTaxCents !== null && tax.estimatedTaxCents === taxLine;
   return (
     <article
       className={`${panelClass} h-full border p-4 ${recommended ? "border-forest" : "border-line"}`}
@@ -136,6 +149,11 @@ function CandidateCard({
             </li>
           ))}
         </ul>
+      ) : null}
+      {showTax && tax ? (
+        <div className="mt-3 border-t border-line pt-3" data-testid="explanation-tax">
+          <TaxSummary summary={tax} heading="Illustrative tax in this cost" />
+        </div>
       ) : null}
       {candidate.composition.length > 0 ? (
         <ul className="mt-3 space-y-1 text-sm text-ink">
@@ -188,6 +206,17 @@ function CandidateCard({
       </ul>
     </article>
   );
+}
+
+/**
+ * @param breakdown - Server cost lines, in cents.
+ * @returns The illustrative tax line, or null when this candidate has no tax component.
+ * Side effects: none.
+ */
+function taxLineCents(breakdown: Readonly<Record<string, number>>): number | null {
+  if (breakdown.capital_gains_tax !== undefined) return breakdown.capital_gains_tax;
+  if (breakdown.illustrative_tax !== undefined) return breakdown.illustrative_tax;
+  return null;
 }
 
 function Rephrase({

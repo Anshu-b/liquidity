@@ -211,7 +211,10 @@ export function LiquidationComparison({
       </p>
       {current?.comparison ? (
         <div className="mt-4">
-          <StrategyExplanation comparison={current.comparison} />
+          <StrategyExplanation
+            comparison={current.comparison}
+            saleTax={saleTaxForExplanation(current)}
+          />
         </div>
       ) : null}
       {loading ? (
@@ -639,6 +642,32 @@ function provenancePriceWord(provenance: "fixture" | "live"): string {
  * @returns True when the fields the panel reads are present and fixture-tagged.
  * Side effects: none.
  */
+/**
+ * Aligns liquidation tax summaries with the explanation rows.
+ * Eligible rows follow feasible, non-NVDA bundles in rank order.
+ *
+ * @param analysis - One objective's response.
+ * @returns Summaries whose tax equals that row's tax cost line.
+ * Side effects: none.
+ */
+function saleTaxForExplanation(analysis: AnalysisView): Record<string, TaxSummaryModel> {
+  const comparison = analysis.comparison;
+  if (!comparison) return {};
+  const usable = analysis.candidates.filter(
+    (candidate) =>
+      candidate.feasible && candidate.legs.every((leg) => leg.symbol.toUpperCase() !== "NVDA"),
+  );
+  const taxes: Record<string, TaxSummaryModel> = {};
+  comparison.eligible.forEach((row, index) => {
+    const summary = readTaxSummary(usable[index]?.taxSummary);
+    const line = row.costBreakdown.illustrative_tax ?? row.costBreakdown.capital_gains_tax;
+    if (!summary || summary.estimatedTaxCents === null || summary.estimatedTaxCents !== line)
+      return;
+    taxes[row.candidateId] = summary;
+  });
+  return taxes;
+}
+
 function CandidateTax({ value }: { value: unknown }) {
   const summary = readTaxSummary(value);
   if (!summary) return null;

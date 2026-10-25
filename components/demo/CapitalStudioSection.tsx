@@ -2,6 +2,9 @@
  * @module
  * Jordan's capital studio. Frame 07, with unpublished costs left unpublished.
  */
+"use client";
+
+import { useCallback, useState } from "react";
 import { Button } from "@/components/ui";
 import { AssetPanel } from "@/components/demo/AssetPanel";
 import { LiquidationComparison } from "@/components/demo/LiquidationComparison";
@@ -16,6 +19,7 @@ import { ScenarioLab } from "@/components/demo/scenario-lab/ScenarioLab";
 import { eyebrowClass, panelClass } from "@/components/demo/chrome";
 import type { DemoAction } from "@/components/demo/state/types";
 import type { CapitalModel } from "@/components/demo/view-model/types";
+import type { TaxSummaryModel } from "@/components/demo/portfolio/TaxSummary";
 import type { DemoPersonaId } from "@/lib/contracts";
 
 /**
@@ -41,6 +45,10 @@ export function CapitalStudioSection({
     netCashNeedCents: number;
   };
 }) {
+  const [saleTax, setSaleTax] = useState<Readonly<Record<string, TaxSummaryModel>>>({});
+  const rememberSaleTax = useCallback((taxes: Readonly<Record<string, TaxSummaryModel>>) => {
+    setSaleTax(taxes);
+  }, []);
   const studio = (
     <div className="grid gap-5 lg:grid-cols-[minmax(16rem,0.72fr)_minmax(0,1.4fr)]">
       <AssetPanel assets={capital.assets} />
@@ -136,11 +144,16 @@ export function CapitalStudioSection({
             repaymentMonths={capital.repaymentMonths}
             keepFloors={capital.keepFloors}
             marketDrop={capital.stress.active}
+            onSaleTax={rememberSaleTax}
           />
         ) : null}
         <StrategyComparison strategies={capital.strategies} heading="Ways to fund the need" />
         {capital.explanation ? (
-          <StrategyExplanation comparison={capital.explanation} context={capital.explainContext} />
+          <StrategyExplanation
+            comparison={capital.explanation}
+            context={capital.explainContext}
+            saleTax={saleTax}
+          />
         ) : null}
         {capital.guardrails ? (
           <PortfolioGuardrails guardrails={capital.guardrails} dispatch={dispatch} />

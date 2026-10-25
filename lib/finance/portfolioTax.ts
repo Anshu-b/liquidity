@@ -5,7 +5,7 @@
  * Money is integer cents. Rates are decimals from `CostAssumptions`. Dates are
  * `YYYY-MM-DD`. These functions do not read the clock, the network, or a
  * language model. `optimizeFunding` is not called here and its sale sizing is
- * not changed: that planner still credits gross proceeds. See decision 102.
+ * not changed: that planner still credits gross proceeds. See decision 118.
  */
 import type {
   AssetPolicy,
