@@ -21,16 +21,51 @@ describe("market data credential gate", () => {
     previous.clear();
   });
 
-  it("does not permit a live call when the flag is off or the adapter is missing", () => {
+  it("permits a live read only when the flag is true and both keys are set", () => {
+    const keyId = "test-alpaca-key-id";
+    const secret = "test-alpaca-secret-value";
+    const open = readMarketDataGate({
+      ALPACA_API_KEY_ID: keyId,
+      ALPACA_API_SECRET_KEY: secret,
+      ALPACA_DATA_BASE_URL: "https://data.alpaca.markets",
+      ALPACA_STOCK_FEED: "iex",
+      LIQUIDITY_ENABLE_LIVE_MARKET_DATA: "true",
+    });
+    expect(open.liveCallsPermitted).toBe(true);
+    expect(open.flagEnabled).toBe(true);
+    expect(open.keysPresent).toBe(true);
+    expect(JSON.stringify(open)).not.toContain(keyId);
+    expect(JSON.stringify(open)).not.toContain(secret);
+
+    expect(
+      readMarketDataGate({
+        ALPACA_API_KEY_ID: keyId,
+        ALPACA_API_SECRET_KEY: secret,
+        LIQUIDITY_ENABLE_LIVE_MARKET_DATA: "false",
+      }).liveCallsPermitted,
+    ).toBe(false);
+    expect(
+      readMarketDataGate({
+        ALPACA_API_KEY_ID: keyId,
+        LIQUIDITY_ENABLE_LIVE_MARKET_DATA: "true",
+      }).liveCallsPermitted,
+    ).toBe(false);
+    expect(
+      readMarketDataGate({
+        ALPACA_API_KEY_ID: keyId,
+        ALPACA_API_SECRET_KEY: secret,
+        LIQUIDITY_ENABLE_LIVE_MARKET_DATA: "TRUE",
+      }).liveCallsPermitted,
+    ).toBe(false);
+  });
+
+  it("does not copy process env values into the report", () => {
     for (const name of NAMES) previous.set(name, process.env[name]);
     process.env.ALPACA_API_KEY_ID = "replace_me";
     process.env.ALPACA_API_SECRET_KEY = "replace_me";
-    process.env.ALPACA_DATA_BASE_URL = "https://data.alpaca.markets";
-    process.env.ALPACA_STOCK_FEED = "iex";
     process.env.LIQUIDITY_ENABLE_LIVE_MARKET_DATA = "true";
     const report = readMarketDataGate();
-    expect(report.liveCallsPermitted).toBe(false);
-    expect(report.flagEnabled).toBe(true);
+    expect(report.liveCallsPermitted).toBe(true);
     expect(report.reason).not.toContain("replace_me");
     expect(JSON.stringify(report)).not.toContain("replace_me");
     process.env.LIQUIDITY_ENABLE_LIVE_MARKET_DATA = "false";

@@ -460,3 +460,27 @@ arithmetic is in `lib/finance/README.md`. No contract type was added.
     and the response says so. Volume is not turned into slippage. `saleLegsFromActions` stays on the
     funding-plan path, where actions store cents. This comparison already has decimal quantities, so
     it passes those quantities to `validateSaleLegs` directly.
+
+77. **Alpaca daily bars are read-only and gated.** `readMarketDataGate().liveCallsPermitted` is true
+    only when `LIQUIDITY_ENABLE_LIVE_MARKET_DATA` is the string `true` and both `ALPACA_API_KEY_ID`
+    and `ALPACA_API_SECRET_KEY` are non-empty. The adapter calls `GET /v2/stocks/bars` and
+    `GET /v1beta3/crypto/us/bars` on `https://data.alpaca.markets` (or `ALPACA_DATA_BASE_URL` when
+    that value is HTTPS). Auth headers are `APCA-API-KEY-ID` and `APCA-API-SECRET-KEY`. Trading and
+    account routes are not called. Every series is `provenance: "live"` or `"fixture"` with a
+    `fallbackReason`. A closed gate, a missing key, a short timeout, an HTTP 4xx or 5xx, or an empty
+    bar set returns fixture rows with `source: "scenario"`. Those rows are not labeled Alpaca.
+    Decision 63's "no adapter" line is superseded. Decision 76 still holds for the sale price.
+
+78. **Live history does not replace the fixture sale mark.** `POST /api/liquidation` still prices
+    lots from the holding's fixture unit price. When the gate is open, usable Alpaca closes are
+    copied onto that observation for volatility only. Equity and ETF closes annualize with
+    `sqrt(252)`. Crypto closes annualize with `sqrt(365)`. A later failure reuses that session's
+    cache as `stale` live data. A fixture row never gains `source: "alpaca"`. The cache key includes
+    the session id and lasts 15 minutes, so a demo does not repeat the GET. Every request sends
+    `start` (140 calendar days for equities, 100 for crypto) because Alpaca otherwise returns only
+    the current day, which is empty on a weekend. Stock requests send `feed` (`ALPACA_STOCK_FEED`,
+    default `iex`) and `adjustment=all`. `pnpm smoke:market` is the opt-in probe. It prints status,
+    provenance, bar counts, and volatility, and it is not part of `pnpm verify`. The flag left
+    `false` leaves Alex $1,519 / $3,709, Jordan $170, and the HELOC exclusion unchanged. While the
+    gate is closed the route makes no vendor call, which is the case decision 76 describes.
+    `createMarketPricesAdapter().getPrices` stays cut.
