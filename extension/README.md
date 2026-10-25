@@ -81,13 +81,13 @@ CVV, or passwords. It does not send the page to a model.
 2. Open a product or cart page and click the toolbar icon.
 3. Review the merchant, title, and USD amount. Edit them, choose **Select a price**, or type the
    amount.
-4. Click **Analyze impact**.
+4. Choose a modeled payment, checking debit or credit card, and click **Analyze impact**.
 
 The screen always shows: **Hypothetical preview — no money moved or purchase placed.**
 
-Analyze calls `POST /api/purchase-impact`. This build returns `501` until a later change wires the
-scenario evaluator. The popup shows that error. It does not fill in a sample forecast. Closing the
-popup and opening it again restores the review and does not send another analysis.
+Analyze calls `POST /api/purchase-impact`. The popup shows the verdict, safe to spend before and
+after, the timeline, and the reasons only when the body matches `purchaseImpactResultSchema`.
+Closing the popup and opening it again restores the review and does not send another analysis.
 
 ## What is not in the client
 

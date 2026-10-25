@@ -5,9 +5,8 @@ Cuts that keep the demo honest. A missing integration is named here instead of b
 ## Extension (Phase 4)
 
 - The surface is a toolbar popup. A side panel and an in-page overlay are not built.
-- `POST /api/purchase-impact` returns `501 NOT_IMPLEMENTED`. The evaluator can build a
-  `PurchaseImpactResult` with `toPurchaseImpactResult`. This phase does not call it from the route,
-  and the popup does not show a sample forecast.
+- `POST /api/purchase-impact` returns the evaluator's `PurchaseImpactResult`. It does not store a
+  plan or call a provider. `GET /api/activity` stays the route from PR #17.
 - The extractor does not crawl a catalog and does not send page text to a model.
 - Stylesheet-only hiding (a class with no inline style) is not detected. The person reviews the
   amount. See decision 99.
@@ -17,15 +16,15 @@ Cuts that keep the demo honest. A missing integration is named here instead of b
 
 ## Scenario preview
 
-| Item                        | Decision           | Why                                                                                                                                    |
-| --------------------------- | ------------------ | -------------------------------------------------------------------------------------------------------------------------------------- |
-| Phases 3 and 5              | Not in this change | Explainability and activity replay belong to the other agents.                                                                         |
-| `reasonCode` on candidates  | Not added          | Feature C owns that field. Purchase-impact summaries omit it.                                                                          |
-| Horizon values `7` and `30` | Slice only         | `HorizonDays` stays `60 \| 180`. A new enum member would be a stored-contract change.                                                  |
-| Card cycle of 30 days       | Estimated          | Alex has no statement close date. The next due date is labeled estimated. A missing due date stays unknown.                            |
-| Presenter steps             | Unchanged          | The lab is collapsed. The nine-step path is not extended.                                                                              |
-| Purchase-impact route       | Stays 501          | `evaluateScenarioImpact` accepts `PurchaseDraft` and `toPurchaseImpactResult` fills the extension schema. The route is not wired here. |
-| Chart before the lab opens  | CashForecast       | Presenter mode does not wait on a second forecast. The three-lane chart replaces that cell after the first preview.                    |
-| Lab on Activity and Ask     | Not mounted        | The panel is on Autopilot and Capital Studio, which already hold the money.                                                            |
-| Save scenario               | Not added          | A draft must not write. Reset requests the seed preview again.                                                                         |
-| Purchase slider             | Not added          | Feature E owns the purchase review. The evaluator accepts `PurchaseDraft` and does not add a lab control for it.                       |
+| Item                        | Decision     | Why                                                                                                                 |
+| --------------------------- | ------------ | ------------------------------------------------------------------------------------------------------------------- |
+| Activity feed               | Unchanged    | `GET /api/activity` landed in PR #17. Purchase impact does not edit that route.                                     |
+| `reasonCode` on candidates  | Not added    | Feature C owns that field. Purchase-impact summaries omit it.                                                       |
+| Horizon values `7` and `30` | Slice only   | `HorizonDays` stays `60 \| 180`. A new enum member would be a stored-contract change.                               |
+| Card cycle of 30 days       | Estimated    | Alex has no statement close date. The next due date is labeled estimated. A missing due date stays unknown.         |
+| Presenter steps             | Unchanged    | The lab is collapsed. The nine-step path is not extended.                                                           |
+| Purchase-impact route       | Wired        | `POST /api/purchase-impact` calls `evaluateScenarioImpact` and `toPurchaseImpactResult`. It does not write.         |
+| Chart before the lab opens  | CashForecast | Presenter mode does not wait on a second forecast. The three-lane chart replaces that cell after the first preview. |
+| Lab on Activity and Ask     | Not mounted  | The panel is on Autopilot and Capital Studio, which already hold the money.                                         |
+| Save scenario               | Not added    | A draft must not write. Reset requests the seed preview again.                                                      |
+| Purchase slider             | Not added    | Feature E owns the purchase review. The evaluator accepts `PurchaseDraft` and does not add a lab control for it.    |

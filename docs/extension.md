@@ -58,7 +58,7 @@ The demo cookie stays on the website. The extension never sees it.
 | `POST /api/extension/pair/start`    | Demo cookie. A bearer token is 403.             | Single-use code, about 5 minutes. No token in the body.       |
 | `POST /api/extension/pair/complete` | Allowlisted `Origin`. No cookie.                | Bearer token once, about 60 minutes, scope `purchase_impact`. |
 | `POST /api/extension/disconnect`    | That bearer token and the same origin.          | Revokes the capability.                                       |
-| `POST /api/purchase-impact`         | Cookie or bearer. Bearer does not fall through. | `501` in this build.                                          |
+| `POST /api/purchase-impact`         | Cookie or bearer. Bearer does not fall through. | `PurchaseImpactResult`. No workspace write.                   |
 
 Convex tables `extensionPairingCodes`, `extensionCapabilities`, and `extensionRateHits` are
 additive. Rows store hashes. Audit events are `extension_pairing_started`, `extension_paired`, and
@@ -77,13 +77,26 @@ This change does not deploy.
 
 ## Purchase impact
 
-`POST /api/purchase-impact` checks the caller, validates `purchaseImpactRequestSchema`, and returns
-`501 NOT_IMPLEMENTED`. The message says no preview was invented. The handler does not call
-`evaluateScenarioImpact` even if `@/lib/finance` later exports it (decision 93). A later change
-replaces that throw once `docs/scenario-evaluator.md` describes the function.
+`POST /api/purchase-impact` checks the caller, validates `purchaseImpactRequestSchema`, and calls
+`evaluateScenarioImpact` then `toPurchaseImpactResult`. `paymentMethod: "checking"` is an immediate
+debit. `credit_card` leaves checking on the purchase date and keeps an issued statement amount
+unchanged; the new repayment is later. An omitted method does not move cash. The engine horizon is
+60 days. Thirty previews per session per 10 seconds return `429`. The counter is in memory and is
+not a workspace write.
 
-The popup parses `purchaseImpactResultSchema` and only then shows affordability, deltas, timing,
-obligations, funding needed, and forecast lows. A non-matching body is an error.
+The bearer path reads the workspace with `readPurchaseImpactWorkspace`. That query checks the
+capability and does not return the demo session secret. Recorded scenario events are applied, so a
+payroll delay already stored on the paired session is in the preview. The route does not call a
+provider. A `not_configured` provider stays that way, and the forecast still comes from the stored
+snapshot.
+
+`GET /api/activity` is already on main from PR #17. This change does not edit it. An extension
+bearer stays `403` on that route.
+
+The popup sends the reviewed draft and the modeled payment method. It shows the verdict, safe to
+spend before and after (lowest protected cash in the returned forecasts), the timeline of those
+points, reasons, and **Hypothetical preview — no money moved or purchase placed.** A non-matching
+body is an error. The matrix is `docs/extension-test-matrix.md`.
 
 ## Tests
 
@@ -92,5 +105,5 @@ They are not a live Chrome session and not a provider pass. `pnpm verify` does n
 
 ## Cuts
 
-Recorded in `docs/feature-cut-log.md`: no side panel, no in-page overlay, no merchant crawl, and no
-computed purchase impact in this phase.
+Recorded in `docs/feature-cut-log.md`: no side panel, no in-page overlay, and no merchant crawl.
+`GET /api/activity` stays the route from PR #17.

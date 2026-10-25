@@ -836,3 +836,18 @@ arithmetic is in `lib/finance/README.md`. No contract type was added.
      actor is the user who sent the approve. The feed title is "Gateway denied a stale plan" and the
      tone is `denied`. An explicit reject records `work_transition` with command `reject`. Reading
      the feed does not append another audit row.
+
+118. **Purchase impact calls the evaluator and does not write.** `POST /api/purchase-impact`
+     replaces the `501` from decision 93. It accepts the demo cookie or a purchase-impact bearer
+     token. A bearer token does not fall through to the cookie. The bearer workspace read is
+     `readPurchaseImpactWorkspace`: the capability is checked again, and the response does not
+     include the demo session secret. The handler then calls `evaluateScenarioImpact` and
+     `toPurchaseImpactResult` on a 60-day horizon. `checking` is the debit path. `credit_card` is
+     the card path. An omitted method is still `insufficient_data` with `payment_method_required`.
+     Thirty previews per session per 10 seconds is `429`, counted in memory, separate from the lab
+     preview window. The route does not call `storePlan`, `injectScenario`, or a provider. A
+     provider that is `not_configured` stays that way; the forecast is the stored snapshot. The
+     popup shows the verdict, the lowest protected cash before and after, a timeline of those server
+     points, the reasons, and the sentence "Hypothetical preview — no money moved or purchase
+     placed." `GET /api/activity` is already on main from PR #17. This change does not edit it. An
+     extension bearer stays `403` on that route (decision 115).
