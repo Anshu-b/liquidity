@@ -30,6 +30,9 @@ test("default situation renders a plan without page scroll or overlap", async ({
   await expect(page.getByTestId("connect-extension")).toBeVisible();
   await expectFeasibleTruth(page);
   await expectBarClear(page);
+  await page.getByTestId("results-scroll").evaluate((element) => {
+    element.scrollTop = 0;
+  });
   const size = await page.getByTestId("recommendation").evaluate((element) => {
     return Number.parseFloat(getComputedStyle(element).fontSize);
   });
@@ -83,6 +86,9 @@ test("a 25% drop restates the invested balance sheet", async ({ page }) => {
     timeout: 30_000,
   });
   await expectBarClear(page);
+  await page.getByTestId("results-scroll").evaluate((element) => {
+    element.scrollTop = 0;
+  });
   await page.screenshot({ path: `${ARTIFACTS}/custom-stress-1440x900.png` });
 });
 
