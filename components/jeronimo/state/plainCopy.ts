@@ -4,7 +4,7 @@
  * This file does not reprice a plan or drop a published sentence's meaning.
  */
 import { cents, formatUsd } from "@/lib/contracts";
-import { formatScenarioDate } from "@/components/jeronimo/motion/format";
+import { formatCents, formatScenarioDate } from "@/components/jeronimo/motion/format";
 
 const TICKER_NAME: Record<string, string> = {
   NVDA: "NVIDIA",
@@ -51,6 +51,37 @@ export function plainSentence(text: string): string {
       return formatUsd(cents(value));
     })
     .replace(/\b(\d{4}-\d{2}-\d{2})\b/g, (iso) => formatScenarioDate(iso));
+}
+
+/**
+ * A card title taken from the holdings the candidate actually sells.
+ *
+ * @param candidate - A published candidate. Sold keys are instrument keys.
+ * @returns `Sell DROP + ORCH` when the candidate sells. Otherwise the plain engine label.
+ *   Two different sales do not share this title.
+ * Side effects: none.
+ */
+export function candidateTitle(candidate: {
+  label: string;
+  portfolioImpact: { soldInstrumentKeys: readonly string[] };
+}): string {
+  const sold = candidate.portfolioImpact.soldInstrumentKeys.map((key) => plainTicker(key));
+  if (sold.length > 0) return `Sell ${sold.join(" + ")}`;
+  return plainSentence(candidate.label);
+}
+
+/**
+ * Dollar line for one published total.
+ *
+ * @param totalCents - Integer cents, or null when the engine withheld a total.
+ * @param feasible - The engine's feasibility flag for that candidate.
+ * @returns `formatCents` of the total. `No complete plan` when a rejected candidate has no total.
+ *   `Not computed` when a feasible candidate has no total.
+ * Side effects: none.
+ */
+export function candidateCostLabel(totalCents: number | null, feasible: boolean): string {
+  if (totalCents === null) return feasible ? "Not computed" : "No complete plan";
+  return formatCents(totalCents);
 }
 
 /**
