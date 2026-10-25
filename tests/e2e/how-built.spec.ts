@@ -18,12 +18,12 @@ test("renders the architecture and the products we used", async ({ page }) => {
   await expect(page.getByRole("heading", { name: "What we used" })).toBeVisible();
 
   const used = page.locator("#used");
-  for (const name of ["Claude", "CREAO", "Convex", "Capital One Nessie", "Alpaca", "Figma"]) {
+  for (const name of ["Claude", "CREAO", "Convex", "Alpaca", "Figma"]) {
     await expect(used.getByRole("heading", { name, exact: true })).toBeVisible();
   }
 
   const logos = page.locator("img[data-sponsor-logo]");
-  await expect(logos).toHaveCount(6);
+  await expect(logos).toHaveCount(5);
   for (const logo of await logos.all()) {
     await expect(logo).toBeVisible();
     const loaded = await logo.evaluate((img: HTMLImageElement) => {
@@ -40,7 +40,8 @@ test("renders the architecture and the products we used", async ({ page }) => {
   expect(text).toContain("Your situation");
   expect(text).toContain("/demo?studio=custom");
   expect(text).toContain("BJ's Restaurant & Brewhouse");
-  expect(text).toContain("Jeronimo's dinner demo does not send a transfer.");
+  expect(text).toContain("Approval records a decision, and no money moves.");
+  expect(text).not.toMatch(/Nessie/i);
   expect(text).not.toContain("The party story does not send a transfer.");
   expect(text).not.toMatch(/Jordan/i);
   expect(text).not.toMatch(/landing tonight/i);

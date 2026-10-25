@@ -10,13 +10,13 @@ copy uses DM Sans. Colors stay the canvas, ink, forest, and copper tokens.
 | ------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `ArchitectureSection.tsx` | Surfaces, Next.js routes, `optimizeFunding`, and Convex, plus the four engine steps and the demo call sites. The demos named there are Jeronimo, Ishayu, and Your situation. |
 | `SponsorCard.tsx`         | Logo, why, fit, where, and a one-line tradeoff. The accent rail is not painted onto the logo.                                                                                |
-| `sponsors.ts`             | The six products. Claude, CREAO, Convex, Capital One Nessie, Alpaca, and Figma.                                                                                              |
+| `sponsors.ts`             | The five products. Claude, CREAO, Convex, Alpaca, and Figma.                                                                                                                 |
 | `Reveal.tsx`              | Slide only. Opacity stays 1, and a noscript rule clears the offset when JavaScript is off. `prefers-reduced-motion` skips the slide.                                         |
 
 Logos live in `public/sponsors/`. Claude and Convex are the simple-icons marks filled with the
-catalog brand hex (`#D97757`, `#EE342F`). CREAO is the light wordmark from the CREAO docs. Capital
-One is the Wikimedia Commons wordmark, original red and navy. Alpaca is `01-primary` from Alpaca's
-press kit, for light backgrounds. Figma is the five-color Wikimedia mark. Do not recolor them.
+catalog brand hex (`#D97757`, `#EE342F`). CREAO is the light wordmark from the CREAO docs. Alpaca is
+`01-primary` from Alpaca's press kit, for light backgrounds. Figma is the five-color Wikimedia mark.
+Do not recolor them.
 
 ## Adding or removing a product
 
