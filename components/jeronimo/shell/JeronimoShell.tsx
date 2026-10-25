@@ -6,7 +6,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect } from "react";
+import { useEffect, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { Button } from "@/components/ui";
 import { DeveloperDrawer } from "@/components/jeronimo/shell/DeveloperDrawer";
 import { EvidenceLayer } from "@/components/jeronimo/shell/EvidenceLayer";
@@ -18,6 +18,17 @@ import { ProblemStage } from "@/components/jeronimo/stages/ProblemStage";
 import { RevealStage } from "@/components/jeronimo/stages/RevealStage";
 import type { JeronimoController } from "@/components/jeronimo/state/useJeronimoDemo";
 import type { EvidenceLayer as EvidenceId } from "@/components/jeronimo/state/useJeronimoDemo";
+
+function onPresentationKey(event: ReactKeyboardEvent, demo: JeronimoController) {
+  if (!demo.presentation) return;
+  const tag = event.target instanceof HTMLElement ? event.target.tagName : "";
+  if (tag === "INPUT" || tag === "SELECT" || tag === "TEXTAREA") return;
+  if (event.key !== "ArrowRight" && event.key !== "ArrowLeft") return;
+  event.preventDefault();
+  event.stopPropagation();
+  if (event.key === "ArrowRight") demo.advance();
+  else demo.retreat();
+}
 
 const LAYERS: { id: Exclude<EvidenceId, null>; label: string }[] = [
   { id: "lab", label: "Scenario lab" },
@@ -52,6 +63,8 @@ export function JeronimoShell({ demo }: { demo: JeronimoController }) {
       className="fixed inset-0 z-30 flex flex-col overflow-hidden bg-canvas text-ink"
       data-testid="jeronimo-stage"
       data-stage={demo.stage}
+      tabIndex={-1}
+      onKeyDown={(event) => onPresentationKey(event, demo)}
     >
       <header className="flex items-center gap-4 px-5 py-3">
         <div className="shrink-0">

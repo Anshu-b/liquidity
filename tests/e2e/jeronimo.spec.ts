@@ -24,13 +24,25 @@ test("reduced motion paints the bars immediately", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto("/demo");
-  await expect(page.getByTestId("balance-bars")).toHaveAttribute("data-entrance-ms", "0");
+  const invested = page.getByTestId("bar-invested");
+  await expect(invested).toBeVisible();
+  const painted = await invested.evaluate((element) => {
+    const view = element.getBoundingClientRect();
+    return {
+      width: view.width,
+      animation: getComputedStyle(element).animationName,
+    };
+  });
+  expect(painted.animation).toBe("none");
+  expect(painted.width).toBeGreaterThan(80);
 });
 
 test("presentation mode advances with the right arrow", async ({ page }) => {
   await page.goto("/demo?present=1");
-  await page.keyboard.press("ArrowRight");
-  await expect(page.getByTestId("jeronimo-stage")).toHaveAttribute("data-stage", "analyze");
+  const stage = page.getByTestId("jeronimo-stage");
+  await expect(page.getByTestId("presentation-toggle")).toHaveAttribute("aria-pressed", "true");
+  await stage.press("ArrowRight");
+  await expect(stage).toHaveAttribute("data-stage", "analyze");
 });
 
 test("an infeasible analysis keeps the infeasible sentence", async ({ page }) => {

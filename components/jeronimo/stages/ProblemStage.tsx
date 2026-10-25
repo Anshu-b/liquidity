@@ -5,11 +5,9 @@
  */
 "use client";
 
-import { motion, useReducedMotion } from "framer-motion";
 import { Button } from "@/components/ui";
 import {
   checkingSharePercent,
-  entranceMs,
   plainDollars,
   problemHeadline,
   SITUATION,
@@ -20,11 +18,9 @@ import {
  *
  * @param props.onAnalyze - Starts the analysis request and moves to Analyze.
  * @returns The headline, three bars, and the primary action.
- * Side effects: a short bar entrance. Reduced motion paints the bars at full width.
+ * Side effects: a CSS bar entrance. `prefers-reduced-motion: reduce` paints the bars at full width.
  */
 export function ProblemStage({ onAnalyze }: { onAnalyze: () => void }) {
-  const reduced = useReducedMotion() === true;
-  const duration = entranceMs(reduced) / 1000;
   const share = checkingSharePercent(SITUATION.checkingCents, SITUATION.portfolioCents);
   const cashCents = SITUATION.checkingCents + SITUATION.savingsCents;
 
@@ -44,17 +40,13 @@ export function ProblemStage({ onAnalyze }: { onAnalyze: () => void }) {
         Cash on hand is {plainDollars(cashCents)}. The party is{" "}
         {plainDollars(SITUATION.purchaseCents)}. Checking is {share}% of the invested balance.
       </p>
-      <div
-        className="mt-8 space-y-3"
-        data-testid="balance-bars"
-        data-entrance-ms={entranceMs(reduced)}
-      >
+      <style>{BAR_MOTION}</style>
+      <div className="mt-8 space-y-3" data-testid="balance-bars">
         <BalanceBar
           label="Checking"
           amountCents={SITUATION.checkingCents}
           width={Math.max(share, 1.6)}
-          delay={0}
-          duration={duration}
+          delayMs={0}
           tone="bg-copper"
         />
         <BalanceBar
@@ -64,16 +56,14 @@ export function ProblemStage({ onAnalyze }: { onAnalyze: () => void }) {
             checkingSharePercent(SITUATION.savingsCents, SITUATION.portfolioCents),
             2.2,
           )}
-          delay={0.08}
-          duration={duration}
+          delayMs={80}
           tone="bg-forest/70"
         />
         <BalanceBar
           label="Invested"
           amountCents={SITUATION.portfolioCents}
           width={100}
-          delay={0.16}
-          duration={duration}
+          delayMs={160}
           tone="bg-forest"
         />
       </div>
@@ -86,19 +76,30 @@ export function ProblemStage({ onAnalyze }: { onAnalyze: () => void }) {
   );
 }
 
+const BAR_MOTION = `
+@media (prefers-reduced-motion: no-preference) {
+  .jeronimo-bar {
+    transform-origin: left center;
+    animation: jeronimo-bar 700ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+}
+@keyframes jeronimo-bar {
+  from { transform: scaleX(0); }
+  to { transform: scaleX(1); }
+}
+`;
+
 function BalanceBar({
   label,
   amountCents,
   width,
-  delay,
-  duration,
+  delayMs,
   tone,
 }: {
   label: string;
   amountCents: number;
   width: number;
-  delay: number;
-  duration: number;
+  delayMs: number;
   tone: string;
 }) {
   return (
@@ -108,11 +109,10 @@ function BalanceBar({
         <span className="font-mono text-ink">{plainDollars(amountCents)}</span>
       </div>
       <div className="h-2.5 overflow-hidden rounded-full bg-line">
-        <motion.div
-          className={`h-full rounded-full ${tone}`}
-          initial={{ width: duration === 0 ? `${width}%` : "0%" }}
-          animate={{ width: `${width}%` }}
-          transition={{ duration, delay: duration === 0 ? 0 : delay, ease: [0.22, 1, 0.36, 1] }}
+        <div
+          data-testid={`bar-${label.toLowerCase()}`}
+          className={`jeronimo-bar h-full rounded-full ${tone}`}
+          style={{ width: `${width}%`, animationDelay: `${delayMs}ms` }}
         />
       </div>
     </div>
