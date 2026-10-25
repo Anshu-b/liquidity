@@ -7,6 +7,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CapitalStudio } from "@/components/capital-studio/CapitalStudio";
 import { usd, usdWhole } from "@/components/capital-studio/money";
 import { analyzeCapitalStudio } from "@/lib/demo/capitalStudio/analyze";
+import { jordanPersona } from "@/lib/demo/personas";
+import { saleMarkCents } from "./support";
 
 function jsonResponse(body: unknown): Response {
   return new Response(JSON.stringify(body), {
@@ -180,15 +182,48 @@ describe("Capital Studio screen", () => {
       container.querySelector("[data-testid='funding-diagram']")?.getAttribute("data-funded"),
     ).toBe("true");
     expect(container.textContent).not.toContain("Cash on hand only");
+    const brokerage = jordanPersona.accounts.find((account) => account.kind === "brokerage");
+    const cryptoAccount = jordanPersona.accounts.find((account) => account.kind === "crypto");
+    const stockChip = container.querySelector(`[data-snapshot="${brokerage?.id}"]`);
+    const cryptoChip = container.querySelector(`[data-snapshot="${cryptoAccount?.id}"]`);
+    const stockText = stockChip?.textContent?.replace(/\s+/g, " ") ?? "";
+    const cryptoText = cryptoChip?.textContent?.replace(/\s+/g, " ") ?? "";
+    expect(stockText).toContain(
+      `Stocks ${usdWhole(saleMarkCents(jordanPersona, "sell_security", true))} · after 25% drop`,
+    );
+    expect(cryptoText).toContain(
+      `Crypto ${usdWhole(saleMarkCents(jordanPersona, "sell_crypto", true))} · after 25% drop`,
+    );
+    expect(stockText).not.toMatch(/\$[\d,]+\.\d{2}/);
+    expect(cryptoText).not.toMatch(/\$[\d,]+\.\d{2}/);
+    expect(stockText).not.toContain("two purchases");
+    expect(cryptoText).not.toContain("sample prices");
+
     await act(async () => {
       container
-        .querySelector<HTMLButtonElement>("[data-testid='reset-studio']")
+        .querySelector<HTMLButtonElement>("[data-testid='stress-toggle']")
         ?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
     });
     await flush();
+    const restoredStocks =
+      container
+        .querySelector(`[data-snapshot="${brokerage?.id}"]`)
+        ?.textContent?.replace(/\s+/g, " ") ?? "";
+    const restoredCrypto =
+      container
+        .querySelector(`[data-snapshot="${cryptoAccount?.id}"]`)
+        ?.textContent?.replace(/\s+/g, " ") ?? "";
     expect(container.querySelector("[data-testid='stress-toggle']")?.textContent).toContain(
       "Simulate 25% market drop",
     );
+    expect(restoredStocks).toContain(
+      `Stocks ${usdWhole(saleMarkCents(jordanPersona, "sell_security", false))} · two purchases`,
+    );
+    expect(restoredCrypto).toContain(
+      `Crypto ${usdWhole(saleMarkCents(jordanPersona, "sell_crypto", false))} · sample prices`,
+    );
+    expect(restoredStocks).not.toContain("after 25% drop");
+    expect(restoredCrypto).not.toContain("after 25% drop");
     expect(container.textContent).toContain("$1,873.97");
   });
 

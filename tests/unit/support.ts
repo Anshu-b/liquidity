@@ -9,7 +9,7 @@ import { readFileSync } from "node:fs";
 import type { FundingAction, FundingDecision, IsoDate } from "@/lib/contracts";
 import { fundingDecisionSchema } from "@/lib/contracts";
 import { personaSeedSchema, type PersonaSeed } from "@/lib/demo/schema";
-import { optimizeFunding, type OptimizeInput } from "@/lib/finance";
+import { enumerateFundingSources, optimizeFunding, type OptimizeInput } from "@/lib/finance";
 
 /** Scenario timestamp stored on every plan in these tests. */
 export const CREATED_AT = "2026-10-24T00:00:00.000Z";
@@ -75,6 +75,28 @@ export function sumKind(actions: readonly FundingAction[], kind: FundingAction["
   return actions
     .filter((action) => action.kind === kind)
     .reduce((total, action) => total + action.amountCents, 0);
+}
+
+/**
+ * Sale marks `enumerateFundingSources` publishes for one persona.
+ *
+ * @param persona - Seed whose holdings are priced.
+ * @param kind - `sell_security` or `sell_crypto`.
+ * @param shock - True applies `stressMarketDrop: 0.25`. False leaves marks alone.
+ * @returns The sum of those lots' available cents. It does not read a studio view.
+ * Side effects: none.
+ */
+export function saleMarkCents(
+  persona: PersonaSeed,
+  kind: "sell_security" | "sell_crypto",
+  shock: boolean,
+): number {
+  const sources = enumerateFundingSources(
+    toOptimizeInput(persona, shock ? { stressMarketDrop: 0.25 } : {}),
+  ).sources;
+  return sources
+    .filter((source) => source.kind === kind)
+    .reduce((total, source) => total + source.availableCents, 0);
 }
 
 /**

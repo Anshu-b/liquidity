@@ -20,7 +20,7 @@ test("retired Alex and presenter query strings open Jeronimo", async ({ page }) 
 
 test("the Ishayu header link opens Capital Studio", async ({ page }) => {
   await page.goto("/demo");
-  await page.getByRole("link", { name: "Ishayu" }).click();
+  await page.getByTestId("jeronimo-stage").getByRole("link", { name: "Ishayu" }).click();
   await expect(page.getByTestId("capital-studio")).toBeVisible();
   await expect(page).toHaveURL(/persona=ishayu/);
 });

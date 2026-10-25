@@ -3,8 +3,9 @@
  * Read-only adapter from Jordan's committed seed to the Capital Studio view.
  *
  * Calls `optimizeFunding`, `summarizeFundingPlanSales`, `quoteExistingDraw`,
- * `assessSafeToSpend`, `estimatePropertyValue`, and `buildPortfolioBreakdown`.
- * It does not invent a cost, change those functions, or persist a policy.
+ * `assessSafeToSpend`, `estimatePropertyValue`, `buildPortfolioBreakdown`, and
+ * `enumerateFundingSources`. It does not invent a cost, change those functions,
+ * or persist a policy.
  */
 import type { AssetPolicy, FundingAction, FundingPlan } from "@/lib/contracts";
 import {
@@ -30,6 +31,7 @@ import {
   applyRatioFloor,
   assessSafeToSpend,
   buildPortfolioBreakdown,
+  enumerateFundingSources,
   estimatePropertyValue,
   optimizeFunding,
   quoteExistingDraw,
@@ -185,7 +187,7 @@ function present(input: {
     goalCents: goal,
     goalDueLabel: formatScenarioDate(purchaseDue()),
     proposedNote: "Proposed funding. Nothing is sold, borrowed, or transferred.",
-    snapshot: snapshotRows(property?.equityCents ?? null),
+    snapshot: snapshotRows(property?.equityCents ?? null, input.shock),
     safeToSpendCents: safe.amountCents,
     safeToSpendNote:
       safe.amountCents === null
@@ -623,7 +625,35 @@ function collateralQuote(): CollateralQuote {
   };
 }
 
-function snapshotRows(equityCents: number | null): StudioView["snapshot"] {
+/**
+ * Sale marks `enumerateFundingSources` prices for each account.
+ *
+ * A shock uses the same `stressMarketDrop: 0.25` input as the optimizer, with no
+ * lock, so protecting a symbol does not wipe the balance chip. Amounts are integer
+ * cents. An account with no sellable lot is absent, and the caller keeps its seed balance.
+ *
+ * @param shock - True when the studio applied the 25% drop.
+ * @returns Account id to the engine's mark, in cents.
+ * Side effects: none.
+ */
+function marksByAccount(shock: boolean): ReadonlyMap<string, number> {
+  const listed = enumerateFundingSources(jordanInput([], shock));
+  const lotAccount = new Map<string, string>();
+  for (const holding of jordanPersona.holdings) {
+    for (const lot of holding.lots) lotAccount.set(lot.id, holding.accountId);
+  }
+  const totals = new Map<string, number>();
+  for (const source of listed.sources) {
+    if (source.kind !== "sell_security" && source.kind !== "sell_crypto") continue;
+    const accountId = lotAccount.get(source.id);
+    if (!accountId) continue;
+    totals.set(accountId, (totals.get(accountId) ?? 0) + source.availableCents);
+  }
+  return totals;
+}
+
+function snapshotRows(equityCents: number | null, shock: boolean): StudioView["snapshot"] {
+  const marks = shock ? marksByAccount(true) : null;
   const rows: StudioView["snapshot"] = [];
   for (const account of jordanPersona.accounts) {
     if (account.kind === "checking" && account.balanceCents !== undefined) {
@@ -641,18 +671,20 @@ function snapshotRows(equityCents: number | null): StudioView["snapshot"] {
         note: "Reserve stays put",
       });
     } else if (account.kind === "brokerage" && account.marketValueCents !== undefined) {
+      const marked = marks?.get(account.id);
       rows.push({
         id: account.id,
         label: "Stocks",
-        amountCents: account.marketValueCents,
-        note: "Two lots",
+        amountCents: marked ?? account.marketValueCents,
+        note: marked === undefined ? "two purchases" : "after 25% drop",
       });
     } else if (account.kind === "crypto" && account.marketValueCents !== undefined) {
+      const marked = marks?.get(account.id);
       rows.push({
         id: account.id,
         label: "Crypto",
-        amountCents: account.marketValueCents,
-        note: "Scenario marks",
+        amountCents: marked ?? account.marketValueCents,
+        note: marked === undefined ? "sample prices" : "after 25% drop",
       });
     } else if (account.kind === "line_of_credit" && account.availableCreditCents !== undefined) {
       const drawn = account.outstandingBalanceCents;

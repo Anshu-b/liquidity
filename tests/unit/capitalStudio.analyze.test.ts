@@ -7,6 +7,7 @@ import { cents, formatUsd } from "@/lib/contracts";
 import { acceptStudioResponse } from "@/lib/demo/capitalStudio/accept";
 import { analyzeCapitalStudio } from "@/lib/demo/capitalStudio/analyze";
 import { jordanPersona } from "@/lib/demo/personas";
+import { saleMarkCents } from "./support";
 
 function studio(request: Parameters<typeof analyzeCapitalStudio>[0] = {}) {
   const result = analyzeCapitalStudio(request);
@@ -158,6 +159,53 @@ describe("Capital Studio adapter", () => {
     ]);
     expect(labels.join(" ")).not.toMatch(/SCN-/);
     expect(view.snapshot.find((row) => row.id === "property-equity")?.note).toBe("not used");
+  });
+
+  it("shows the engine's stressed marks on the stocks and crypto chips", () => {
+    const calmStocks = saleMarkCents(jordanPersona, "sell_security", false);
+    const calmCrypto = saleMarkCents(jordanPersona, "sell_crypto", false);
+    const stressedStocks = saleMarkCents(jordanPersona, "sell_security", true);
+    const stressedCrypto = saleMarkCents(jordanPersona, "sell_crypto", true);
+    const brokerage = jordanPersona.accounts.find((account) => account.kind === "brokerage");
+    const cryptoAccount = jordanPersona.accounts.find((account) => account.kind === "crypto");
+    const calmStockRow = view.snapshot.find((row) => row.id === brokerage?.id);
+    const calmCryptoRow = view.snapshot.find((row) => row.id === cryptoAccount?.id);
+    expect(calmStockRow?.label).toBe("Stocks");
+    expect(calmCryptoRow?.label).toBe("Crypto");
+    expect(calmStockRow?.amountCents).toBe(calmStocks);
+    expect(calmCryptoRow?.amountCents).toBe(calmCrypto);
+    expect(calmStockRow?.amountCents).toBe(brokerage?.marketValueCents);
+    expect(calmCryptoRow?.amountCents).toBe(cryptoAccount?.marketValueCents);
+    expect(calmStockRow?.note).toBe("two purchases");
+    expect(calmCryptoRow?.note).toBe("sample prices");
+
+    const stressed = studio({ marketShockPct: -25 });
+    const stockRow = stressed.snapshot.find((row) => row.id === brokerage?.id);
+    const cryptoRow = stressed.snapshot.find((row) => row.id === cryptoAccount?.id);
+    expect(stressedStocks).toBeLessThan(calmStocks);
+    expect(stressedCrypto).toBeLessThan(calmCrypto);
+    expect(stockRow?.amountCents).toBe(stressedStocks);
+    expect(cryptoRow?.amountCents).toBe(stressedCrypto);
+    expect(stockRow?.note).toBe("after 25% drop");
+    expect(cryptoRow?.note).toBe("after 25% drop");
+    expect(stockRow?.amountCents).toBe(stressed.stress.securitiesAfterCents);
+
+    const locked = studio({ marketShockPct: -25, protectedSymbols: ["SCN-B"] });
+    expect(locked.snapshot.find((row) => row.id === brokerage?.id)?.amountCents).toBe(
+      stressedStocks,
+    );
+    expect(locked.snapshot.find((row) => row.id === cryptoAccount?.id)?.amountCents).toBe(
+      stressedCrypto,
+    );
+
+    for (const id of ["jordan-checking", "jordan-savings", "jordan-sbloc", "property-equity"]) {
+      expect(stressed.snapshot.find((row) => row.id === id)?.amountCents).toBe(
+        view.snapshot.find((row) => row.id === id)?.amountCents,
+      );
+      expect(stressed.snapshot.find((row) => row.id === id)?.note).toBe(
+        view.snapshot.find((row) => row.id === id)?.note,
+      );
+    }
   });
 
   it("rejects a symbol that is not in the scenario", () => {

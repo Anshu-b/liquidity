@@ -1142,3 +1142,12 @@ arithmetic is in `lib/finance/README.md`. No contract type was added.
      restates the balance sheet with stock, ETF, and crypto marks haircut by the engine's cent
      rounding. The results stay at full opacity and keep bottom padding equal to the stress bar.
      Dollar inputs show a `$` prefix. The header mounts `ExtensionConnect` with `screen="custom"`.
+
+140. **Ishayu's stressed balance chips use the optimizer's sale marks.** `Simulate 25% market drop`
+     sends the same `stressMarketDrop: 0.25` the ranking already uses. The Stocks and Crypto chips
+     then show the sum of `enumerateFundingSources` lot values for that input, and the note reads
+     `after 25% drop`. Clear runs the unstressed input again and restores the seed balances. Those
+     notes read `two purchases` and `sample prices`. A lock is not applied to the chip sum, so
+     protecting a symbol does not pretend the account disappeared. Checking, savings, the securities
+     line, and home equity stay on their seed figures. No funding formula changed. Balances stay
+     whole dollars. Costs and taxes still show cents.
