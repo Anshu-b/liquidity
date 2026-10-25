@@ -1119,4 +1119,10 @@ arithmetic is in `lib/finance/README.md`. No contract type was added.
      `POST /api/custom/analyze` checks the body with Zod, rejects more than 48,000 characters, and
      allows 40 requests per 10 seconds per address. It does not send `Access-Control-Allow-Origin`.
      Presets only replace the inputs. The last situation is stored in the query string and in
-     localStorage.
+     localStorage. The sandbox clock is today's date in America/Los_Angeles, read when the server
+     renders `/demo` and when `/api/custom/analyze` runs. Preset due dates are fixed day offsets
+     from that clock, so one calendar day always builds the same books. Tests pin the clock. The
+     amount-due card lists each obligation, including a repeating bill's count. A 25% drop restates
+     the balance sheet with stock, ETF, and crypto marks haircut by the engine's cent rounding. The
+     results list keeps bottom padding equal to the stress bar. The header mounts `ExtensionConnect`
+     with `screen="custom"`.

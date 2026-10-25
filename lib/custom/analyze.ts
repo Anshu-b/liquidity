@@ -9,6 +9,7 @@
 import type { FundingPlan } from "@/lib/contracts";
 import { evaluateFeasibility, optimizeFunding } from "@/lib/finance";
 import { FinanceError } from "@/lib/finance/errors";
+import { applyRatio } from "@/lib/finance/money";
 import { normalizeSnapshot } from "@/lib/finance/snapshot";
 import { paymentDate } from "@/lib/finance/simulate";
 import { compileSituation, type CompiledSituation, type SourceLabel } from "@/lib/custom/compile";
@@ -16,7 +17,7 @@ import {
   customSituationSchema,
   customViewSchema,
   formatScenarioDate,
-  SCENARIO_AS_OF,
+  scenarioAsOf,
   situationIssues,
   wholeDollars,
   type CustomSituation,
@@ -113,7 +114,7 @@ function plan(situation: CustomSituation, marketShock: 0 | 0.25): CustomView {
   const compiled = compileSituation(situation, marketShock);
   const name = displayName(situation.personaName);
   if (compiled.obligationCount === 0) {
-    return idleView(name, compiled.netWorthCents, marketShock === 0.25);
+    return idleView(name, balanceSheetCents(situation, marketShock), marketShock === 0.25);
   }
   const decision = optimizeFunding(compiled.input);
   const feasibility = evaluateFeasibility(decision.plan, compiled.input, compiled.input.policy);
@@ -141,10 +142,15 @@ function plan(situation: CustomSituation, marketShock: 0 | 0.25): CustomView {
   const totalCents = feasible && addedCents !== null ? compiled.purchaseCents + addedCents : null;
   const legs = movementLegs(decision.plan, compiled, feasible, conditional);
   const label = mixLabel(decision.plan);
+  const asOf = scenarioAsOf();
+  const netWorthCents = balanceSheetCents(situation, marketShock);
+  const paysFromCheckingToday =
+    legs.length > 0 &&
+    legs.every((leg) => leg.kind === "cash" && leg.label === "Checking" && leg.iso === asOf);
   return {
     requestId: decision.plan.id,
     personaName: name,
-    asOfLabel: formatScenarioDate(SCENARIO_AS_OF),
+    asOfLabel: formatScenarioDate(asOf),
     idle: false,
     feasible,
     conditional,
@@ -153,16 +159,18 @@ function plan(situation: CustomSituation, marketShock: 0 | 0.25): CustomView {
       feasible,
       conditional,
       purchaseCents: compiled.purchaseCents,
-      netWorthCents: compiled.netWorthCents,
+      netWorthCents,
       shortfallCents,
       addedCents,
       usesSale,
       usesBorrowing,
       usesCash,
       income: legs.some((leg) => leg.kind === "income"),
+      paysFromCheckingToday,
     }),
     purchaseCents: compiled.purchaseCents,
-    netWorthCents: compiled.netWorthCents,
+    dueLines: compiled.dueLines,
+    netWorthCents,
     shortfallCents,
     addedCosts,
     addedCents,
@@ -207,13 +215,14 @@ function idleView(name: string, netWorthCents: number, stressActive: boolean): C
   return {
     requestId: "custom-idle",
     personaName: name,
-    asOfLabel: formatScenarioDate(SCENARIO_AS_OF),
+    asOfLabel: formatScenarioDate(scenarioAsOf()),
     idle: true,
     feasible: false,
     conditional: false,
     headline: "Add an expense to see a plan.",
     recommendation: "The engine runs when there is an amount due.",
     purchaseCents: 0,
+    dueLines: [],
     netWorthCents,
     shortfallCents: null,
     addedCosts: [],
@@ -273,6 +282,7 @@ function recommendation(input: {
   usesBorrowing: boolean;
   usesCash: boolean;
   income: boolean;
+  paysFromCheckingToday: boolean;
 }): string {
   if (!input.feasible) {
     const available = Math.max(0, input.netWorthCents);
@@ -288,6 +298,9 @@ function recommendation(input: {
       ? " Part of this is income that has not arrived."
       : "";
   if (!input.usesSale && !input.usesBorrowing) {
+    if (input.paysFromCheckingToday) {
+      return `Pay ${wholeDollars(input.purchaseCents)} from checking today. Leave investments and borrowing alone.${extra}`;
+    }
     const source = input.income ? "cash on hand and from income that has not arrived" : "cash";
     return `Pay ${wholeDollars(input.purchaseCents)} from ${source}. Leave investments and borrowing alone.${extra}`;
   }
@@ -632,6 +645,28 @@ function fallbackLabel(kind: string): string {
   if (kind === "existing_heloc") return "Borrow against property";
   if (kind === "existing_credit_line") return "Borrow against investments";
   return "Other cash move";
+}
+
+/**
+ * Cash plus holdings, minus card balances.
+ * A 25% shock haircuts stock, ETF, and crypto marks with the engine's cent rounding.
+ * Property and other assets stay at the entered value. This does not change a funding formula.
+ *
+ * @param situation - Parsed situation. Amounts are cents.
+ * @param shock - `0.25` applies the drop. `0` leaves marks alone.
+ * @returns The balance sheet in cents.
+ * Side effects: none.
+ */
+function balanceSheetCents(situation: CustomSituation, shock: 0 | 0.25): number {
+  const marked = situation.holdings.reduce((sum, holding) => {
+    const drop =
+      shock === 0.25 &&
+      (holding.type === "stock" || holding.type === "etf" || holding.type === "crypto");
+    return sum + (drop ? applyRatio(holding.valueCents, 0.75) : holding.valueCents);
+  }, 0);
+  const cash = situation.checkingCents + situation.savingsCents;
+  const debt = situation.cards.reduce((sum, card) => sum + card.balanceCents, 0);
+  return cash + marked - debt;
 }
 
 function displayName(name: string): string {

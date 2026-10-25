@@ -7,6 +7,7 @@
 
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { DemoModeSwitch } from "@/components/custom-situation/DemoModeSwitch";
+import { ExtensionConnect } from "@/components/demo/ExtensionConnect";
 import { SituationForm } from "@/components/custom-situation/SituationForm";
 import { SituationResults } from "@/components/custom-situation/SituationResults";
 import {
@@ -86,7 +87,7 @@ export function CustomSituation({
   const [serverIssues, setServerIssues] = useState<FieldIssue[]>([]);
   if (client && !seeded) {
     setSeeded(true);
-    if (stored) setSituation(stored);
+    if (stored && situationIssues(stored).length === 0) setSituation(stored);
   }
   const ready = fromUrl || seeded;
   const requestKey = `${encodeSituation(situation)}|${stress ? "stress" : "base"}`;
@@ -186,9 +187,12 @@ export function CustomSituation({
           <h2 className="font-serif text-xl leading-tight">Try your own situation</h2>
         </div>
         <DemoModeSwitch current="custom" />
-        <p className="shrink-0 text-sm text-muted">Fictional sandbox</p>
+        <div className="flex shrink-0 items-center gap-4">
+          <ExtensionConnect screen="custom" />
+          <p className="text-sm text-muted">Fictional sandbox</p>
+        </div>
       </header>
-      <div className="grid min-h-0 flex-1 grid-cols-[420px_minmax(0,1fr)]">
+      <div className="grid min-h-0 flex-1 grid-cols-[420px_minmax(0,1fr)] grid-rows-[minmax(0,1fr)]">
         <SituationForm
           situation={situation}
           issues={issues}

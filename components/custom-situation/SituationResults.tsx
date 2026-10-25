@@ -35,7 +35,7 @@ export function SituationResults({
   const reduced = useReducedMotion() === true;
   return (
     <div data-testid="custom-results" className="flex min-h-0 min-w-0 flex-col overflow-hidden">
-      <div className="min-h-0 flex-1 overflow-y-auto px-6 py-4">
+      <div data-testid="results-scroll" className="min-h-0 flex-1 overflow-y-auto px-6 pt-4 pb-16">
         {error ? (
           <p className="text-sm text-error" role="alert">
             {error}
@@ -59,7 +59,8 @@ export function SituationResults({
             transition={reduced ? { duration: 0 } : { duration: 0.35, ease: [0.22, 1, 0.36, 1] }}
           >
             <p className="text-sm text-ink">
-              {view.personaName} · {view.asOfLabel} · Fictional sandbox
+              {view.personaName} · <span data-testid="scenario-date">{view.asOfLabel}</span> ·
+              Fictional sandbox
             </p>
             <h1
               className={`mt-2 font-serif text-3xl leading-tight tracking-tight ${
@@ -79,7 +80,8 @@ export function SituationResults({
               {view.recommendation}
             </p>
             <p className="mt-2 text-sm text-ink" data-testid="net-worth">
-              Balance sheet today {wholeDollars(view.netWorthCents)}
+              {view.stressActive ? "Balance sheet after drop" : "Balance sheet today"}{" "}
+              {wholeDollars(view.netWorthCents)}
             </p>
             {view.idle ? null : (
               <>
@@ -91,7 +93,10 @@ export function SituationResults({
           </motion.div>
         ) : null}
       </div>
-      <footer className="flex items-center gap-4 border-t border-line px-6 py-3">
+      <footer
+        data-testid="results-bar"
+        className="flex h-16 shrink-0 items-center gap-4 border-t border-line px-6"
+      >
         <button
           type="button"
           data-testid="stress-toggle"
@@ -103,7 +108,11 @@ export function SituationResults({
         >
           {stress ? "Clear 25% drop" : "Simulate 25% market drop"}
         </button>
-        <p className="min-w-0 flex-1 text-sm text-ink" role="status" data-testid="stress-note">
+        <p
+          className="min-w-0 flex-1 truncate text-sm text-ink"
+          role="status"
+          data-testid="stress-note"
+        >
           {view?.stressNote ?? "One click reruns the engine with a 25% drop in investment value."}
         </p>
         <p className="shrink-0 text-sm text-ink">{view?.disclaimer ?? "Nothing moves."}</p>
@@ -118,10 +127,17 @@ function CostCard({ view }: { view: CustomView }) {
       className="mt-4 max-w-md rounded-2xl border border-line bg-surface px-4 py-3"
       data-testid="cost-breakdown"
     >
-      <p className="flex justify-between gap-4 text-sm">
-        <span>Amount due</span>
-        <span>{wholeDollars(view.purchaseCents)}</span>
-      </p>
+      <p className="text-sm font-medium text-ink">Amount due</p>
+      {view.dueLines.map((line, index) => (
+        <p
+          key={`${line.label}-${index}`}
+          className="mt-1 flex justify-between gap-4 text-sm"
+          data-testid="due-line"
+        >
+          <span>{line.label}</span>
+          <span>{wholeDollars(line.cents)}</span>
+        </p>
+      ))}
       {view.addedCosts.map((cost) => (
         <p key={cost.label} className="mt-1 flex justify-between gap-4 text-sm text-copper">
           <span>{cost.label}</span>

@@ -3,14 +3,56 @@
  * Inputs for the custom sandbox on `/demo?studio=custom`.
  *
  * Money is integer cents. Rates are decimals (`0.079` is 7.9%). Dates are
- * `YYYY-MM-DD` on the scenario calendar, which starts October 24, 2026.
+ * `YYYY-MM-DD`. The sandbox clock is today's date in America/Los_Angeles.
  * This module does not import the finance engine. The browser and the route
  * share the schema. `analyzeCustomSituation` is the only planner.
  */
 import { z } from "zod";
 
-/** Scenario clock shared with the other demos. Not the wall clock. */
-export const SCENARIO_AS_OF = "2026-10-24";
+/** Pins the sandbox calendar. Production leaves this null. */
+let clockOverride: string | null = null;
+
+/**
+ * Calendar date in America/Los_Angeles.
+ *
+ * @param now - Instant to read. Defaults to the current time.
+ * @returns `YYYY-MM-DD`. A timezone west or east of Los Angeles does not change the day.
+ * Side effects: none.
+ */
+export function losAngelesDate(now: Date = new Date()): string {
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone: "America/Los_Angeles",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(now);
+  const year = parts.find((part) => part.type === "year")?.value;
+  const month = parts.find((part) => part.type === "month")?.value;
+  const day = parts.find((part) => part.type === "day")?.value;
+  if (!year || !month || !day) return "1970-01-01";
+  return `${year}-${month}-${day}`;
+}
+
+/**
+ * The sandbox's as-of date.
+ *
+ * @returns The injected test date, or today's date in America/Los_Angeles.
+ * Side effects: none.
+ */
+export function scenarioAsOf(): string {
+  return clockOverride ?? losAngelesDate();
+}
+
+/**
+ * Pins the sandbox calendar so a test does not follow the wall clock.
+ *
+ * @param iso - `YYYY-MM-DD`, or null to use Los Angeles today again.
+ * @returns Nothing.
+ * Side effects: later `scenarioAsOf` calls return this date until cleared.
+ */
+export function setScenarioAsOfForTests(iso: string | null): void {
+  clockOverride = iso;
+}
 
 /** How far a custom plan looks ahead. Matches the engine's 180-day horizon. */
 export const SCENARIO_HORIZON_DAYS = 180;
@@ -70,8 +112,25 @@ export function addScenarioMonths(iso: string, months: number): string {
   return `${y}-${m}-${d}`;
 }
 
-/** Last day the custom planner will schedule. */
-export const SCENARIO_HORIZON_END = addScenarioDays(SCENARIO_AS_OF, SCENARIO_HORIZON_DAYS);
+/**
+ * Last day the custom planner will schedule.
+ *
+ * @param asOf - Scenario clock. Defaults to `scenarioAsOf()`.
+ * @returns The date `SCENARIO_HORIZON_DAYS` later.
+ * Side effects: none.
+ */
+export function scenarioHorizonEnd(asOf: string = scenarioAsOf()): string {
+  return addScenarioDays(asOf, SCENARIO_HORIZON_DAYS);
+}
+
+/** Days after the scenario clock. The same day always builds the same books. */
+const CARD_DUE_OFFSET = 25;
+const PAYCHECK_OFFSET = 13;
+const BONUS_OFFSET = 32;
+const PURCHASE_OFFSET = 27;
+const RENT_OFFSET = 9;
+const TUITION_DUE_OFFSET = 52;
+const TUITION_PAY_OFFSET = 67;
 
 /**
  * Formats a scenario date in English without using the host timezone.
@@ -348,6 +407,7 @@ function baseCash(): Pick<
  * Side effects: none.
  */
 export function defaultSituation(): CustomSituation {
+  const asOf = scenarioAsOf();
   return customSituationSchema.parse({
     ...baseCash(),
     holdings: [
@@ -386,7 +446,7 @@ export function defaultSituation(): CustomSituation {
         limitCents: 600_000,
         balanceCents: 90_000,
         apr: 0.1999,
-        dueDate: "2026-11-18",
+        dueDate: addScenarioDays(asOf, CARD_DUE_OFFSET),
       },
     ],
     paychecks: [
@@ -394,7 +454,7 @@ export function defaultSituation(): CustomSituation {
         id: "pay-salary",
         amountCents: 320_000,
         frequency: "biweekly",
-        nextDate: "2026-11-06",
+        nextDate: addScenarioDays(asOf, PAYCHECK_OFFSET),
       },
     ],
     otherInflows: [
@@ -402,7 +462,7 @@ export function defaultSituation(): CustomSituation {
         id: "inflow-bonus",
         title: "Expected bonus",
         amountCents: 50_000,
-        expectedOn: "2026-11-25",
+        expectedOn: addScenarioDays(asOf, BONUS_OFFSET),
         confirmed: false,
       },
     ],
@@ -410,16 +470,16 @@ export function defaultSituation(): CustomSituation {
       {
         id: "expense-party",
         kind: "card_purchase",
-        title: "Card purchase",
+        title: "Purchase",
         amountCents: 240_000,
-        payoffBy: "2026-11-20",
+        payoffBy: addScenarioDays(asOf, PURCHASE_OFFSET),
       },
       {
         id: "expense-rent",
         kind: "recurring",
         title: "Rent",
         amountCents: 190_000,
-        dueDate: "2026-11-02",
+        dueDate: addScenarioDays(asOf, RENT_OFFSET),
         frequency: "monthly",
       },
     ],
@@ -434,6 +494,7 @@ export function defaultSituation(): CustomSituation {
  * Side effects: none.
  */
 export function presetSituation(id: "small" | "impossible" | "tuition"): CustomSituation {
+  const asOf = scenarioAsOf();
   if (id === "small") {
     const base = defaultSituation();
     return customSituationSchema.parse({
@@ -443,10 +504,10 @@ export function presetSituation(id: "small" | "impossible" | "tuition"): CustomS
       expenses: [
         {
           id: "expense-small",
-          kind: "card_purchase",
+          kind: "one_time",
           title: "Small purchase",
           amountCents: 2_500,
-          payoffBy: "2026-11-20",
+          dueDate: asOf,
         },
       ],
     });
@@ -478,7 +539,7 @@ export function presetSituation(id: "small" | "impossible" | "tuition"): CustomS
           kind: "one_time",
           title: "Impossible bill",
           amountCents: 1_000_000_000,
-          dueDate: "2026-11-20",
+          dueDate: addScenarioDays(asOf, PURCHASE_OFFSET),
         },
       ],
       advanced: { ...ADVANCED },
@@ -516,7 +577,7 @@ export function presetSituation(id: "small" | "impossible" | "tuition"): CustomS
         id: "pay-tuition",
         amountCents: 400_000,
         frequency: "monthly",
-        nextDate: "2026-12-30",
+        nextDate: addScenarioDays(asOf, TUITION_PAY_OFFSET),
       },
     ],
     otherInflows: [],
@@ -526,7 +587,7 @@ export function presetSituation(id: "small" | "impossible" | "tuition"): CustomS
         kind: "one_time",
         title: "International tuition",
         amountCents: 4_000_000,
-        dueDate: "2026-12-15",
+        dueDate: addScenarioDays(asOf, TUITION_DUE_OFFSET),
       },
     ],
     advanced: { ...ADVANCED },
@@ -593,6 +654,16 @@ export const customViewSchema = z
     headline: z.string().min(1).max(240),
     recommendation: z.string().min(1).max(400),
     purchaseCents: z.number().int(),
+    dueLines: z
+      .array(
+        z
+          .object({
+            label: z.string().min(1).max(80),
+            cents: z.number().int(),
+          })
+          .strict(),
+      )
+      .max(8),
     netWorthCents: z.number().int(),
     shortfallCents: z.number().int().nullable(),
     addedCosts: z
@@ -704,12 +775,13 @@ function checkDate(
     });
     return;
   }
+  const asOf = scenarioAsOf();
   if (kind === "acquired") {
-    if (iso > SCENARIO_AS_OF) {
+    if (iso > asOf) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
         path,
-        message: "A purchase date has to be on or before October 24, 2026.",
+        message: `A purchase date has to be on or before ${formatScenarioDate(asOf)}.`,
       });
     } else if (iso < "1990-01-01") {
       ctx.addIssue({
@@ -720,17 +792,18 @@ function checkDate(
     }
     return;
   }
-  if (iso < SCENARIO_AS_OF) {
+  const horizonEnd = scenarioHorizonEnd(asOf);
+  if (iso < asOf) {
     ctx.addIssue({
       code: z.ZodIssueCode.custom,
       path,
-      message: "That date is before October 24, 2026.",
+      message: `That date is before ${formatScenarioDate(asOf)}.`,
     });
-  } else if (iso > SCENARIO_HORIZON_END) {
+  } else if (iso > horizonEnd) {
     ctx.addIssue({
       code: z.ZodIssueCode.custom,
       path,
-      message: `That date is past the 180-day window ending ${formatScenarioDate(SCENARIO_HORIZON_END)}.`,
+      message: `That date is past the 180-day window ending ${formatScenarioDate(horizonEnd)}.`,
     });
   }
 }

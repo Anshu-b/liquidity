@@ -4,6 +4,7 @@
  */
 import { mkdirSync } from "node:fs";
 import { expect, test } from "@playwright/test";
+import { formatScenarioDate, losAngelesDate } from "../../lib/custom/situation";
 
 const ARTIFACTS = "/opt/cursor/artifacts";
 
@@ -18,7 +19,17 @@ test("default situation renders a plan without page scroll or overlap", async ({
   await expect(page.getByRole("heading", { name: "Try your own situation" })).toBeVisible();
   await expect(page.getByTestId("recommendation")).toBeVisible({ timeout: 30_000 });
   await expect(page.getByTestId("recommendation")).toContainText("cash");
+  await expect(page.getByTestId("scenario-date")).toHaveText(formatScenarioDate(losAngelesDate()));
+  const due = page.getByTestId("cost-breakdown");
+  await expect(due).toContainText("Purchase");
+  await expect(due).toContainText("$2,400");
+  await expect(due).toContainText("Card balance");
+  await expect(due).toContainText("$900");
+  await expect(due).toContainText(/Rent\s*[x×]6/);
+  await expect(due).toContainText("$11,400");
+  await expect(page.getByTestId("connect-extension")).toBeVisible();
   await expectFeasibleTruth(page);
+  await expectBarClear(page);
   const size = await page.getByTestId("recommendation").evaluate((element) => {
     return Number.parseFloat(getComputedStyle(element).fontSize);
   });
@@ -31,12 +42,14 @@ test("the $25 preset stays on cash", async ({ page }) => {
   await page.goto("/demo?studio=custom&persona=judge");
   await page.getByTestId("preset-small").click();
   const recommendation = page.getByTestId("recommendation");
-  await expect(recommendation).toContainText("$25", { timeout: 30_000 });
+  await expect(recommendation).toContainText("Pay $25 from checking today", { timeout: 30_000 });
   await expect(recommendation).toHaveAttribute("data-uses-borrowing", "false");
   await expect(recommendation).toHaveAttribute("data-uses-sale", "false");
+  const asOf = await page.getByTestId("scenario-date").innerText();
   await expect(page.getByTestId("funding-diagram")).not.toContainText(/Sell|Borrow/);
   await expect(page.getByTestId("funding-diagram")).toContainText("Checking");
   await expect(page.getByTestId("funding-diagram")).toContainText("$25");
+  await expect(page.getByTestId("funding-diagram")).toContainText(asOf);
   await expectFeasibleTruth(page);
   await expectNoOverlap(page);
   await page.screenshot({ path: `${ARTIFACTS}/custom-25-1440x900.png` });
@@ -58,6 +71,19 @@ test("the $10M preset is infeasible and does not say funded", async ({ page }) =
   await expect(page.getByTestId("net-worth")).toContainText("$1,000");
   await expectNoOverlap(page);
   await page.screenshot({ path: `${ARTIFACTS}/custom-10m-1440x900.png` });
+});
+
+test("a 25% drop restates the invested balance sheet", async ({ page }) => {
+  await page.goto("/demo?studio=custom&persona=judge");
+  await expect(page.getByTestId("net-worth")).toContainText("Balance sheet today $60,600", {
+    timeout: 30_000,
+  });
+  await page.getByTestId("stress-toggle").click();
+  await expect(page.getByTestId("net-worth")).toContainText("Balance sheet after drop $50,850", {
+    timeout: 30_000,
+  });
+  await expectBarClear(page);
+  await page.screenshot({ path: `${ARTIFACTS}/custom-stress-1440x900.png` });
 });
 
 test("the tuition preset borrows and stays truthful", async ({ page }) => {
@@ -115,4 +141,37 @@ async function expectNoOverlap(page: import("@playwright/test").Page) {
   });
   expect(report.ok, JSON.stringify(report)).toBe(true);
   expect(report.scroll).toBeLessThanOrEqual((report.inner ?? 900) + 1);
+}
+
+async function expectBarClear(page: import("@playwright/test").Page) {
+  const scroll = page.getByTestId("results-scroll");
+  await scroll.evaluate((element) => {
+    element.scrollTop = element.scrollHeight;
+  });
+  const report = await page.evaluate(() => {
+    const bar = document.querySelector("[data-testid='results-bar']");
+    const scroller = document.querySelector("[data-testid='results-scroll']");
+    const items = [...document.querySelectorAll("[data-testid='why-not'] li")];
+    const last = items.at(-1);
+    if (!(bar instanceof HTMLElement) || !(scroller instanceof HTMLElement)) {
+      return { ok: false, reason: "missing bar" };
+    }
+    const barBox = bar.getBoundingClientRect();
+    const pad = Number.parseFloat(getComputedStyle(scroller).paddingBottom);
+    const lastBox = last instanceof HTMLElement ? last.getBoundingClientRect() : null;
+    const overlaps = lastBox
+      ? lastBox.bottom > barBox.top + 1 && lastBox.top < barBox.bottom - 1
+      : false;
+    return {
+      ok:
+        !overlaps &&
+        Math.abs(pad - barBox.height) <= 1 &&
+        (lastBox ? lastBox.bottom <= barBox.top + 1 : true),
+      pad,
+      bar: barBox.height,
+      lastBottom: lastBox?.bottom ?? null,
+      barTop: barBox.top,
+    };
+  });
+  expect(report.ok, JSON.stringify(report)).toBe(true);
 }

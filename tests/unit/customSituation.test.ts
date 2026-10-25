@@ -2,7 +2,7 @@
  * Custom sandbox. Every case goes through `analyzeCustomSituation`.
  * Presets only fill inputs.
  */
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { analyzeCustomSituation } from "@/lib/custom/analyze";
 import {
   CUSTOM_MAX_BODY_CHARS,
@@ -14,7 +14,9 @@ import {
   decodeSituation,
   defaultSituation,
   encodeSituation,
+  losAngelesDate,
   presetSituation,
+  setScenarioAsOfForTests,
   situationIssues,
   type CustomSituation,
 } from "@/lib/custom/situation";
@@ -42,14 +44,24 @@ function publicText(view: ReturnType<typeof viewOf>): string {
 }
 
 describe("custom situation planner", () => {
-  it("pays a $25 purchase from cash and does not sell or borrow", () => {
-    const view = viewOf(presetSituation("small"));
+  beforeEach(() => setScenarioAsOfForTests("2026-10-24"));
+  afterEach(() => setScenarioAsOfForTests(null));
+
+  it("pays a $25 purchase from checking on the scenario day", () => {
+    const situation = presetSituation("small");
+    expect(situation.expenses[0]).toMatchObject({
+      kind: "one_time",
+      amountCents: 2_500,
+      dueDate: "2026-10-24",
+    });
+    const view = viewOf(situation);
     expect(view.feasible).toBe(true);
     expect(view.purchaseCents).toBe(2_500);
     expect(view.usesSale).toBe(false);
     expect(view.usesBorrowing).toBe(false);
-    expect(view.recommendation).toContain("from cash");
+    expect(view.recommendation).toContain("Pay $25 from checking today");
     expect(view.recommendation).not.toContain("has not arrived");
+    expect(view.flows.map((flow) => flow.date)).toEqual(["October 24, 2026"]);
     expect(view.flows.some((flow) => flow.kind === "cash" && flow.label === "Checking")).toBe(true);
     expect(view.flows.every((flow) => flow.kind === "cash")).toBe(true);
     expect(view.flows.reduce((sum, flow) => sum + flow.amountCents, 0)).toBe(2_500);
@@ -61,6 +73,14 @@ describe("custom situation planner", () => {
     const view = viewOf(defaultSituation());
     expect(view.feasible).toBe(true);
     expect(view.conditional).toBe(true);
+    expect(view.asOfLabel).toBe("October 24, 2026");
+    expect(view.dueLines).toEqual([
+      { label: "Purchase", cents: 240_000 },
+      { label: "Card balance", cents: 90_000 },
+      { label: "Rent ×6", cents: 1_140_000 },
+    ]);
+    expect(view.purchaseCents).toBe(1_470_000);
+    expect(view.netWorthCents).toBe(6_060_000);
     expect(view.flows.some((flow) => flow.kind === "cash" && flow.label === "Checking")).toBe(true);
     expect(view.flows.some((flow) => flow.kind === "income")).toBe(true);
     expect(view.recommendation).toContain("income that has not arrived");
@@ -277,6 +297,13 @@ describe("custom situation planner", () => {
   });
 
   it("reruns under a 25% drop and round-trips through the query encoding", () => {
+    const calm = viewOf(defaultSituation());
+    const dropped = viewOf(defaultSituation(), 0.25);
+    expect(calm.netWorthCents).toBe(6_060_000);
+    expect(dropped.netWorthCents).toBe(5_085_000);
+    expect(dropped.stressActive).toBe(true);
+    expect(dropped.recommendation).toBe(calm.recommendation);
+
     const situation = presetSituation("tuition");
     const stressed = viewOf(situation, 0.25);
     expect(stressed.stressActive).toBe(true);
@@ -284,6 +311,28 @@ describe("custom situation planner", () => {
     const encoded = encodeSituation(situation);
     expect(decodeSituation(encoded)?.expenses[0]?.id).toBe("expense-tuition");
     expect(decodeSituation("not-json")).toBeNull();
+  });
+});
+
+describe("sandbox calendar", () => {
+  afterEach(() => setScenarioAsOfForTests(null));
+
+  it("uses the Los Angeles calendar day, including just before midnight there", () => {
+    expect(losAngelesDate(new Date("2026-10-25T06:30:00.000Z"))).toBe("2026-10-24");
+    expect(losAngelesDate(new Date("2026-10-25T07:30:00.000Z"))).toBe("2026-10-25");
+  });
+
+  it("builds preset dates from an injected day", () => {
+    setScenarioAsOfForTests("2026-10-25");
+    const situation = defaultSituation();
+    expect(situation.cards[0]?.dueDate).toBe("2026-11-19");
+    expect(situation.paychecks[0]?.nextDate).toBe("2026-11-07");
+    expect(situation.expenses[0]).toMatchObject({ payoffBy: "2026-11-21" });
+    expect(situation.expenses[1]).toMatchObject({ dueDate: "2026-11-03" });
+    const small = presetSituation("small");
+    expect(small.expenses[0]).toMatchObject({ kind: "one_time", dueDate: "2026-10-25" });
+    expect(viewOf(small).recommendation).toContain("Pay $25 from checking today");
+    expect(viewOf(small).asOfLabel).toBe("October 25, 2026");
   });
 });
 

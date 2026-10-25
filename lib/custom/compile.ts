@@ -27,15 +27,13 @@ import type { OptimizeInput } from "@/lib/finance/types";
 import {
   addScenarioDays,
   addScenarioMonths,
-  SCENARIO_AS_OF,
-  SCENARIO_HORIZON_END,
+  scenarioAsOf,
+  scenarioHorizonEnd,
   type CustomHolding,
   type CustomSituation,
 } from "@/lib/custom/situation";
 
 const PERSONA_ID = "judge";
-const OBSERVED_AT = "2026-10-24T00:00:00.000Z";
-const STAMP = "2026-10-24T00:00:00.000Z";
 
 /** How a funding source should be named in the results panel. */
 export interface SourceLabel {
@@ -49,7 +47,9 @@ export interface CompiledSituation {
   labels: Record<string, SourceLabel>;
   /** Sum of the obligations the optimizer must cover, in cents. */
   purchaseCents: number;
-  /** Assets minus card balances, in cents. The expense is not included. */
+  /** Parts of `purchaseCents`, in display order. Cents are integers. */
+  dueLines: { label: string; cents: number }[];
+  /** Assets minus card balances, in cents. The expense is not included. Marks are unstressed. */
   netWorthCents: number;
   obligationCount: number;
 }
@@ -308,7 +308,7 @@ export function compileSituation(
   const assetCents = situation.holdings.reduce((sum, holding) => sum + holding.valueCents, 0);
   const debtCents = situation.cards.reduce((sum, card) => sum + card.balanceCents, 0);
   const input: OptimizeInput = {
-    asOfDate: isoDate(SCENARIO_AS_OF),
+    asOfDate: isoDate(scenarioAsOf()),
     horizonDays: 180,
     accounts,
     obligations,
@@ -330,7 +330,7 @@ export function compileSituation(
     hypotheticalFacilities: [],
     obligationIds: obligations.map((obligation) => obligation.id),
     override: { repaymentMonths: situation.advanced.repaymentMonths },
-    createdAt: STAMP,
+    createdAt: observedAt(),
     ...(marketShock === 0.25 ? { stressMarketDrop: 0.25 } : {}),
   };
 
@@ -338,6 +338,7 @@ export function compileSituation(
     input,
     labels,
     purchaseCents,
+    dueLines: dueLinesFor(situation),
     netWorthCents: situation.checkingCents + situation.savingsCents + assetCents - debtCents,
     obligationCount: obligations.length,
   };
@@ -389,9 +390,9 @@ function protectPolicy(
     collateralDisposition: "exclude",
     enabled: true,
     createdBy: "user",
-    confirmedAt: STAMP,
-    createdAt: STAMP,
-    updatedAt: STAMP,
+    confirmedAt: observedAt(),
+    createdAt: observedAt(),
+    updatedAt: observedAt(),
     version: 1,
   });
 }
@@ -401,7 +402,7 @@ function acquiredOn(holding: CustomHolding) {
     return isoDate(holding.purchasedOn);
   }
   const days = holding.holdingPeriod === "long" ? -500 : -120;
-  return isoDate(addScenarioDays(SCENARIO_AS_OF, days));
+  return isoDate(addScenarioDays(scenarioAsOf(), days));
 }
 
 function symbolFor(name: string, index: number): string {
@@ -411,10 +412,12 @@ function symbolFor(name: string, index: number): string {
 }
 
 function occurrences(first: string, frequency: "weekly" | "biweekly" | "monthly"): string[] {
+  const asOf = scenarioAsOf();
+  const horizonEnd = scenarioHorizonEnd(asOf);
   const dates: string[] = [];
   let cursor = first;
-  for (let index = 0; index < 16 && cursor <= SCENARIO_HORIZON_END; index += 1) {
-    if (cursor >= SCENARIO_AS_OF) dates.push(cursor);
+  for (let index = 0; index < 16 && cursor <= horizonEnd; index += 1) {
+    if (cursor >= asOf) dates.push(cursor);
     cursor =
       frequency === "monthly"
         ? addScenarioMonths(cursor, 1)
@@ -428,10 +431,44 @@ function scaled(amount: number, ratio: number): number {
   return Math.floor(amount * ratio);
 }
 
+function observedAt(): string {
+  return `${scenarioAsOf()}T00:00:00.000Z`;
+}
+
+/**
+ * Names the obligations that add up to the amount due.
+ * One-time bills come first, then the card statement, then repeating bills.
+ *
+ * @param situation - Parsed situation.
+ * @returns Lines whose cents sum to the planned obligations. At most 8.
+ * Side effects: none.
+ */
+function dueLinesFor(situation: CustomSituation): { label: string; cents: number }[] {
+  const singles: { label: string; cents: number }[] = [];
+  const repeating: { label: string; cents: number }[] = [];
+  for (const expense of situation.expenses) {
+    if (expense.kind === "recurring") {
+      const count = occurrences(expense.dueDate, expense.frequency).length;
+      if (count === 0) continue;
+      repeating.push({
+        label: count > 1 ? `${expense.title} ×${count}` : expense.title,
+        cents: expense.amountCents * count,
+      });
+      continue;
+    }
+    singles.push({ label: expense.title, cents: expense.amountCents });
+  }
+  const cardCents = situation.cards.reduce((sum, card) => sum + card.balanceCents, 0);
+  const lines = [...singles];
+  if (cardCents > 0) lines.push({ label: "Card balance", cents: cardCents });
+  lines.push(...repeating);
+  return lines.slice(0, 8);
+}
+
 function provenance(verification: "confirmed" | "estimated") {
   return {
     origin: "manual_demo" as const,
-    observedAt: OBSERVED_AT,
+    observedAt: observedAt(),
     verification,
   };
 }

@@ -7,8 +7,9 @@
 
 import { Button } from "@/components/ui";
 import {
+  addScenarioDays,
   issueFor,
-  SCENARIO_AS_OF,
+  scenarioAsOf,
   type CustomExpense,
   type CustomHolding,
   type CustomSituation,
@@ -241,7 +242,7 @@ export function SituationForm({
                     limitCents: 500_000,
                     balanceCents: 0,
                     apr: 0.1999,
-                    dueDate: "2026-11-18",
+                    dueDate: addScenarioDays(scenarioAsOf(), 25),
                   },
                 ],
               })
@@ -397,7 +398,7 @@ export function SituationForm({
                       ),
                       amountCents: 300_000,
                       frequency: "biweekly",
-                      nextDate: "2026-11-06",
+                      nextDate: addScenarioDays(scenarioAsOf(), 13),
                     },
                   ],
                 })
@@ -420,7 +421,7 @@ export function SituationForm({
                       ),
                       title: "Other income",
                       amountCents: 50_000,
-                      expectedOn: "2026-11-25",
+                      expectedOn: addScenarioDays(scenarioAsOf(), 32),
                       confirmed: false,
                     },
                   ],
@@ -473,7 +474,7 @@ export function SituationForm({
                     kind: "one_time",
                     title: "Bill",
                     amountCents: 100_000,
-                    dueDate: "2026-11-20",
+                    dueDate: addScenarioDays(scenarioAsOf(), 27),
                   },
                 ],
               })
@@ -637,7 +638,7 @@ function HoldingRow({
         {holding.holdingPeriod === "dated" ? (
           <DateField
             label="Purchased"
-            value={holding.purchasedOn ?? SCENARIO_AS_OF}
+            value={holding.purchasedOn ?? scenarioAsOf()}
             path={`holdings.${index}.purchasedOn`}
             issues={issues}
             onValue={(purchasedOn) => onChange({ ...holding, purchasedOn })}
