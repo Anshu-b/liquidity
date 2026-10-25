@@ -894,3 +894,15 @@ arithmetic is in `lib/finance/README.md`. No contract type was added.
      `chrome.storage.session`. The extractor prefers one structured price already on the page and
      does not fetch a product URL, read a form value, or submit a checkout. An unpacked extension
      built before this field will reject the new body until it is rebuilt.
+
+122. **Jeronimo is the default `/demo` screen, and a plan headline follows status.** `?persona=alex`
+     and `?presenter=1` keep Alex's studio. `?persona=jordan` mounts Capital Studio through
+     `app/demo/CapitalStudioMount.tsx`, which still renders the existing Jordan studio until
+     `components/capital-studio/CapitalStudio` exists. `?present=1` starts Jeronimo presentation
+     mode and walks stages with the arrow keys. It does not hard-code an engine result.
+     `autopilotHeading` prefers the first `explanationFacts` entry when that sentence is already an
+     engine headline. Otherwise it derives the sentence from `plan.status`. An infeasible plan uses
+     "No feasible funding strategy found under your current constraints." The word funded is
+     reserved for an executed plan. Distinct cash candidates keep distinct titles. A null modeled
+     cost reads "Not computed". The safe-to-spend badge appears only when that amount is null. The
+     forecast eyebrow uses the model caption. The UI does not import `lib/finance`.
