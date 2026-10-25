@@ -24,6 +24,9 @@ shimmer, pulse, and the approval flash. The words stay.
 Landing polish is CSS, not a timer: `hero-wash`, `glass-card`, and `hero-rise` on `/`. The demo
 stage uses a light mint wash (`demo-stage`).
 
+`framer-motion` is pinned to 12.23.24 with `motion-dom` 12.23.23. A newer `motion-dom` drops an
+export this version of `framer-motion` still imports, and the demo page fails to compile.
+
 ## What motion does not do
 
 - It does not add a presenter step or a fourth page.
