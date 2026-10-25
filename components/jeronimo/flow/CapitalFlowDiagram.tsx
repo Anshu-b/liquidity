@@ -254,7 +254,7 @@ export function CapitalFlowDiagram({
           Where the money moves
         </h2>
         {diagramMessage(layout.tone) ? (
-          <p className="mt-1 text-sm text-muted">{diagramMessage(layout.tone)}</p>
+          <p className="sr-only">{diagramMessage(layout.tone)}</p>
         ) : null}
         {strategy ? (
           <p className="mt-1 text-sm leading-snug text-ink" data-testid="final-strategy">
@@ -401,10 +401,12 @@ export function CapitalFlowDiagram({
       </div>
       {worth ? (
         <div className="shrink-0 px-4 pb-1 sm:px-5" data-testid="net-worth">
-          <p className="text-sm leading-snug text-ink">{worth.before.text}</p>
-          {worth.after ? <p className="text-sm leading-snug text-ink">{worth.after.text}</p> : null}
+          <p className="text-sm leading-tight text-ink">{worth.before.text}</p>
+          {worth.after ? (
+            <p className="text-sm leading-tight text-ink">{worth.after.text}</p>
+          ) : null}
           {worth.changeText ? (
-            <p className="text-sm leading-snug text-muted">{worth.changeText}</p>
+            <p className="text-sm leading-tight text-muted">{worth.changeText}</p>
           ) : null}
         </div>
       ) : null}
@@ -486,11 +488,7 @@ function NodeButton({
 }) {
   const node = placed.node;
   const locked = node.locked;
-  const amount = locked
-    ? "Excluded"
-    : unused
-      ? `${formatDisplayCents(node.balanceCents)} · Not used`
-      : formatDisplayCents(node.balanceCents);
+  const amount = locked ? "Excluded" : formatDisplayCents(node.balanceCents);
   const label = locked
     ? `${spoken}, protected, excluded from funding`
     : unused
@@ -519,21 +517,23 @@ function NodeButton({
       className={nodeClass(locked || unused, active, selected, dim)}
       data-dimmed={dim ? "true" : "false"}
     >
-      <span className="flex items-center gap-1.5">
-        {locked ? <LockIcon /> : null}
-        <span className="truncate text-sm font-medium leading-tight">{caption}</span>
-      </span>
+      <span className="truncate text-sm font-medium leading-tight">{caption}</span>
       {roomLines ? (
-        roomLines.map((line) => (
-          <span key={line} className="truncate text-[11px] tabular-nums leading-tight">
-            {line}
+        roomLines.map((line, index) => (
+          <span key={line} className="flex min-w-0 items-center gap-1">
+            {locked && index === 0 ? <LockIcon /> : null}
+            <span className="truncate text-[11px] tabular-nums leading-tight">{line}</span>
           </span>
         ))
       ) : (
-        <span className="truncate font-mono text-[11px] tabular-nums leading-tight">
-          {detail ? `${detail} · ${amount}` : amount}
+        <span className="flex min-w-0 items-center gap-1">
+          {locked ? <LockIcon /> : null}
+          <span className="truncate font-mono text-[11px] tabular-nums leading-tight">
+            {detail ? `${detail} · ${amount}` : amount}
+          </span>
         </span>
       )}
+      {unused ? <span className="truncate text-[11px] leading-tight">Not used</span> : null}
     </motion.button>
   );
 }
@@ -568,7 +568,7 @@ function FlowButton({
       aria-label={name}
       tabIndex={tabIndex}
       onClick={onChoose}
-      className={`rounded-full border bg-surface px-2 py-1 text-left text-[11px] leading-tight text-ink ${
+      className={`rounded-full border bg-surface px-2 py-0.5 text-left text-[11px] leading-tight text-ink ${
         later ? "border-copper" : "border-forest"
       } ${selected ? "ring-2 ring-ink ring-offset-1 ring-offset-surface" : ""}`}
     >
@@ -593,7 +593,7 @@ function nodeBox(placed: PlacedNode, layoutWidth: number, layoutHeight: number):
 
 function nodeClass(locked: boolean, active: boolean, selected: boolean, dim: boolean): string {
   const base =
-    "absolute z-10 flex flex-col justify-center overflow-hidden rounded-2xl border px-2 text-left";
+    "absolute z-10 flex flex-col justify-center overflow-hidden rounded-2xl border px-1.5 text-left";
   if (locked) {
     return `${base} border-dashed border-muted/60 bg-canvas text-muted ${selected ? "ring-2 ring-ink ring-offset-1 ring-offset-surface" : ""}`;
   }
@@ -626,8 +626,8 @@ function cardCaption(
   }
   return {
     lines: [
-      `Limit ${formatDisplayCents(facts.limitCents)} · owed ${formatDisplayCents(facts.owedCents)}`,
-      `${formatDisplayCents(room.availableCents)} free before dinner`,
+      `Limit ${formatDisplayCents(facts.limitCents)}`,
+      `Owed ${formatDisplayCents(facts.owedCents)}`,
     ],
     spoken: `${node.label}, card limit ${formatDisplayCents(facts.limitCents)}, owed ${formatDisplayCents(facts.owedCents)}, ${formatDisplayCents(room.availableCents)} available before dinner, ${formatDisplayCents(room.leftCents)} left after dinner`,
   };
@@ -778,7 +778,7 @@ function FlowLedger({
                 key={flow.id}
                 data-flow-key={flow.id}
                 data-chip-only="true"
-                className="rounded-full border border-copper bg-surface px-2 py-1 text-left text-[11px] leading-tight text-ink"
+                className="rounded-full border border-copper bg-surface px-2 py-0.5 text-left text-[11px] leading-tight text-ink"
               >
                 <span className="block font-medium">
                   {visibleNames.get(flow.fromNode) ?? "Source"} to{" "}

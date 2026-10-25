@@ -108,8 +108,8 @@ describe("CapitalFlowDiagram", () => {
     await renderDiagram({ analysis: report.analysis });
     const card = container.querySelector("button[data-node-id='jeronimo-card']");
     expect(card?.textContent).toContain("Credit card");
-    expect(card?.textContent).toContain("Limit $5,000 · owed $900");
-    expect(card?.textContent).toContain("$4,100 free before dinner");
+    expect(card?.textContent).toContain("Limit $5,000");
+    expect(card?.textContent).toContain("Owed $900");
     expect(card?.getAttribute("aria-label")).toBe(
       "Credit card, card limit $5,000, owed $900, $4,100 available before dinner, $1,700 left after dinner",
     );
@@ -122,7 +122,8 @@ describe("CapitalFlowDiagram", () => {
     const peak = container.querySelector("button[data-node-id='jeronimo-peak']");
     expect(peak?.getAttribute("data-unused")).toBe("true");
     expect(peak?.className).not.toContain("opacity-50");
-    expect(peak?.textContent).toContain("$6,500 · Not used");
+    expect(peak?.textContent).toContain("$6,500");
+    expect(peak?.textContent).toContain("Not used");
     const strategy = container.querySelector("[data-testid='final-strategy']")?.textContent ?? "";
     expect(strategy).toContain("Put the $2,400 dinner on the card.");
     expect(strategy).toContain("Total cost $59.15.");

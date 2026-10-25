@@ -71,7 +71,7 @@ export function JeronimoShell({ demo }: { demo: JeronimoController }) {
       tabIndex={-1}
       onKeyDown={(event) => onPresentationKey(event, demo)}
     >
-      <header className="flex items-center gap-3 px-5 py-2">
+      <header className="flex items-center gap-3 px-5 py-1">
         <div className="flex shrink-0 items-center gap-3">
           <div>
             <Link
@@ -150,7 +150,7 @@ export function JeronimoShell({ demo }: { demo: JeronimoController }) {
           ) : null}
         </main>
       </JeronimoLayoutGroup>
-      <footer className="flex items-center gap-3 px-5 py-2">
+      <footer className="flex items-center gap-3 px-5 py-1">
         {showLayers
           ? LAYERS.map((layer) => (
               <button

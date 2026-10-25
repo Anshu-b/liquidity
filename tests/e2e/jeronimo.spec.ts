@@ -467,12 +467,8 @@ test("stress test unlocks NVIDIA and keeps the diagram with the plan", async ({ 
   await expect(page.getByTestId("capital-flow")).not.toContainText("NVDA");
   await expect(page.getByTestId("capital-flow")).not.toContainText(".00");
   await expect(page.getByTestId("capital-flow")).toContainText("Credit card");
-  await expect(page.locator("[data-node-id=jeronimo-card]")).toContainText(
-    "Limit $5,000 · owed $900",
-  );
-  await expect(page.locator("[data-node-id=jeronimo-card]")).toContainText(
-    "$4,100 free before dinner",
-  );
+  await expect(page.locator("[data-node-id=jeronimo-card]")).toContainText("Limit $5,000");
+  await expect(page.locator("[data-node-id=jeronimo-card]")).toContainText("Owed $900");
   await expect(page.getByTestId("card-bridge")).toContainText(
     "Card limit $5,000 · owed $900 · $4,100 available before dinner",
   );
