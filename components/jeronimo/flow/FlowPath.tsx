@@ -23,11 +23,14 @@ export function FlowPath({
   tone,
   reduced,
   animate,
+  onSettled,
 }: {
   placed: PlacedFlow;
   tone: DiagramTone;
   reduced: boolean;
   animate: boolean;
+  /** Called once when the draw reaches its final frame. A repeat call is the parent's concern. */
+  onSettled?: () => void;
 }) {
   const later = placed.flow.phase === "later";
   const instant = reduced || !animate;
@@ -38,6 +41,8 @@ export function FlowPath({
   return (
     <g
       data-flow-key={placed.key}
+      data-from={placed.flow.fromNode}
+      data-to={placed.flow.toNode}
       data-phase={placed.flow.phase}
       data-implies-checkout={later ? "false" : "true"}
       data-stroke={muted ? "muted" : later ? "copper" : "forest"}
@@ -67,7 +72,10 @@ export function FlowPath({
           duration: motionSeconds(instant, DURATION.path),
           ease: EASING.out,
         }}
-        onAnimationComplete={() => setSettled(true)}
+        onAnimationComplete={() => {
+          setSettled(true);
+          onSettled?.();
+        }}
       />
     </g>
   );

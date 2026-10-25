@@ -43,13 +43,9 @@ export function TwistTransition({ previous, next, animate = true }: TwistTransit
       initial={instant ? false : { opacity: 0 }}
       animate={{ opacity: 1 }}
       transition={{ duration: motionSeconds(instant, DURATION.fast), ease: EASING.out }}
-      className="space-y-1"
+      className="text-sm text-ink"
     >
-      {summary.sentences.map((sentence) => (
-        <p key={sentence} className="text-sm text-ink">
-          {sentence}
-        </p>
-      ))}
+      <p>{summary.sentences.join(" ")}</p>
     </motion.section>
   );
 }

@@ -313,6 +313,9 @@ test("one click applies the 25% drop and shows the reranked mix", async ({ page 
   await page.goto("/demo?studio=ishayu");
   await expect(page.getByText("$1,873.97").first()).toBeVisible({ timeout: 30_000 });
   await expect(page.getByText("Jordan")).toHaveCount(0);
+  await expect(page.getByText(/\bAlex\b/)).toHaveCount(0);
+  await expect(page.getByText(/\bWholesale\b/)).toHaveCount(0);
+  await expect(page.getByText(/party supplies/i)).toHaveCount(0);
   await expect(page.getByTestId("goal-amount")).toHaveText("$40,000");
   await expect(page.getByTestId("source-context")).toHaveText("Borrowed at 9.5% · room $60,000");
   await expectNoRawCodes(page);

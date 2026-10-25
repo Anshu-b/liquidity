@@ -58,7 +58,9 @@ describe("AnalysisSequence", () => {
     ]);
     expect(rows[0]?.getAttribute("data-rejected")).toBe("true");
     expect(rows[0]?.getAttribute("data-emphasis")).toBe("none");
-    expect(rows[0]?.textContent).toContain("NVIDIA is protected, so we won't sell it.");
+    expect(rows[0]?.textContent).toContain(
+      "You chose to never sell NVIDIA, so this plan leaves it alone.",
+    );
     expect(rows[0]?.textContent).not.toContain("US_EQUITY:");
     expect(rows[0]?.querySelector("h3")?.className).toContain("line-through");
 
