@@ -19,6 +19,7 @@ const runsList = JSON.parse(
 
 const KEY = "capi_test_key";
 const APP_ID = "test-app-id";
+const EXTERNAL = "22222222-2222-4222-8222-222222222222";
 const PROPOSAL = {
   failureCause: "Payroll was delayed.",
   comparison: "Waiting keeps the due date missed.",
@@ -467,6 +468,98 @@ describe("live run shape", () => {
     expect(second.providerStatus).toBe("completed");
     expect(second.provenance).toBe("live");
     expect(second.proposedCandidateId).toBe("cand-1");
+  });
+});
+
+describe("cold process", () => {
+  it("polls a pending run by the stored external id and never uses a creao- URL", async () => {
+    const urls: string[] = [];
+    const fetchImpl = vi.fn(async (url: string) => {
+      urls.push(String(url));
+      return json({ id: EXTERNAL, status: "pending", result: null });
+    });
+    const adapter = liveAdapter(fetchImpl);
+    const handle = await adapter.getRecovery("creao-cold-pending", EXTERNAL);
+    expect(handle.recoveryRunId).toBe("creao-cold-pending");
+    expect(handle.externalReference).toBe(EXTERNAL);
+    expect(handle.providerStatus).toBe("pending");
+    expect(handle.provenance).toBe("live");
+    expect(urls).toEqual([`https://agent.creao.ai/api/v1/apps/${APP_ID}/runs/${EXTERNAL}`]);
+  });
+
+  it("polls a completed run by the stored external id and then uses the cache", async () => {
+    const urls: string[] = [];
+    const fetchImpl = vi.fn(async (url: string) => {
+      urls.push(String(url));
+      return json({ ...completedBody(PROPOSAL), id: EXTERNAL });
+    });
+    const adapter = liveAdapter(fetchImpl);
+    const handle = await adapter.getRecovery("creao-cold-done", EXTERNAL);
+    expect(handle.providerStatus).toBe("completed");
+    expect(handle.provenance).toBe("live");
+    expect(handle.externalReference).toBe(EXTERNAL);
+    expect(handle.recoveryRunId).toBe("creao-cold-done");
+    expect(handle.failureCause).toBe(PROPOSAL.failureCause);
+    expect(handle.proposedCandidateId).toBe("cand-1");
+    expect(JSON.stringify(handle)).not.toContain("@");
+    const calls = urls.length;
+    const again = await adapter.getRecovery("creao-cold-done", EXTERNAL);
+    expect(again).toEqual(handle);
+    expect(urls).toHaveLength(calls);
+    expect(urls.some((url) => url.includes("/runs/creao-"))).toBe(false);
+  });
+
+  it("does not request a synthetic creao- local id", async () => {
+    const fetchImpl = vi.fn();
+    const adapter = liveAdapter(fetchImpl);
+    const handle = await adapter.getRecovery("creao-cold-missing");
+    expect(fetchImpl).not.toHaveBeenCalled();
+    expect(handle.provenance).toBe("fixture");
+    expect(handle.providerStatus).toBe("failed");
+    expect(handle.fallbackReason).toBe("CREAO run id is not stored.");
+  });
+
+  it("makes one status request when CREAO returns 429", async () => {
+    let statusCalls = 0;
+    const fetchImpl = vi.fn(async (_url: string, init?: RequestInit) => {
+      if (init?.method === "POST") return json(accepted, 202);
+      statusCalls += 1;
+      return json({ error: "slow" }, 429);
+    });
+    const adapter = liveAdapter(fetchImpl);
+    const started = await adapter.startRecovery(packet());
+    const limited = await adapter.getRecovery(started.recoveryRunId);
+    expect(limited.providerStatus).toBe("pending");
+    expect(limited.provenance).toBe("live");
+    expect(limited.fallbackReason).toContain("429");
+    expect(statusCalls).toBe(1);
+  });
+
+  it("shares one in-flight status request", async () => {
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let statusCalls = 0;
+    const fetchImpl = vi.fn(async (_url: string, init?: RequestInit) => {
+      if (init?.method === "POST") return json(accepted, 202);
+      statusCalls += 1;
+      await gate;
+      return json({
+        id: "11111111-1111-4111-8111-111111111111",
+        status: "pending",
+        result: null,
+      });
+    });
+    const adapter = liveAdapter(fetchImpl);
+    const started = await adapter.startRecovery(packet());
+    const first = adapter.getRecovery(started.recoveryRunId);
+    const second = adapter.getRecovery(started.recoveryRunId);
+    release();
+    const [left, right] = await Promise.all([first, second]);
+    expect(statusCalls).toBe(1);
+    expect(left.providerStatus).toBe("pending");
+    expect(right.providerStatus).toBe("pending");
   });
 });
 

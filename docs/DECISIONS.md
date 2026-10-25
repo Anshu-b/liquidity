@@ -552,3 +552,25 @@ arithmetic is in `lib/finance/README.md`. No contract type was added.
     not claim that no request was sent. When the fields arrive they stagger in. The proposed
     candidate row is marked in words, and the strategy card with that plan id gets the same label.
     The highlight does not approve the plan or submit an order.
+
+## Serverless CREAO recovery
+
+86. **CREAO recovery survives a fresh serverless process, and production builds use webpack.**
+    Vercel runs each request in its own process. The in-memory `tracks` map and the adapter `runs`
+    map are caches. `startRecovery` already stores `externalReference` (CREAO's run id) on the
+    `recoveryResults` row before the response returns. `GET /api/recovery` loads that row when the
+    cache is empty and passes `externalReference` to `getRecovery`. The status URL is
+    `GET /runs/{externalReference}`. The adapter does not request `/runs/creao-<localId>`. A missing
+    external id with no cache does not invent one. A stored live `completed` row is returned without
+    calling CREAO, and `saveRecoveryResult` still refuses to replace it with a fixture. The GET
+    handler persists, recomputes, and finishes the provider run itself, idempotently, so a frozen
+    background loop cannot drop a result. `follow()` is passed to `after()` from `next/server` so
+    the POST invocation can keep polling, and correctness does not depend on that callback. A status
+    poll makes one `GET /runs/{id}` and does not retry inside that request. A 429, a 5xx, or a
+    missing artifact on a run CREAO reports completed still stays `running` for five polls, and the
+    outer wait still backs off. `result.text` and any email stay out of logs and Convex. An artifact
+    302 is still followed with no `Authorization` header. Plain `next build` on Next.js 16.4.3
+    crashes with `NFT module has no content` locally and on Vercel. `pnpm build` is
+    `next build --webpack`. The live host is a Vercel CLI deploy pointed at the Convex dev
+    deployment. It does not run `npx convex deploy`. Decision 55's background loop remains, and it
+    is no longer the only writer.

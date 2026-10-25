@@ -1,7 +1,8 @@
 /**
  * @module
  * `POST /api/recovery` and `GET /api/recovery`.
- * Start returns immediately. The poll loop is not awaited here.
+ * Start returns immediately. The background poll is scheduled with `after()`
+ * and a later GET can finish the run without it.
  */
 import {
   recoveryStatusQuerySchema,
