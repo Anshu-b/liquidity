@@ -904,3 +904,23 @@ arithmetic is in `lib/finance/README.md`. No contract type was added.
      Vercel origin once. An HTTP error does not, because the host answered. Localhost never falls
      back. The popup says when the earlier address is in use. No secret is added. This change does
      not edit `app/api` or `lib/finance`, and it does not deploy.
+
+123. **The extension popup answers a purchase as a decision.** The result leads with whether the
+     purchase fits, the checkout method, where the money comes from, and when it moves. Evidence is
+     collapsed. For a card, checkout is the card: checking does not drop today, and the charge
+     becomes a later bill. A sale or other funding step is that later bill, and only when the server
+     sends it. The decision does not say safe, funded, or approved unless a strategy comparison
+     recommends a plan, a candidate is feasible and not conditional, or a `fundingAnalysis` status
+     is `feasible`. `covered` still counts as that feasible case. `needs_approval` does not.
+     `not_safely_funded` is shown as "Does not fit". The current `PurchaseImpactResult` still
+     parses. Unknown keys are dropped for that parse. A `strategyComparison` that matches the
+     existing contract, at the top level or under `analysis`, can supply the recommendation. A
+     `fundingAnalysis` object in either place is preferred when it parses. `feasible` may name the
+     cash figure. `infeasible` has no recommended candidate. A card candidate keeps checkout on the
+     card, and `phase: "later"` flows are where the money comes from. `debug` is not shown. An
+     infeasible comparison blocks a positive answer and suppresses a recommendation that says the
+     plan is funded. Cents still come from `safeToSpend` and the forecasts. A clicked price is
+     copied onto the tab draft before `pendingSelection` is removed, so the next open still shows it
+     and labels it "Picked from page". A typed amount replaces that draft. The overlay still does
+     not buy, transfer, or sell, and it still does not read login, card, address, CVV, or password
+     fields. This change does not edit `app/api` or `lib/finance`.

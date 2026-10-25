@@ -226,6 +226,40 @@ input[type="search"] {
   font-size: 12px;
 }
 
+.question {
+  margin: 4px 0 0;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.provenance {
+  display: inline-flex;
+  width: fit-content;
+  margin: 0;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--mint);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.split {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.evidence {
+  border-top: 1px solid var(--line);
+  padding-top: 8px;
+}
+
+.evidence summary {
+  color: var(--ink);
+  font-weight: 650;
+}
+
 .spark {
   width: 100%;
   height: 96px;

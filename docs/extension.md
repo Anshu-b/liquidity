@@ -122,18 +122,27 @@ snapshot.
 `GET /api/activity` is already on main from PR #17. This change does not edit it. An extension
 bearer stays `403` on that route.
 
-The popup sends the reviewed draft and the modeled payment method. It shows the verdict,
-`safeToSpend.beforeCents` and `safeToSpend.afterCents` from the response, the timeline of protected
-cash (labeled as protected cash, not as safe to spend), reasons in plain sentences, and
-**Hypothetical preview — no money moved or purchase placed.** A non-matching body is an error. The
-matrix is `docs/extension-test-matrix.md`.
+The popup sends the reviewed draft and the checkout method. The result leads with three questions:
+can I afford this, the recommended way to pay, and when money moves. Evidence (the cash figure, the
+protected-cash chart, bills, and notes) is collapsed. Reason codes are sentences. A card checkout is
+not described as the source of funds: checking is unchanged today, the charge becomes a later bill,
+and a recommended way to cover that bill is shown only when the server sends one. The decision does
+not say safe, funded, or approved unless a non-conditional plan is feasible. The current
+`purchaseImpactResultSchema` body still parses. Extra fields do not by themselves make the body an
+error. A recognized `strategyComparison` or `fundingAnalysis` can replace the recommendation
+sentence. `fundingAnalysis` wins when both parse. Its `debug` block is not shown. The matrix is
+`docs/extension-test-matrix.md`.
+
+A price chosen with **Select a price** is written to the tab draft before the pending selection is
+cleared. Reopening the popup shows that amount and **Picked from page**. Editing the amount replaces
+it with a typed draft. The overlay still does not buy the item.
 
 `safeToSpend` is `assessSafeToSpend` on the workspace before the draft and after it. Null means
 verified checking data is missing. The search does not return a negative. For a checking debit that
 was applied, whose after figure is `0`, and whose amount is greater than the before figure, the
 purchase-impact `afterCents` is `beforeCents - amountCents`. That negative is how far the debit
-exceeds protected safe to spend. It is not a forecast balance, and the verdict says the purchase
-would cause a shortfall. A credit card does not use that signed gap. The popup says checking is
+exceeds the cash set aside for bills. It is not a forecast balance, and the verdict says the debit
+is more than that cash. A credit card does not use that signed gap. The popup says checking is
 unchanged today, shows the issued statement and the payable date, and says plainly when available
 credit is not on file. Changing the modeled method clears the previous result so a card preview
 cannot keep debit figures. The field rules are `docs/scenario-evaluator.md` and decision 121.
@@ -163,11 +172,11 @@ lane of that funded plan goes short later, on `2026-11-03`, because the paycheck
 
 The popup does not recompute any of this. When the debit equals the extra funding, safe to spend
 stays at or above zero, and the funded baseline still clears the shortfall date, the sentence is:
-the unfunded forecast is short on that day, the purchase adds its amount to that gap, and protected
-safe to spend still covers the debit. When the funded baseline is already negative or in breach on
-or before that date, the sentence says the forecast is already short and the purchase adds to the
-gap. The timeline still plots protected cash from the returned forecasts. The solid line is the
-funded baseline. The dashed line is the unfunded with-purchase lane.
+the unfunded forecast is short on that day, the purchase adds its amount to that gap, and the cash
+set aside for bills still covers the debit. When the funded baseline is already negative or in
+breach on or before that date, the sentence says the forecast is already short and the purchase adds
+to the gap. The timeline still plots protected cash from the returned forecasts. The solid line is
+the funded baseline. The dashed line is the unfunded with-purchase lane.
 
 ## Tests
 

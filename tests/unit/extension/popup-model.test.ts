@@ -7,6 +7,8 @@ import {
   buildReviewDraft,
   canAnalyze,
   draftForTab,
+  keepPickedDraft,
+  priceProvenance,
   rememberDraft,
   reopenPopup,
   requestAnalyze,
@@ -114,5 +116,57 @@ describe("popup review model", () => {
         "https://www.example-merchant.test/p/runner?size=10",
       ),
     ).toBe(false);
+  });
+
+  it("keeps a picked price after the selection is cleared and lets a typed amount replace it", () => {
+    const picked = purchaseDraftSchema.parse({
+      ...draft,
+      amountCents: 44_900,
+      extractionMethod: "user_selected",
+      confidence: "needs_confirmation",
+    });
+    const stored = keepPickedDraft(
+      [],
+      {
+        tabId: 4,
+        pageUrl: "https://www.example-merchant.test/p/lamp",
+        draft: picked,
+        warnings: [],
+      },
+      4,
+      "https://www.example-merchant.test/p/lamp",
+    );
+    const restored = draftForTab(stored, 4, "https://www.example-merchant.test/p/lamp#details");
+    expect(restored).toEqual(picked);
+    expect(priceProvenance(restored)).toBe("Picked from page");
+    const reopened = reopenPopup({ paired: true, personaId: "alex", draft: restored });
+    expect(reopened.pendingAnalyze).toBe(false);
+    expect(reopened.result).toBeNull();
+    expect(reopened.draft?.amountCents).toBe(44_900);
+
+    const corrected = buildReviewDraft({
+      merchant: picked.merchant,
+      title: picked.title ?? "",
+      amountText: "500.00",
+      origin: picked.siteOrigin,
+      extracted: picked,
+      intendedPurchaseOn: picked.intendedPurchaseOn,
+    });
+    expect(corrected?.extractionMethod).toBe("manual");
+    expect(corrected?.amountCents).toBe(50_000);
+    expect(priceProvenance(corrected)).toBe("Typed in");
+    expect(
+      keepPickedDraft(
+        stored,
+        {
+          tabId: 4,
+          pageUrl: "https://www.example-merchant.test/p/other",
+          draft: picked,
+          warnings: [],
+        },
+        4,
+        "https://www.example-merchant.test/p/lamp",
+      ),
+    ).toEqual(stored);
   });
 });
