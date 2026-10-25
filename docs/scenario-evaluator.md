@@ -168,3 +168,11 @@ Charts must plot `lanes.*.checkingClosingCents` or `savingsClosingCents` and the
 `reserves`. `selectForecastAccount` in `components/demo/timeline/series.ts` only chooses those
 fields. `shouldApplyPreviewResponse` drops a response whose nonce or snapshot version is no longer
 the one on screen.
+
+## Demo lab
+
+The lab in `components/demo/scenario-lab` is a draft. It calls this route and does not call
+`injectScenario` or `storePlan`. `scenario-funding` is `comparison.hypotheticalRaisedCents`. The
+stored recommendation stays on `funding-total`. The chart plots preview rows only, and only after a
+response for the open draft. A collapsed lab does not send a request. Fixture mode does not send one
+either.

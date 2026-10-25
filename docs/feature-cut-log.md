@@ -25,3 +25,7 @@ Cuts that keep the demo honest. A missing integration is named here instead of b
 | Card cycle of 30 days       | Estimated          | Alex has no statement close date. The next due date is labeled estimated. A missing due date stays unknown.                            |
 | Presenter steps             | Unchanged          | The lab is collapsed. The nine-step path is not extended.                                                                              |
 | Purchase-impact route       | Stays 501          | `evaluateScenarioImpact` accepts `PurchaseDraft` and `toPurchaseImpactResult` fills the extension schema. The route is not wired here. |
+| Chart before the lab opens  | CashForecast       | Presenter mode does not wait on a second forecast. The three-lane chart replaces that cell after the first preview.                    |
+| Lab on Activity and Ask     | Not mounted        | The panel is on Autopilot and Capital Studio, which already hold the money.                                                            |
+| Save scenario               | Not added          | A draft must not write. Reset requests the seed preview again.                                                                         |
+| Purchase slider             | Not added          | Feature E owns the purchase review. The evaluator accepts `PurchaseDraft` and does not add a lab control for it.                       |
