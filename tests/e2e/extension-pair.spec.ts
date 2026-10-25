@@ -32,6 +32,17 @@ test("Jeronimo's popover describes the sample card workspace", async ({ page }) 
   await shot(page, "pair-jeronimo");
 });
 
+test("the custom sandbox popover describes the sample card workspace", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const paired = await pairFrom(page, "/demo?studio=custom", "custom");
+  await expect(page.getByTestId("extension-pair-note")).toHaveText(
+    "Uses a sample workspace. It has checking, savings, a card, and a brokerage account. Your real accounts are never connected.",
+  );
+  expect(paired.personaId).toBe("alex");
+  await expect(page.getByTestId("recommendation")).toBeVisible({ timeout: 30_000 });
+  await expect.poll(async () => overlappingCopy(page), { timeout: 15_000 }).toEqual([]);
+});
+
 test("Capital Studio's popover describes the sample studio workspace", async ({ page }) => {
   const paired = await pairFrom(page, "/demo?studio=jordan", "jordan");
   await expect(page.getByTestId("extension-pair-note")).toHaveText(
@@ -66,7 +77,7 @@ const RETIRED_COPY = [
 test("landing and demo copy omit retired names and the old party story", async ({ page }) => {
   test.setTimeout(90_000);
   await page.setViewportSize({ width: 1440, height: 900 });
-  const surfaces = ["/", "/demo", "/demo?studio=ishayu"] as const;
+  const surfaces = ["/", "/demo", "/demo?studio=ishayu", "/demo?studio=custom"] as const;
   for (const path of surfaces) {
     await page.goto(path);
     if (path !== "/") {
