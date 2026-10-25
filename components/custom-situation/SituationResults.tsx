@@ -126,14 +126,15 @@ function CostCard({ view }: { view: CustomView }) {
     >
       <p className="text-sm font-medium text-ink">Cost of this plan</p>
       {view.dueLines.map((line, index) => (
-        <p
-          key={`${line.label}-${index}`}
-          className="mt-1 flex justify-between gap-4 text-sm"
-          data-testid="due-line"
-        >
-          <span>{line.label}</span>
-          <span>{wholeDollars(line.cents)}</span>
-        </p>
+        <div key={`${line.label}-${index}`} className="mt-1" data-testid="due-line">
+          <p className="flex justify-between gap-4 text-sm">
+            <span>{line.label}</span>
+            <span>{wholeDollars(line.cents)}</span>
+          </p>
+          <p className="text-sm text-ink" data-testid="bill-due">
+            {line.dueOn}
+          </p>
+        </div>
       ))}
       {view.addedCosts.length > 0 ? (
         <div
@@ -143,10 +144,17 @@ function CostCard({ view }: { view: CustomView }) {
         >
           <p className="text-sm text-copper">Added costs</p>
           {view.addedCosts.map((cost) => (
-            <p key={cost.label} className="mt-1 flex justify-between gap-4 text-sm text-copper">
-              <span>{cost.label}</span>
-              <span>{costDollars(cost.cents)}</span>
-            </p>
+            <div key={cost.label} className="mt-1">
+              <p className="flex justify-between gap-4 text-sm text-copper">
+                <span>{cost.label}</span>
+                <span>{costDollars(cost.cents)}</span>
+              </p>
+              {cost.note ? (
+                <p className="mt-1 text-sm text-copper" data-testid="yield-note">
+                  {cost.note}
+                </p>
+              ) : null}
+            </div>
           ))}
         </div>
       ) : null}
@@ -189,6 +197,7 @@ function LoanMath({ view }: { view: CustomView }) {
           </p>
         ))}
         <p data-testid="repayment-note">{calculation.repayment}</p>
+        <p data-testid="interest-window">{calculation.windowNote}</p>
       </div>
     </details>
   );

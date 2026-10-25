@@ -4,7 +4,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { annualRate, cents } from "@/lib/contracts";
-import { simpleInterestCents } from "@/lib/finance/money";
+import { forgoneYieldCents, simpleInterestCents } from "@/lib/finance/money";
 import { analyzeCustomSituation } from "@/lib/custom/analyze";
 import {
   CUSTOM_MAX_BODY_CHARS,
@@ -13,6 +13,7 @@ import {
   resetCustomSlots,
 } from "@/lib/custom/handle";
 import {
+  centsAsDollars,
   decodeSituation,
   defaultSituation,
   encodeSituation,
@@ -43,8 +44,10 @@ function publicText(view: ReturnType<typeof viewOf>): string {
     view.calculation?.term ?? "",
     view.calculation?.methodNote ?? "",
     view.calculation?.repayment ?? "",
+    view.calculation?.windowNote ?? "",
     ...(view.calculation?.draws.map((draw) => `${draw.label} ${draw.formula}`) ?? []),
-    ...view.addedCosts.map((row) => row.label),
+    ...view.dueLines.map((row) => row.dueOn),
+    ...view.addedCosts.map((row) => `${row.label} ${row.note ?? ""}`),
     ...view.flows.map((row) => row.label),
     ...view.alternatives.flatMap((row) => [row.title, row.reason]),
     ...view.developer.facts,
@@ -83,9 +86,9 @@ describe("custom situation planner", () => {
     expect(view.conditional).toBe(true);
     expect(view.asOfLabel).toBe("October 24, 2026");
     expect(view.dueLines).toEqual([
-      { label: "Purchase", cents: 240_000 },
-      { label: "Card balance", cents: 90_000 },
-      { label: "Rent ×6", cents: 1_140_000 },
+      { label: "Purchase", cents: 240_000, dueOn: "Due November 20, 2026" },
+      { label: "Card balance", cents: 90_000, dueOn: "Due November 18, 2026" },
+      { label: "Rent ×6", cents: 1_140_000, dueOn: "Due November 2, 2026 through April 2, 2027" },
     ]);
     expect(view.purchaseCents).toBe(1_470_000);
     expect(view.netWorthCents).toBe(6_060_000);
@@ -216,6 +219,31 @@ describe("custom situation planner", () => {
     expect(view.calculation?.repayment).toContain("does not schedule repayment");
     expect(view.calculation?.repayment).toContain("paycheck");
     expect(view.addedCosts.find((cost) => cost.label === "Interest")?.cents).toBe(146_096);
+    expect(view.dueLines).toEqual([
+      { label: "International tuition", cents: 4_000_000, dueOn: "Due December 15, 2026" },
+    ]);
+    const yieldRow = view.addedCosts.find((cost) => cost.label === "Forgone yield");
+    const yieldNote = yieldRow?.note ?? "";
+    const shownDays = /([0-9]+)\/365/.exec(yieldNote);
+    expect(shownDays).not.toBeNull();
+    const yieldDays = Number(shownDays?.[1]);
+    const reproduced = forgoneYieldCents(cents(200_000), annualRate(0.041), yieldDays);
+    expect(yieldDays).toBe(1);
+    expect(yieldRow?.cents).toBe(22);
+    expect(reproduced).toBe(yieldRow?.cents);
+    expect(yieldNote).toContain(
+      `$2,000 × ((1 + 4.1%) ^ (${yieldDays}/365) - 1) = ${centsAsDollars(reproduced)}`,
+    );
+    expect(yieldNote).toContain("starts December 9, 2026");
+    expect(yieldNote).toContain("settles December 10, 2026");
+    expect(yieldNote).toContain("until December 11, 2026");
+    expect(view.calculation?.windowNote).toContain(
+      "These 180 days do not start on December 10, 2026, when the draw settles",
+    );
+    expect(view.calculation?.windowNote).toContain(
+      "do not start on December 15, 2026, when the bill is due",
+    );
+    expect(view.calculation?.windowNote).toContain("no calendar start");
     expect(publicText(view)).not.toMatch(BANNED);
   });
 

@@ -48,6 +48,7 @@ export function registerCustomPlanChat(): void {
                 methodNote: view.calculation.methodNote,
                 formulas: view.calculation.draws.map((draw) => `${draw.label}: ${draw.formula}`),
                 repayment: view.calculation.repayment,
+                windowNote: view.calculation.windowNote,
               }
             : null,
           mixLabel: view.mixLabel,

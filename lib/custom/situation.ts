@@ -713,6 +713,8 @@ export const customViewSchema = z
           .object({
             label: z.string().min(1).max(80),
             cents: z.number().int(),
+            /** Bill due date, such as `Due December 16, 2026`. This is not the settlement date. */
+            dueOn: z.string().min(1).max(80),
           })
           .strict(),
       )
@@ -725,6 +727,8 @@ export const customViewSchema = z
           .object({
             label: z.string().min(1).max(40),
             cents: z.number().int(),
+            /** Formula and timing for a cost whose cents need a day count, such as forgone yield. */
+            note: z.string().min(1).max(500).optional(),
           })
           .strict(),
       )
@@ -771,6 +775,8 @@ export const customViewSchema = z
           .max(4),
         interestCents: z.number().int().nonnegative(),
         repayment: z.string().min(1).max(400),
+        /** Which calendar date the interest day count does, or does not, start on. */
+        windowNote: z.string().min(1).max(400),
       })
       .strict()
       .nullable(),

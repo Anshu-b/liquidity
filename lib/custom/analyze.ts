@@ -6,13 +6,16 @@
  * particular dollar amount. An infeasible plan reports the engine shortfall
  * and is not described as funded, safe, or approved.
  */
-import type { FinancialAccount, FundingPlan } from "@/lib/contracts";
+import type { FinancialAccount, FundingAction, FundingPlan } from "@/lib/contracts";
 import { cents } from "@/lib/contracts";
 import { evaluateFeasibility, optimizeFunding } from "@/lib/finance";
 import { DEFAULT_COST_ASSUMPTIONS } from "@/lib/finance/assumptions";
 import { quoteExistingDraw } from "@/lib/finance/borrow";
+import type { YieldLeg } from "@/lib/finance/costs";
+import { addCalendarDays } from "@/lib/finance/dates";
 import { FinanceError } from "@/lib/finance/errors";
-import { applyRatio, simpleInterestCents } from "@/lib/finance/money";
+import { applyRatio, forgoneYieldCents, simpleInterestCents } from "@/lib/finance/money";
+import { buildCandidate, strategySpecs } from "@/lib/finance/schedule";
 import { normalizeSnapshot } from "@/lib/finance/snapshot";
 import { paymentDate } from "@/lib/finance/simulate";
 import { compileSituation, type CompiledSituation, type SourceLabel } from "@/lib/custom/compile";
@@ -139,12 +142,16 @@ function plan(situation: CustomSituation, marketShock: 0 | 0.25): CustomView {
     (action) => action.kind === "checking_cash" || action.kind === "savings_transfer",
   );
   const addedCosts = feasible
-    ? Object.entries(decision.plan.costBreakdown)
-        .filter(([, value]) => value > 0)
-        .map(([key, value]) => ({
-          label: COST_LABELS[key] ?? "Other modeled cost",
-          cents: value,
-        }))
+    ? withYieldNotes(
+        Object.entries(decision.plan.costBreakdown)
+          .filter(([, value]) => value > 0)
+          .map(([key, value]) => ({
+            label: COST_LABELS[key] ?? "Other modeled cost",
+            cents: value,
+          })),
+        decision.plan,
+        compiled,
+      )
     : [];
   const addedCents = feasible ? decision.plan.estimatedCostCents : null;
   const totalCents = feasible && addedCents !== null ? compiled.purchaseCents + addedCents : null;
@@ -828,7 +835,136 @@ function loanCalculation(
     draws: rows,
     interestCents,
     repayment: `The engine does not schedule repayment. It charges simple interest on the full borrowed amount for all ${days} days, and it does not pay the loan down from a paycheck or any other source.`,
+    windowNote: interestWindow(days, draws, compiled.dueLines),
   };
+}
+
+/**
+ * Says that the interest day count is not anchored to the draw settlement or the bill due date.
+ * The engine prices `repaymentMonths × 30` on the full principal and stores no start date.
+ *
+ * @param days - Accrual days already checked against `simpleInterestCents`.
+ * @param draws - Borrow actions on the winner. Their settlement dates are quoted.
+ * @param dueLines - Bill lines. A single line names that due date.
+ * @returns The sentence the calculation section shows. At most 400 characters.
+ * Side effects: none.
+ */
+function interestWindow(
+  days: number,
+  draws: readonly FundingAction[],
+  dueLines: readonly { dueOn: string }[],
+): string {
+  const settlements = [...new Set(draws.map((draw) => draw.expectedSettlementOn))].sort();
+  const settleDates = settlements.map((iso) => formatScenarioDate(iso));
+  const settle =
+    settleDates.length === 1
+      ? `${settleDates[0]}, when the draw settles`
+      : `${settleDates.join(" and ")}, when the draws settle`;
+  const dated = `These ${days} days do not start on ${settle}${dueClause(dueLines)}. The engine has no calendar start for this interest. It prices all ${days} days on the full principal.`;
+  if (dated.length <= 400) return dated;
+  const undated = `These ${days} days do not start on ${settle}. The engine has no calendar start for this interest. It prices all ${days} days on the full principal.`;
+  return undated.length <= 400 ? undated : `${undated.slice(0, 397)}...`;
+}
+
+/**
+ * @param dueLines - Bill lines already formatted as `Due …`.
+ * @returns A clause naming that due date, or empty when no bill date is known.
+ * Side effects: none.
+ */
+function dueClause(dueLines: readonly { dueOn: string }[]): string {
+  if (dueLines.length !== 1) {
+    return dueLines.length > 1 ? ", and they do not start on the bill due dates shown above" : "";
+  }
+  const date = dueLines[0]?.dueOn.replace(/^Due /, "") ?? "";
+  if (!date) return "";
+  if (date.includes(" through ") || date.includes(" and ")) {
+    return `, and they do not start on ${date}`;
+  }
+  return `, and they do not start on ${date}, when the bill is due`;
+}
+
+/**
+ * Attaches the compound forgone-yield formula when it reproduces the engine's cents.
+ * Day count and dates come from the winning spec's yield legs, not from a second calendar.
+ *
+ * @param costs - Positive cost rows. Cents are integers.
+ * @param plan - The optimizer's winner.
+ * @param compiled - The same input the optimizer just planned.
+ * @returns The same rows. The forgone-yield row gains a note when the rebuilt legs match.
+ * Side effects: none.
+ */
+function withYieldNotes(
+  costs: { label: string; cents: number }[],
+  plan: FundingPlan,
+  compiled: CompiledSituation,
+): { label: string; cents: number; note?: string }[] {
+  const yieldCents = plan.costBreakdown.forgone_savings_yield ?? 0;
+  if (yieldCents <= 0) return costs;
+  const note = yieldNoteFor(plan, compiled, yieldCents);
+  if (!note) return costs;
+  return costs.map((cost) => (cost.label === "Forgone yield" ? { ...cost, note } : cost));
+}
+
+/**
+ * Rebuilds the winner's yield legs and writes the formula only when the cents match.
+ *
+ * @param plan - Winner. Its id embeds the spec id.
+ * @param compiled - Optimizer input for that plan.
+ * @param yieldCents - `costBreakdown.forgone_savings_yield`, in cents.
+ * @returns The note, or null when the rebuilt legs do not match the plan.
+ * Side effects: none.
+ */
+function yieldNoteFor(
+  plan: FundingPlan,
+  compiled: CompiledSituation,
+  yieldCents: number,
+): string | null {
+  const snapshot = normalizeSnapshot(compiled.input);
+  const prefix = `${snapshot.personaId}-`;
+  const spec = strategySpecs(snapshot)
+    .filter((candidate) => plan.id.startsWith(`${prefix}${candidate.id}-`))
+    .sort((left, right) => right.id.length - left.id.length)[0];
+  if (!spec) return null;
+  const built = buildCandidate(snapshot, spec);
+  const planSavings = plan.actions.filter((action) => action.kind === "savings_transfer");
+  const builtSavings = built.actions.filter((action) => action.kind === "savings_transfer");
+  const sameSavings =
+    planSavings.length === builtSavings.length &&
+    planSavings.every((action) =>
+      builtSavings.some(
+        (other) =>
+          other.id === action.id &&
+          other.amountCents === action.amountCents &&
+          other.effectiveOn === action.effectiveOn &&
+          other.expectedSettlementOn === action.expectedSettlementOn,
+      ),
+    );
+  if (!sameSavings || built.yields.length === 0) return null;
+  const reproduced = built.yields.reduce(
+    (sum, leg) => sum + forgoneYieldCents(cents(leg.principalCents), leg.apy, leg.days),
+    0,
+  );
+  if (reproduced !== yieldCents) return null;
+  const sentences = built.yields.map((leg) => yieldSentence(leg, planSavings));
+  if (sentences.some((sentence) => sentence === null)) return null;
+  const note = sentences.join(" ");
+  return note.length > 0 && note.length <= 500 ? note : null;
+}
+
+/**
+ * @param leg - One savings transfer's yield. `days` is the engine's count.
+ * @param actions - Savings transfers on the winner, used for start and settlement dates.
+ * @returns The formula and the transfer window, or null when the leg has no matching transfer.
+ * Side effects: none.
+ */
+function yieldSentence(leg: YieldLeg, actions: readonly FundingAction[]): string | null {
+  const action = actions.find((row) => row.id === leg.actionId);
+  if (!action) return null;
+  const yieldCents = forgoneYieldCents(cents(leg.principalCents), leg.apy, leg.days);
+  const neededOn = formatScenarioDate(addCalendarDays(action.expectedSettlementOn, leg.days));
+  const span =
+    leg.days === 1 ? "That 1 day of lost yield runs" : `Those ${leg.days} days of lost yield run`;
+  return `${shownDollars(leg.principalCents)} × ((1 + ${formatApr(leg.apy)}) ^ (${leg.days}/365) - 1) = ${centsAsDollars(yieldCents)}. The transfer starts ${formatScenarioDate(action.effectiveOn)} and settles ${formatScenarioDate(action.expectedSettlementOn)}. ${span} from settlement until ${neededOn}, when checking needs the cash.`;
 }
 
 /**

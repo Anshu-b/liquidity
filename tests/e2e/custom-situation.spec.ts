@@ -157,6 +157,10 @@ test("the tuition preset borrows and stays truthful", async ({ page }) => {
   await expect(page.getByTestId("cost-breakdown")).toContainText("Total cost");
   await expect(page.getByTestId("added-costs")).toContainText("Interest");
   await expect(page.getByTestId("added-costs")).toContainText("Forgone yield");
+  await expect(page.getByTestId("bill-due")).toHaveText(/^Due [A-Z][a-z]+ \d{1,2}, \d{4}$/);
+  await expect(page.getByTestId("yield-note")).toContainText("/365");
+  await expect(page.getByTestId("yield-note")).toContainText("starts");
+  await expect(page.getByTestId("yield-note")).toContainText("settles");
   await expect(page.getByTestId("cost-breakdown")).not.toContainText("Amount due");
   await expect(page.getByTestId("funding-diagram")).not.toContainText("Amount due");
   const billCents = Number(await page.getByTestId("diagram-target").getAttribute("data-cents"));
@@ -177,9 +181,13 @@ test("the tuition preset borrows and stays truthful", async ({ page }) => {
     "$37,500 × 7.9% × 180/365 = $1,460.96",
   );
   await expect(page.getByTestId("repayment-note")).toContainText("does not schedule repayment");
+  await expect(page.getByTestId("interest-window")).toContainText("do not start on");
+  await expect(page.getByTestId("interest-window")).toContainText("no calendar start");
   await expect(page.getByTestId("added-costs")).toContainText("$1,460.96");
   await expect(page.getByTestId("cost-total")).toContainText(/\$41,46[0-9]\.[0-9]{2}/);
-  await page.getByTestId("loan-term").scrollIntoViewIfNeeded();
+  await page.getByTestId("cost-breakdown").evaluate((element) => {
+    element.scrollIntoView({ block: "start" });
+  });
   await expectNoOverlap(page);
   await page.screenshot({ path: `${ARTIFACTS}/custom-tuition-calculation-1440x900.png` });
   await page.getByTestId("stress-toggle").click();
