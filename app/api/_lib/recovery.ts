@@ -167,11 +167,7 @@ export async function readRecovery(input: {
   if (isLiveCompletion(stored)) {
     await ensureCompleted(input.gateway, input.session, stored, tracked ?? null);
     if (tracked?.dropped) return droppedResponse(input.recoveryRunId, input.requestId, stored);
-    return responseFromStored(
-      stored,
-      input.requestId,
-      tracked?.packet.approvedCandidateIds ?? [],
-    );
+    return responseFromStored(stored, input.requestId, tracked?.packet.approvedCandidateIds ?? []);
   }
   let context: TrackedRecovery;
   if (tracked) {
