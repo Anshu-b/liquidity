@@ -946,3 +946,11 @@ arithmetic is in `lib/finance/README.md`. No contract type was added.
      does that: the new recommendation is $910.71 and SCN-B is no longer a source. If the symbol is
      not in the mix on screen, the pin stays. Locking SCN-A leaves that picture and the $170
      recommendation in place, and the screen says so. Reset clears the lock.
+
+127. **The 25% control names the reranked mix and the borrowing room.** The button text stays
+     `Simulate 25% market drop` and `Clear 25% drop`. Turning it on sends `marketShockPct: -25` and
+     clears the strategy pin, so the diagram follows the new recommendation. The sentence beside the
+     button formats that recommendation's `estimatedCostCents` and `capacityBeforeCents` →
+     `capacityAfterCents`. On Jordan that is the $0.00 stock-lot mix, and borrowing room moves from
+     $60,000 to $54,375. A funded borrowing mix stays funded and is marked riskier. The recommended
+     card does not say the mix is unchanged when the ranking itself moved.

@@ -165,3 +165,35 @@ test("locking a holding reruns the optimizer only when that holding is in the mi
   await expect(page.getByTestId("source-node").filter({ hasText: "Stock SCN-B" })).toBeVisible();
   await expect(page.getByTestId("locked-out")).toHaveCount(0);
 });
+
+test("one click applies the 25% drop and shows the reranked mix", async ({ page }) => {
+  test.setTimeout(60_000);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/demo?studio=jordan");
+  await expect(page.getByText("$170.00").first()).toBeVisible({ timeout: 30_000 });
+
+  const toggle = page.getByTestId("stress-toggle");
+  await toggle.focus();
+  await page.keyboard.press("Enter");
+  await expect(toggle).toHaveText("Clear 25% drop");
+  await expect(page.getByTestId("stress-banner")).toContainText("Reranked to the $0.00 mix");
+  await expect(page.getByTestId("stress-banner")).toContainText(
+    "Borrowing room $60,000.00 → $54,375.00",
+  );
+  await expect(page.getByRole("radio", { name: /Cash and a stock lot/ })).toBeChecked();
+  await expect(page.getByRole("radio", { name: /Cash and a stock lot/ })).toContainText("$0.00");
+  await expect(page.getByTestId("funding-diagram")).toHaveAttribute("data-funded", "true");
+  const span = await page.evaluate(() => {
+    const path = document.querySelector("[data-testid='funding-path']");
+    if (!(path instanceof SVGPathElement)) return 0;
+    const total = path.getTotalLength();
+    const start = path.getPointAtLength(0);
+    const end = path.getPointAtLength(total);
+    const ctm = path.getScreenCTM();
+    if (!ctm) return 0;
+    const p1 = new DOMPoint(start.x, start.y).matrixTransform(ctm);
+    const p2 = new DOMPoint(end.x, end.y).matrixTransform(ctm);
+    return p2.x - p1.x;
+  });
+  expect(span).toBeGreaterThan(80);
+});

@@ -137,7 +137,13 @@ describe("Capital Studio screen", () => {
     expect(container.querySelector("[data-testid='stress-toggle']")?.textContent).toContain(
       "Clear 25% drop",
     );
-    expect(container.textContent).toMatch(/Reranked/);
+    const banner = container.querySelector("[data-testid='stress-banner']")?.textContent ?? "";
+    expect(banner).toContain("Reranked to the $0.00 mix");
+    expect(banner).toContain("Borrowing room $60,000.00 → $54,375.00");
+    const recommended = container.querySelector("[role='radio'][aria-checked='true']");
+    expect(recommended?.getAttribute("data-spec")).toBe("cash-and-tax-lot-sale");
+    expect(recommended?.textContent).toContain("$0.00");
+    expect(recommended?.textContent).not.toContain("Same mix");
     expect(
       container.querySelector("[data-testid='funding-diagram']")?.getAttribute("data-funded"),
     ).toBe("true");

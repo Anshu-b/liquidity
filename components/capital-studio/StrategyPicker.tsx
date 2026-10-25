@@ -68,7 +68,7 @@ export function StrategyPicker({
               </span>
               {strategy.riskierUnderStress ? (
                 <span className="text-sm text-copper">Riskier under the drop</span>
-              ) : strategy.unchangedUnderStress ? (
+              ) : strategy.unchangedUnderStress && !strategy.recommended ? (
                 <span className="text-sm text-muted">Same mix, stressed prices</span>
               ) : null}
             </span>
