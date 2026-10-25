@@ -6,7 +6,6 @@
 "use client";
 
 import { useCallback, useState } from "react";
-import { eyebrowClass } from "@/components/demo/chrome";
 import { ActivityDetail, ActivityLog } from "@/components/jeronimo/explain/ActivityLog";
 import { AlternativesTable } from "@/components/jeronimo/explain/AlternativesTable";
 import { CostChart } from "@/components/jeronimo/explain/CostChart";
@@ -34,34 +33,36 @@ export function HowWeChose({ analysis, onSelect }: HowWeChoseProps) {
   const model = analysis ? explainChoice(analysis) : null;
 
   return (
-    <div
-      className="relative flex h-full min-h-0 flex-col justify-center"
-      data-testid="how-we-chose"
-    >
-      <style>{`@keyframes explain-rise { from { opacity: 0 } to { opacity: 1 } }`}</style>
+    <div className="relative flex h-full min-h-0 flex-col justify-start" data-testid="how-we-chose">
+      <style>{`@keyframes explain-rise { from { transform: translateY(4px) } to { transform: none } }`}</style>
       <div
         inert={detailOpen ? true : undefined}
-        className="flex flex-col gap-3 motion-safe:[animation:explain-rise_280ms_cubic-bezier(0.22,1,0.36,1)_both]"
+        className="flex flex-col gap-2 motion-safe:[animation:explain-rise_220ms_cubic-bezier(0.22,1,0.36,1)_both]"
       >
         <div>
-          <p className={eyebrowClass}>Explain</p>
-          <h2 className="mt-1 font-serif text-3xl tracking-tight text-ink">How we chose this</h2>
+          <p
+            data-testid="explain-kicker"
+            className="font-mono text-[11px] uppercase tracking-[0.14em] text-ink"
+          >
+            Explain
+          </p>
+          <h2 className="font-serif text-3xl tracking-tight text-ink">How we chose this</h2>
         </div>
         {model ? (
           <>
             <p data-testid="explain-verdict" className="max-w-4xl text-lg leading-snug text-ink">
               {model.verdict}
             </p>
-            <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,0.85fr)]">
+            <div className="grid items-start gap-3 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,0.85fr)]">
               <AlternativesTable rows={model.alternatives} onSelect={onSelect} />
-              <div className="flex flex-col gap-3">
+              <div className="flex flex-col gap-2">
                 {model.chart ? <CostChart chart={model.chart} /> : null}
                 <ActivityLog steps={model.steps} open={detailOpen} onToggle={setDetailOpen} />
               </div>
             </div>
           </>
         ) : (
-          <p data-testid="explain-empty" className="text-sm text-muted">
+          <p data-testid="explain-empty" className="text-sm text-ink">
             The engine has not compared plans yet.
           </p>
         )}

@@ -1062,7 +1062,22 @@ arithmetic is in `lib/finance/README.md`. No contract type was added.
      portfolio-guardrail modules, so those files stay. The standalone studio route does not pass
      them today.
 
-136. **Try your own situation is a third mode of `/demo`, not a fourth page.** `?studio=custom` and
+136. **Extension pairing stays a code shown on the demo.** The popup says to choose **Connect Chrome
+     extension** on the Liquidity demo. That control is `ExtensionConnect`. Jeronimo's footer mounts
+     it with `screen="jeronimo"`. Capital Studio's header mounts it with `screen="jordan"`, and the
+     same prop accepts `ishayu`. A sandbox can mount it with `screen="custom"`. The click posts
+     `{ screen }` to `POST /api/extension/pair/start`. The server opens the mapped seed and sets the
+     demo cookie. `alex` and `jordan` use their own seeds. Jeronimo has no session seed. The closest
+     seeded session is Alex: checking, savings, a card, and a brokerage, rather than Jordan's
+     $40,000 studio. Ishayu has no seed, so the code is Jordan's Capital Studio workspace. The
+     custom sandbox has no seed yet, so the code is Alex's purchase-preview workspace. The popover
+     shows the code, the expiry, Copy code, and names the screen when it differs from the workspace.
+     The extension still exchanges the code at `POST /api/extension/pair/complete`. The site never
+     receives the bearer token. A body with no `screen` still requires the demo cookie. The homepage
+     Jeronimo card links to `/demo`. The Capital Studio card links to `/demo?studio=jordan`. Neither
+     card says Autopilot. `/how-built` had no link to the retired routes, so its copy is unchanged.
+
+137. **Try your own situation is a third mode of `/demo`, not a fourth page.** `?studio=custom` and
      `?persona=judge` mount the sandbox. The switch lists Jeronimo, Ishayu, and Your situation.
      Ishayu opens Capital Studio at `?studio=jordan`. `compileSituation` in `lib/custom/compile.ts`
      builds an `OptimizeInput` from the form, and `optimizeFunding` ranks it. No finance formula,
@@ -1072,7 +1087,10 @@ arithmetic is in `lib/finance/README.md`. No contract type was added.
      loan-to-value. The engine's 25% collateral covenant and its crypto exclusion still apply.
      `executionEnabled` stays false, so a feasible plan is proposed and is not executed. An
      infeasible plan leaves `estimatedCostCents` null, states the shortfall in dollars, and does not
-     say funded, safe, or approved. `POST /api/custom/analyze` checks the body with Zod, rejects
-     more than 48,000 characters, and allows 40 requests per 10 seconds per address. It does not
-     send `Access-Control-Allow-Origin`. Presets only replace the inputs. The last situation is
-     stored in the query string and in localStorage.
+     say funded, safe, or approved. When the winner records no transfer, the view still lists the
+     checking and unverified income that projection already counted. A rejected candidate with the
+     same legs, or the same mix and the same modeled cost, is not shown as an alternative.
+     `POST /api/custom/analyze` checks the body with Zod, rejects more than 48,000 characters, and
+     allows 40 requests per 10 seconds per address. It does not send `Access-Control-Allow-Origin`.
+     Presets only replace the inputs. The last situation is stored in the query string and in
+     localStorage.

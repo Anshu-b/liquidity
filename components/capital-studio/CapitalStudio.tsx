@@ -12,6 +12,7 @@ import { ScenarioLab } from "@/components/demo/scenario-lab/ScenarioLab";
 import { PortfolioGuardrails } from "@/components/demo/PortfolioGuardrails";
 import type { DemoAction } from "@/components/demo/state/types";
 import type { GuardrailModel } from "@/components/demo/view-model/types";
+import { ExtensionConnect, type PairingScreen } from "@/components/demo/ExtensionConnect";
 import { Button, ButtonLink } from "@/components/ui";
 import { FundingDiagram } from "@/components/capital-studio/FundingDiagram";
 import { StrategyPicker } from "@/components/capital-studio/StrategyPicker";
@@ -45,6 +46,7 @@ function stressLine(studio: StudioView | null): string {
  * Full-viewport Capital Studio.
  *
  * @param props - Optional parent stress flag. When `onToggleStress` is set, that parent owns the 25% control.
+ * @param props.pairingScreen - Screen named on the pairing code. Defaults to Jordan. Pass `ishayu` when this studio is showing Ishayu.
  * @returns The studio. It fetches `POST /api/capital-studio` and does not execute a plan.
  * Side effects: locks document scrolling while mounted, and aborts a stale fetch on change.
  */
@@ -55,6 +57,7 @@ export function CapitalStudio({
   guardrails = null,
   dispatch,
   scenario = null,
+  pairingScreen = "jordan",
 }: {
   /** True when the surrounding demo already applied the 25% drop. */
   stressActive?: boolean;
@@ -65,6 +68,8 @@ export function CapitalStudio({
   guardrails?: GuardrailModel | null;
   dispatch?: (action: DemoAction) => void;
   scenario?: { personaId: DemoPersonaId; snapshotVersion: number } | null;
+  /** Who is on screen. The server maps Ishayu onto Jordan's seed. */
+  pairingScreen?: Extract<PairingScreen, "jordan" | "ishayu">;
 }) {
   const [localStress, setLocalStress] = useState(false);
   const [lockedSymbol, setLockedSymbol] = useState<string | null>(null);
@@ -148,9 +153,13 @@ export function CapitalStudio({
         data-testid="studio-header"
       >
         <div className="min-w-0 flex-1">
-          <p className="text-sm font-medium text-muted" data-header-item>
-            {studio?.personaName ?? "Jordan Lee"} · Capital Studio · Fictional scenario
-          </p>
+          <div
+            className="flex flex-wrap items-center gap-x-3 text-sm font-medium text-muted"
+            data-header-item
+          >
+            <span>{studio?.personaName ?? "Jordan Lee"} · Capital Studio · Fictional scenario</span>
+            <ExtensionConnect screen={pairingScreen} />
+          </div>
           <h1
             className="mt-1 max-w-full font-serif text-2xl font-semibold leading-snug tracking-tight"
             data-header-item
