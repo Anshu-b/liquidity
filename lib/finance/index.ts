@@ -41,6 +41,31 @@ export type { CostBreakdown, CostContext } from "@/lib/finance/costs";
 export { planSpecificLotSale, quantityForProceeds } from "@/lib/finance/taxLots";
 export type { LotSale } from "@/lib/finance/taxLots";
 export {
+  ILLUSTRATIVE_TAX_DISCLAIMER,
+  NEAR_LONG_TERM_WINDOW_DAYS,
+  buildPortfolioBreakdown,
+  isLongTermHolding,
+  nearLongTermInsights,
+  summarizeFundingPlanSales,
+  summarizeIllustrativeTax,
+  summarizeModeledSale,
+  turnsLongTermOn,
+} from "@/lib/finance/portfolioTax";
+export type {
+  IllustrativeSaleLot,
+  IllustrativeTaxSummary,
+  NearLongTermInsight,
+  OpenLotMark,
+  PortfolioAssetClass,
+  PortfolioBreakdown,
+  PortfolioBreakdownInput,
+  PortfolioClassSlice,
+  PortfolioHoldingView,
+  PortfolioLotView,
+  PortfolioPolicyLabel,
+  ValuationProvenance,
+} from "@/lib/finance/portfolioTax";
+export {
   ANNUALIZATION_CRYPTO,
   ANNUALIZATION_EQUITY,
   MIN_LOG_RETURNS,
