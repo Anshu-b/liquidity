@@ -31,7 +31,7 @@ const ROUTES = [
   ["POST /api/jeronimo/analyze", "The /demo party story. Read-only, on the server fixture."],
   [
     "POST /api/capital-studio",
-    "Ishayu, at /demo?persona=ishayu. Returns the picture. It does not store a plan.",
+    "Ishayu, at /demo?persona=ishayu. /demo?persona=jordan is the same screen. Returns the picture. It does not store a plan.",
   ],
   ["POST /api/purchase-impact", "The extension, after a pairing code. Read-only."],
   ["POST /api/plan", "Still runs the engine and storePlan for a session. /demo does not call it."],
