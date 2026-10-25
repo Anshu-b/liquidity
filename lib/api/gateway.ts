@@ -395,6 +395,21 @@ export interface ConvexGateway {
     | GatewayDenial
   >;
 
+  /**
+   * Reads the workspace a purchase-impact capability may preview.
+   *
+   * @param input.token - Bearer token. Hashed by Convex. Not returned.
+   * @param input.extensionOrigin - Paired `chrome-extension://` origin.
+   * @returns The session workspace. Money fields are integer cents. The session secret is absent.
+   * @throws GatewayCallError when the document does not match the workspace contract.
+   * A revoked, expired, or foreign token is a denial and does not return balances.
+   * Side effects: none.
+   */
+  readPurchaseImpactWorkspace(input: {
+    token: string;
+    extensionOrigin: string;
+  }): Promise<{ ok: true; workspace: GatewayWorkspace } | GatewayDenial>;
+
   /** Revokes a capability. A second call stays revoked and does not write a second audit row. */
   revokeExtensionCapability(input: {
     token: string;

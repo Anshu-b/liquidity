@@ -28,6 +28,7 @@ import {
   extensionPairCompleteResponseSchema,
   extensionPairStartResponseSchema,
   purchaseDraftSchema,
+  purchaseImpactResultSchema,
 } from "@/lib/contracts";
 import { PAIRING_CODE_TTL_MS } from "@/lib/extension/codes";
 import { DEV_EXTENSION_ID } from "../../../extension/src/config";
@@ -272,32 +273,32 @@ describe("extension pairing", () => {
     expect((await readBody(stale)).error?.code).toBe("UNAUTHENTICATED");
   });
 
-  it("T28 returns 501 twice and does not write a forecast or a ledger row", async () => {
+  it("T28 returns the same preview twice and does not write a forecast or a ledger row", async () => {
     const opened = await signInAlex();
     const code = await startCode();
     const paired = extensionPairCompleteResponseSchema.parse(
       await (await completeCode(code)).json(),
     );
-    const before = JSON.stringify((await opened.gateway.getWorkspace(opened.session)).snapshot);
+    const before = JSON.stringify(await opened.gateway.getWorkspace(opened.session));
+    const hashes: string[] = [];
 
     for (let attempt = 0; attempt < 2; attempt += 1) {
       const response = await postImpact(
         jsonRequest(
           "http://127.0.0.1:3000/api/purchase-impact",
-          { purchase: draft },
+          { purchase: draft, paymentMethod: "checking" },
           bearer(paired.token),
         ),
       );
-      expect(response.status).toBe(501);
-      const body = await readBody(response);
-      expect(body.error?.code).toBe("NOT_IMPLEMENTED");
-      expect(body.error?.retryable).toBe(false);
-      expect(body.affordability).toBeUndefined();
-      expect(JSON.stringify(body)).not.toContain("covered");
-      expect(body.error?.message).toMatch(/no preview was invented/i);
+      expect(response.status).toBe(200);
+      const body = purchaseImpactResultSchema.parse(await response.json());
+      expect(body.purchase.amountCents).toBe(draft.amountCents);
+      expect(body.immediate.debitCashDeltaCents).toBe(-draft.amountCents);
+      hashes.push(body.scenarioHash);
     }
 
-    const after = JSON.stringify((await opened.gateway.getWorkspace(opened.session)).snapshot);
+    expect(hashes[0]).toBe(hashes[1]);
+    const after = JSON.stringify(await opened.gateway.getWorkspace(opened.session));
     expect(after).toBe(before);
   });
 

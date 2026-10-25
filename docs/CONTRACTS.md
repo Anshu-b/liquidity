@@ -419,8 +419,8 @@ fragments fail. Merchant and title text reject markup and runs of 13 or more dig
 `tradeoffs`, `not_safely_funded`, `insufficient_data`), assumption rows, immediate cent deltas,
 payment timing, existing obligations, `incrementalFundingNeededCents` or null, optional
 `firstPotentialShortfallOn`, canonical `dailyForecast` arrays, up to eight candidate summaries, and
-reason strings. Until the shared evaluator is wired, the route returns `501 NOT_IMPLEMENTED` and
-does not invent this body.
+reason strings. The route fills that body with `evaluateScenarioImpact` and
+`toPurchaseImpactResult`. It does not invent a provider balance and it does not write.
 
 `POST /api/extension/pair/start` returns `{ code, expiresAt, personaId, requestId }`. The code
 matches `XXXX-XXXX` from an alphabet without `I`, `O`, `0`, or `1`. The body has no bearer token.
@@ -447,8 +447,9 @@ debit and credit-card purchases, are `docs/scenario-evaluator.md`.
 `expense`, `market_stress`, `borrowing_apr`, `purchase`. Amounts are integer cents. Dates are
 `YYYY-MM-DD`. `market_stress.dropRatio` is `0`, `0.1`, `0.2`, or `0.3`. A `purchase` change carries
 a `PurchaseDraft` plus an optional `paymentMethod` of `checking` or `credit_card`.
-`toPurchaseImpactResult` in `@/lib/finance` turns that preview into `PurchaseImpactResult`. The
-purchase-impact route still returns `501` until a later phase calls it.
+`toPurchaseImpactResult` in `@/lib/finance` turns that preview into `PurchaseImpactResult`.
+`POST /api/purchase-impact` is the caller. A bearer token loads the workspace through
+`readPurchaseImpactWorkspace` and never receives the demo session secret.
 
 `ScenarioImpact.lanes.optimized` is null when the hypothetical plan is infeasible. `purchase` is
 null when the changes contain no purchase. `strategy.persisted` is the literal `false`. The HTTP
