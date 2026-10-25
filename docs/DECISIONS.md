@@ -907,9 +907,21 @@ arithmetic is in `lib/finance/README.md`. No contract type was added.
      goal, three funded strategies, and the composition diagram. Rankings, lots, borrowing,
      property, and provenance open on top of that screen.
 
+123. **The extension calls `https://liquidity-app.biz` and keeps the Vercel origin as a fallback.**
+     `extension/manifest.json` allows `https://liquidity-app.biz/*` and
+     `https://www.liquidity-app.biz/*`, and still allows `https://liquidity-ten-eosin.vercel.app/*`,
+     `http://127.0.0.1:3000/*`, and `http://localhost:3000/*`. `www` redirects to the apex, so both
+     hosts are permitted. Calls use the apex. A production choice probes that origin and, if it does
+     not answer, calls the Vercel origin. A network failure on a production request retries the
+     Vercel origin once. An HTTP error does not, because the host answered. Localhost never falls
+     back. The popup says when the earlier address is in use. No secret is added. The root README,
+     `docs/DEPLOY.md`, and `components/demo/README.md` name `https://liquidity-app.biz` as the
+     public demo, including `/demo`. `www` redirects there. Those docs keep the Vercel host as the
+     fallback address. This change does not edit `app/api` or `lib/finance`, and it does not deploy.
+
 ## Jeronimo motion (Agent F)
 
-123. **Jeronimo motion reads `FundingAnalysis` and animates with `framer-motion`.** Agent F owns
+124. **Jeronimo motion reads `FundingAnalysis` and animates with `framer-motion`.** Agent F owns
      `components/jeronimo/flow`, `components/jeronimo/analysis`, `components/jeronimo/timeline`,
      `components/jeronimo/motion`, and `tests/unit/jeronimo`. U mounts those components. There is no
      fourth page. The view imports `@/lib/contracts/fundingAnalysis` directly, as that module
@@ -921,7 +933,7 @@ arithmetic is in `lib/finance/README.md`. No contract type was added.
      package for `motion/react`. The count tween uses `MOTION.countMs`. The diagram does not read
      `debug`.
 
-124. **Checkout and later are different geometries.** Checkout paths are solid forest curves in the
+125. **Checkout and later are different geometries.** Checkout paths are solid forest curves in the
      upper band and are only the card or debit purchase. Later paths use the lower gutter, copper,
      then a dash, and the label `Later · {date}`. The accessible name for a later path contains "not
      at checkout". A locked node draws a lock, and every path that touches it is omitted.

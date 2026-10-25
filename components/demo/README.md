@@ -1,8 +1,10 @@
 # `components/demo`
 
-The working product on `/demo`. Sections are in-page, not routes: Autopilot, Capital Studio,
-Activity, and Ask. The page runs with no backend. A reducer stands in for Convex, and a screen model
-stands in for the finance engine.
+The working product on `/demo`. On the public host that page is <https://liquidity-app.biz/demo>.
+`https://www.liquidity-app.biz` redirects to the apex, and
+<https://liquidity-ten-eosin.vercel.app/demo> is the same deployment. Sections are in-page, not
+routes: Autopilot, Capital Studio, Activity, and Ask. The page runs with no backend. A reducer
+stands in for Convex, and a screen model stands in for the finance engine.
 
 ## Figma map
 

@@ -12,8 +12,10 @@ not run `vercel deploy`, change DNS, or rotate keys unless the owner asks.
 | Database               | Convex dev deployment                     | Sessions, plans, work items, audit, recovery rows |
 | Models and bank        | Anthropic, CREAO, Nessie, gated Alpaca    | Server-side only                                  |
 
-Preview deploys and the `*.vercel.app` host are the public URL. A custom domain is optional and is
-not required for the demo.
+The public URL is <https://liquidity-app.biz>. `https://www.liquidity-app.biz` redirects to that
+apex. <https://liquidity-ten-eosin.vercel.app> is the same Vercel project and stays available so
+older links and the extension fallback still resolve. Preview deploys keep their own `*.vercel.app`
+hosts.
 
 There is no `npx convex deploy` in this setup. The Convex functions already live on the dev
 deployment named by the public URLs below. Vercel does not receive `CONVEX_DEPLOY_KEY`, and a deploy
@@ -96,8 +98,9 @@ process. See `docs/extension.md`.
 
 ## After a deploy
 
-1. Open the `*.vercel.app` URL. `/` loads. `/demo` starts an isolated Alex session against the
-   Convex dev deployment, not the memory gateway.
+1. Open <https://liquidity-app.biz>. `/` loads. <https://liquidity-app.biz/demo> starts an isolated
+   Alex session against the Convex dev deployment, not the memory gateway. `www` redirects to the
+   apex. <https://liquidity-ten-eosin.vercel.app> still opens the same deployment.
 2. Jordan switches. Reset works after refresh. The funding identities match the engine. A stale
    snapshot cannot approve.
 3. Provider rows show `fixture` or `live` from the adapter. If Nessie has no seeded ids, the row
