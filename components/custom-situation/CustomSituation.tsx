@@ -6,6 +6,7 @@
 "use client";
 
 import { useEffect, useState, useSyncExternalStore } from "react";
+import Link from "next/link";
 import { DemoModeSwitch } from "@/components/custom-situation/DemoModeSwitch";
 import { PLAN_CHAT_SUGGESTIONS, PlanChat } from "@/components/plan-chat/PlanChat";
 import { ExtensionConnect } from "@/components/demo/ExtensionConnect";
@@ -193,9 +194,20 @@ export function CustomSituation({
       aria-busy={pending}
     >
       <header className="flex items-center justify-between gap-4 border-b border-line px-5 py-2">
-        <div className="min-w-0">
-          <p className="text-sm uppercase tracking-[0.14em] text-muted">Liquidity</p>
-          <h2 className="font-serif text-xl leading-tight">Try your own situation</h2>
+        <div className="flex min-w-0 items-center gap-4">
+          <div>
+            <Link
+              href="/"
+              data-testid="wordmark"
+              className="text-sm uppercase tracking-[0.14em] text-muted"
+            >
+              Liquidity
+            </Link>
+            <h2 className="font-serif text-xl leading-tight">Try your own situation</h2>
+          </div>
+          <Link href="/" data-testid="demo-home" className="text-sm text-ink">
+            Home
+          </Link>
         </div>
         <DemoModeSwitch current="custom" />
         <div className="flex shrink-0 items-center gap-4">

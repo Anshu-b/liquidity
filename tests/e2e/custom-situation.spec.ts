@@ -17,6 +17,9 @@ test.beforeEach(async ({ page }) => {
 test("default situation renders a plan without page scroll or overlap", async ({ page }) => {
   await page.goto("/demo?studio=custom&persona=judge");
   await expect(page.getByRole("heading", { name: "Try your own situation" })).toBeVisible();
+  await expect(page.getByTestId("wordmark")).toHaveAttribute("href", "/");
+  await expect(page.getByTestId("demo-home")).toHaveAttribute("href", "/");
+  await expect(page.getByTestId("demo-home")).toHaveText("Home");
   await expect(page.getByTestId("recommendation")).toBeVisible({ timeout: 30_000 });
   await expect(page.getByTestId("recommendation")).toContainText("cash");
   await expect(page.getByRole("heading", { level: 1 })).toContainText("upcoming paychecks");

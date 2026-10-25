@@ -74,7 +74,8 @@ export function plainSentence(text: string): string {
       if (!Number.isSafeInteger(value)) return amount;
       return formatUsd(cents(value));
     })
-    .replace(/\b(\d{4}-\d{2}-\d{2})\b/g, (iso) => formatScenarioDate(iso));
+    .replace(/\b(\d{4}-\d{2}-\d{2})\b/g, (iso) => formatScenarioDate(iso))
+    .replace(/\bNVDA\b/g, "NVIDIA");
   return scrubCodes(rewritten);
 }
 

@@ -104,16 +104,16 @@ export interface PublishedCostLine {
  * Lists the cost lines the engine published.
  *
  * @param costs - The candidate cost object. Totals are not recomputed.
- * @returns Tax legs when present, combined tax when the split is absent, and non-zero interest, fees, and yield.
+ * @returns Non-zero tax legs, combined tax when the split is absent, and non-zero interest, fees, and yield.
  * A null total is omitted; callers show `totalUnavailableReason` instead.
  * Side effects: none.
  */
 export function publishedCostLines(costs: FundingAnalysisCost): PublishedCostLine[] {
   const lines: PublishedCostLine[] = [];
-  if (costs.shortTermTaxCents !== null) {
+  if (costs.shortTermTaxCents !== null && costs.shortTermTaxCents !== 0) {
     lines.push({ label: "Short-term capital gains", amountCents: costs.shortTermTaxCents });
   }
-  if (costs.longTermTaxCents !== null) {
+  if (costs.longTermTaxCents !== null && costs.longTermTaxCents !== 0) {
     lines.push({ label: "Long-term capital gains", amountCents: costs.longTermTaxCents });
   }
   if (

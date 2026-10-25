@@ -445,13 +445,15 @@ test("stress test unlocks NVIDIA and keeps the diagram with the plan", async ({ 
   test.setTimeout(30_000);
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/demo");
+  await expect(page.getByTestId("wordmark")).toHaveAttribute("href", "/");
+  await expect(page.getByTestId("demo-home")).toHaveAttribute("href", "/");
+  await expect(page.getByTestId("demo-home")).toHaveText("Home");
   await page.getByTestId("find-plan").click();
-  await expect(page.getByTestId("modeled-cost")).toContainText("$59.15");
+  await expect(page.getByTestId("final-strategy")).toContainText("$59.15");
+  await expect(page.getByTestId("final-strategy")).toContainText("statement by Nov 18");
+  await expect(page.getByTestId("final-strategy")).not.toContainText("Oct 24");
   await expect(page.getByTestId("capital-flow")).toContainText("BJ's Brewhouse");
   await expect(page.getByTestId("plan-change")).toHaveCount(0);
-  await expect(page.getByTestId("funding-when")).toContainText("Statement due");
-  await expect(page.getByTestId("funding-when")).toContainText("Nov 18");
-  await expect(page.getByTestId("funding-when")).not.toContainText("Oct 24");
   await expect(page.getByTestId("reveal-stage")).toContainText("Sell DROP (stock) + ORCH (ETF)");
   await expect(page.getByTestId("reveal-stage")).toContainText("Sell PEAK (stock)");
   await expect(page.getByTestId("transaction-total")).toContainText(
@@ -465,9 +467,10 @@ test("stress test unlocks NVIDIA and keeps the diagram with the plan", async ({ 
   await expect(page.getByTestId("capital-flow")).not.toContainText("NVDA");
   await expect(page.getByTestId("capital-flow")).not.toContainText(".00");
   await expect(page.getByTestId("capital-flow")).toContainText("Credit card");
-  await expect(page.locator("[data-node-id=jeronimo-card]")).toContainText("$4,100 available");
-  await expect(page.locator("[data-node-id=jeronimo-card]")).toContainText(
-    "$1,700 left after dinner",
+  await expect(page.locator("[data-node-id=jeronimo-card]")).toContainText("Limit $5,000");
+  await expect(page.locator("[data-node-id=jeronimo-card]")).toContainText("Owed $900");
+  await expect(page.getByTestId("card-bridge")).toContainText(
+    "Card limit $5,000 · owed $900 · $4,100 available before dinner",
   );
   await expect(page.locator("[data-node-id=jeronimo-peak]")).toContainText("PEAK (stock)");
   await expect(page.locator("[data-node-id=jeronimo-peak]")).toContainText("$6,500");
@@ -509,7 +512,7 @@ test("stress test unlocks NVIDIA and keeps the diagram with the plan", async ({ 
   await expect(page.getByTestId("capital-flow")).toBeVisible();
   await expect(page.getByTestId("decision-headline")).toBeVisible();
   await expect(page.getByTestId("analysis-sequence")).toBeVisible();
-  await expect(page.getByTestId("modeled-cost")).toContainText("$0.05", { timeout: 15_000 });
+  await expect(page.getByTestId("final-strategy")).toContainText("$0.05", { timeout: 15_000 });
   await expect(page.getByTestId("twist-transition")).toContainText("Now sold: NVIDIA");
   await expect(page.getByTestId("twist-transition")).toContainText(
     "Cost fell from $59.15 to $0.05.",
@@ -521,8 +524,7 @@ test("stress test unlocks NVIDIA and keeps the diagram with the plan", async ({ 
     "The $0.05 that remains is forgone savings yield.",
   );
   await expect(page.getByTestId("twist-transition")).not.toContainText("sells at a loss");
-  await expect(page.getByTestId("funding-when")).toContainText("Statement due");
-  await expect(page.getByTestId("funding-when")).toContainText("Nov 18");
+  await expect(page.getByTestId("final-strategy")).toContainText("statement by Nov 18");
   await expect(page.getByTestId("capital-flow")).toContainText("NVIDIA (stock)");
   await expect(page.getByTestId("capital-flow")).not.toContainText("NVDA");
   await expect(page.getByTestId("checkout-funding")).toContainText("At checkout");
@@ -588,7 +590,7 @@ test("explain follows the stress toggle and the chat posts that plan", async ({ 
   await page.goto("/demo");
   await page.getByTestId("find-plan").click();
   await expect(page.getByTestId("reveal-stage")).toContainText("Sell DROP (stock) + ORCH (ETF)");
-  await expect(page.getByTestId("modeled-cost")).toContainText("$59.15");
+  await expect(page.getByTestId("final-strategy")).toContainText("$59.15");
   await page.getByTestId("plan-chat-toggle").click();
   await page.getByTestId("plan-chat-input").fill("What fees are included?");
   await page.getByTestId("plan-chat-send").click();
@@ -597,7 +599,7 @@ test("explain follows the stress toggle and the chat posts that plan", async ({ 
   await page.getByTestId("plan-chat-panel").getByRole("button", { name: "Close" }).click();
 
   await page.getByTestId("stage-stress").click();
-  await expect(page.getByTestId("modeled-cost")).toContainText("$0.05", { timeout: 15_000 });
+  await expect(page.getByTestId("final-strategy")).toContainText("$0.05", { timeout: 15_000 });
   await expect(page.getByTestId("reveal-stage")).toContainText(
     "Sell DROP (stock) + NVIDIA (stock)",
   );

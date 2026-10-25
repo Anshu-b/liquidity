@@ -51,7 +51,7 @@ import { overridesFromAssumptions, evaluateFeasibility } from "@/lib/finance/fea
 import { roundHalfAwayFromZero } from "@/lib/finance/money";
 import { optimizeFunding } from "@/lib/finance/optimizer";
 import { derivePlanStatus, type PlanLifecycle } from "@/lib/finance/planStatus";
-import { summarizeFundingPlanSales } from "@/lib/finance/portfolioTax";
+import { describeSaleMath, summarizeFundingPlanSales } from "@/lib/finance/portfolioTax";
 import { projectDailyBalances } from "@/lib/finance/project";
 import { scenarioOptimizeInputs, type ScenarioSnapshot } from "@/lib/finance/scenarioImpact";
 import {
@@ -579,6 +579,11 @@ function portfolioImpact(
   if (sales) notes.push(sales.disclaimer);
   const loss = plan.explanationFacts.find((line) => line.includes("does not create a cash refund"));
   if (loss) notes.push(loss);
+  const publishedTax = plan.costBreakdown.capital_gains_tax;
+  if (sales && publishedTax !== undefined && sales.estimatedTaxCents === publishedTax) {
+    const math = describeSaleMath(sales);
+    if (math) notes.push(math);
+  }
   return {
     soldInstrumentKeys: [...sold].sort(),
     protectedInstrumentKeys: [...protection.keys],

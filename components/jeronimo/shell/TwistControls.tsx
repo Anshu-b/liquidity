@@ -22,11 +22,13 @@ export function TwistControls({
   onChange: (patch: Partial<TwistInput>, debounceMs: number) => void;
 }) {
   return (
-    <div className="grid grid-cols-2 gap-3 xl:grid-cols-5">
-      <div className="flex items-center justify-between gap-3 rounded-2xl border border-line bg-surface px-3 py-2">
+    <div className="grid grid-cols-2 gap-2 xl:grid-cols-5">
+      <div className="flex items-center justify-between gap-3 rounded-2xl border border-line bg-surface px-3 py-1">
         <div>
           <p className="text-sm font-medium text-ink">Protect NVIDIA</p>
-          <p className="text-xs text-muted">Locked out of a sale</p>
+          <p className="text-xs text-muted">
+            {twist.protectNvda ? "Locked out of a sale" : "This stress test can sell it"}
+          </p>
         </div>
         <button
           type="button"
@@ -43,7 +45,7 @@ export function TwistControls({
           />
         </button>
       </div>
-      <label className="rounded-2xl border border-line bg-surface px-3 py-2 text-sm">
+      <label className="rounded-2xl border border-line bg-surface px-3 py-1 text-sm">
         <span className="block text-xs text-muted">Paycheck date</span>
         <input
           data-testid="paycheck-date"
@@ -53,7 +55,7 @@ export function TwistControls({
           className="mt-1 w-full bg-transparent text-ink"
         />
       </label>
-      <label className="rounded-2xl border border-line bg-surface px-3 py-2 text-sm">
+      <label className="rounded-2xl border border-line bg-surface px-3 py-1 text-sm">
         <span className="flex items-center justify-between text-xs text-muted">
           Purchase
           <span className="font-mono text-ink">{plainDollars(twist.purchaseAmountCents)}</span>
@@ -70,7 +72,7 @@ export function TwistControls({
           className="mt-2 w-full"
         />
       </label>
-      <label className="rounded-2xl border border-line bg-surface px-3 py-2 text-sm">
+      <label className="rounded-2xl border border-line bg-surface px-3 py-1 text-sm">
         <span className="block text-xs text-muted">Market shock</span>
         <select
           data-testid="market-shock"
@@ -84,7 +86,7 @@ export function TwistControls({
           <option value="0.2">Down 20%</option>
         </select>
       </label>
-      <label className="rounded-2xl border border-line bg-surface px-3 py-2 text-sm">
+      <label className="rounded-2xl border border-line bg-surface px-3 py-1 text-sm">
         <span className="flex items-center justify-between text-xs text-muted">
           Checking reserve
           <span className="font-mono text-ink">{plainDollars(twist.reserveFloorCents)}</span>

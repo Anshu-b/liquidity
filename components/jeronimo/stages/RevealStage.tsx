@@ -7,16 +7,14 @@
 
 import type { ReactNode } from "react";
 import type { FundingAnalysis } from "@/lib/contracts/fundingAnalysis";
-import { CountUpMoney } from "@/components/motion";
 import { Badge } from "@/components/ui";
 import { formatCents, publishedCostLines } from "@/components/jeronimo/motion/format";
 import { candidateCostLabel } from "@/components/jeronimo/state/plainCopy";
+import { displaySaleMath } from "@/components/jeronimo/state/strategy";
 import { AnalysisSequence } from "@/components/jeronimo/analysis/AnalysisSequence";
 import { CapitalFlowSlot, type EngineSelection } from "@/components/jeronimo/shell/slots";
 import { TwistTransition } from "@/components/jeronimo/twist/TwistTransition";
 import {
-  plainDollars,
-  shouldAnimateAsFeasible,
   statusLabel,
   type PlanChange,
   type RecommendationView,
@@ -67,7 +65,6 @@ export function RevealStage({
     );
   }
 
-  const animate = shouldAnimateAsFeasible(view);
   return (
     <div className="flex h-full min-h-0 flex-col gap-2 overflow-hidden" data-testid="reveal-stage">
       {controls}
@@ -92,9 +89,13 @@ export function RevealStage({
             </div>
           ) : null}
           <div className="flex items-center gap-2">
-            <Badge tone={view.infeasible ? "danger" : view.approvalRequired ? "risk" : "positive"}>
-              {statusWord(view)}
-            </Badge>
+            <span data-testid="approval-status">
+              <Badge
+                tone={view.infeasible ? "danger" : view.approvalRequired ? "risk" : "positive"}
+              >
+                {statusWord(view)}
+              </Badge>
+            </span>
             <p className="font-mono text-[11px] uppercase tracking-[0.14em] text-muted">
               Recommendation
             </p>
@@ -113,36 +114,8 @@ export function RevealStage({
               </p>
             </div>
           ) : (
-            <dl className="mt-2 grid grid-cols-2 gap-x-4 gap-y-1 text-sm">
-              <Fact
-                term="Checkout"
-                value={view.checkoutMethod ?? "Not stated"}
-                detail={view.checkoutDetail}
-              />
-              <Fact term="Eventual source" value={view.fundingSource ?? "Not stated"} />
-              <Fact
-                term={view.fundingWhenLabel}
-                value={view.fundingWhen ?? "Not stated"}
-                testId="funding-when"
-              />
-              <div>
-                <dt className="text-xs text-muted">Modeled cost</dt>
-                <dd className="mt-0.5" data-testid="modeled-cost">
-                  {animate ? (
-                    <CountUpMoney amountCents={view.costCents} size="sm" label="Modeled cost" />
-                  ) : (
-                    <span className="text-sm text-muted">
-                      {view.costCents === null ? "Not computed" : plainDollars(view.costCents)}
-                    </span>
-                  )}
-                </dd>
-                <CostBreakdown view={view} />
-              </div>
-              <Fact term="Reserve" value={view.risk ?? "No reserve breach was reported."} />
-              <Fact term="Approval" value={approvalCopy(view.approvalRequired)} />
-            </dl>
+            <RecommendationPanel view={view} />
           )}
-          {view.why ? <p className="mt-2 max-w-xl text-sm text-ink">{view.why}</p> : null}
           <div className="mt-2">
             {analysis ? (
               <AnalysisSequence
@@ -193,44 +166,66 @@ function CandidateList({ view }: { view: RecommendationView }) {
   );
 }
 
-function Fact({
-  term,
-  value,
-  detail,
-  testId,
-}: {
-  term: string;
-  value: string;
-  detail?: string | null;
-  testId?: string;
-}) {
+function RecommendationPanel({ view }: { view: RecommendationView }) {
+  const candidate = view.raw.candidates.find((item) => item.id === view.raw.recommendedCandidateId);
+  const lines = candidate
+    ? publishedCostLines(candidate.costs).filter((line) => line.amountCents > 0)
+    : [];
+  const added = lines.reduce((sum, line) => sum + line.amountCents, 0);
+  const purchase = view.raw.purchaseAmountCents;
+  const saleMath = candidate ? displaySaleMath(candidate.portfolioImpact.notes) : null;
   return (
-    <div data-testid={testId}>
-      <dt className="text-xs text-muted">{term}</dt>
-      <dd className="mt-0.5 text-sm text-ink">{value}</dd>
-      {detail ? <dd className="text-xs text-muted">{detail}</dd> : null}
+    <div className="mt-2" data-testid="recommendation-panel">
+      <div
+        className="rounded-2xl border border-line bg-surface px-3 py-2"
+        data-testid="cost-breakdown"
+      >
+        <p className="font-mono text-[11px] uppercase tracking-[0.14em] text-muted">
+          Cost of this dinner
+        </p>
+        <dl className="mt-1 space-y-0.5 text-sm">
+          <CostRow label="Purchase" amountCents={purchase} tone="ink" />
+          {lines.map((line) => (
+            <CostRow
+              key={line.label}
+              label={line.label}
+              amountCents={line.amountCents}
+              tone={line.label.includes("yield") ? "yield" : "tax"}
+            />
+          ))}
+        </dl>
+        <p
+          className="mt-1 flex items-baseline justify-between gap-3 border-t border-line pt-1 text-sm font-semibold text-ink"
+          data-testid="transaction-total"
+        >
+          <span>Total cost of this transaction</span>
+          <span className="font-mono tabular-nums">{formatCents(purchase + added)}</span>
+        </p>
+      </div>
+      {saleMath ? (
+        <p className="mt-2 text-sm leading-snug text-ink" data-testid="sale-math">
+          Sale math: {saleMath}
+        </p>
+      ) : null}
+      <p className="mt-1 text-xs text-muted">Illustrative federal estimate, not tax advice.</p>
     </div>
   );
 }
 
-function CostBreakdown({ view }: { view: RecommendationView }) {
-  const candidate = view.raw.candidates.find((item) => item.id === view.raw.recommendedCandidateId);
-  if (!candidate) return null;
-  const lines = publishedCostLines(candidate.costs).filter((line) => line.amountCents > 0);
-  const added = lines.reduce((sum, line) => sum + line.amountCents, 0);
-  const purchase = view.raw.purchaseAmountCents;
-  const transaction = purchase + added;
+function CostRow({
+  label,
+  amountCents,
+  tone,
+}: {
+  label: string;
+  amountCents: number;
+  tone: "ink" | "tax" | "yield";
+}) {
+  const color = tone === "tax" ? "text-copper" : tone === "yield" ? "text-forest" : "text-ink";
   return (
-    <div className="mt-1" data-testid="cost-breakdown">
-      <p className="text-xs text-ink">Purchase {formatCents(purchase)}</p>
-      {lines.map((line) => (
-        <p key={line.label} className="text-xs text-copper">
-          + added cost · {line.label} {formatCents(line.amountCents)}
-        </p>
-      ))}
-      <p className="text-sm font-semibold text-ink" data-testid="transaction-total">
-        Total cost of this transaction {formatCents(transaction)}
-      </p>
+    <div className={`flex items-baseline justify-between gap-3 ${color}`}>
+      <dt>{label}</dt>
+      <dd className="font-mono tabular-nums">{formatCents(amountCents)}</dd>
     </div>
   );
 }
@@ -239,10 +234,4 @@ function statusWord(view: RecommendationView): string {
   if (view.infeasible) return "Not feasible";
   if (view.planStatus === "needs_approval") return "Needs approval";
   return "Feasible";
-}
-
-function approvalCopy(required: boolean | null): string {
-  if (required === true) return "Approval needed before anything moves.";
-  if (required === false) return "No approval is required for this proposal. Nothing has moved.";
-  return "Not stated";
 }

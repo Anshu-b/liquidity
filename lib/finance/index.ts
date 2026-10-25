@@ -55,6 +55,7 @@ export {
   buildPortfolioBreakdown,
   isLongTermHolding,
   nearLongTermInsights,
+  describeSaleMath,
   summarizeFundingPlanSales,
   summarizeIllustrativeTax,
   summarizeModeledSale,
