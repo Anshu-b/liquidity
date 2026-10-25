@@ -21,6 +21,13 @@ import {
   decisionHeadline,
   INFEASIBLE_HEADLINE as INFEASIBLE_COPY,
 } from "@/components/demo/decision/planCopy";
+import { formatScenarioDate } from "@/components/jeronimo/motion/format";
+import {
+  plainPolicyLabel,
+  plainSentence,
+  plainSentences,
+  plainTicker,
+} from "@/components/jeronimo/state/plainCopy";
 
 /** Shown when analysis `status` is `infeasible`. */
 export const INFEASIBLE_HEADLINE = INFEASIBLE_COPY;
@@ -116,7 +123,10 @@ export interface RecommendationView {
   checkoutMethod: string | null;
   checkoutDetail: string | null;
   fundingSource: string | null;
+  /** Short date such as `Nov 18`, or null when the analysis did not publish one. */
   fundingWhen: string | null;
+  /** What `fundingWhen` means. `Statement due` is the card statement, not the first sale. */
+  fundingWhenLabel: string;
   costCents: number | null;
   risk: string | null;
   approvalRequired: boolean | null;
@@ -307,13 +317,18 @@ export function diffRecommendations(
   next: RecommendationView,
 ): PlanChange {
   if (!previous) {
-    return { emphasis: "strong", lines: [] };
+    return { emphasis: "subtle", lines: [] };
   }
   const lines: PlanChange["lines"] = [];
   const prevChoice = choiceLabel(previous);
   const nextChoice = choiceLabel(next);
   if (prevChoice !== nextChoice) {
     lines.push({ label: "Recommendation", previous: prevChoice, next: nextChoice });
+  }
+  const prevSold = soldSummary(previous);
+  const nextSold = soldSummary(next);
+  if (prevSold !== nextSold) {
+    lines.push({ label: "Sale", previous: prevSold, next: nextSold });
   }
   if (previous.checkoutMethod !== next.checkoutMethod) {
     lines.push({
@@ -420,17 +435,22 @@ function viewFromAnalysis(
     infeasible,
     reason: infeasible ? firstRejection(analysis) : null,
     nextSteps: [],
-    why: infeasible ? null : (chosen?.portfolioImpact.notes[0] ?? null),
+    why: infeasible ? null : whySentence(chosen, analysis),
     checkoutMethod: checkout?.method ?? null,
     checkoutDetail: checkout?.detail ?? null,
     fundingSource: infeasible ? null : sourceLabel(chosen?.kind ?? null),
-    fundingWhen: infeasible ? null : whenNeeded(chosen),
+    fundingWhen: infeasible ? null : fundingDate(analysis).value,
+    fundingWhenLabel: fundingDate(analysis).label,
     costCents: infeasible ? null : (chosen?.costs.totalCents ?? null),
     risk: infeasible ? null : floorRisk(chosen),
     approvalRequired:
       analysis.status === "needs_approval" ? true : analysis.status === "feasible" ? false : null,
     candidates: distinctCandidates(candidates),
-    constraints: analysis.policiesApplied.map((policy) => policy.label),
+    constraints: plainSentences(
+      analysis.policiesApplied.map((policy) =>
+        plainPolicyLabel(policy.label, policy.instrumentKey),
+      ),
+    ),
     agents: readAgents(raw),
     provenance: readProvenance(raw),
     raw: analysis,
@@ -446,7 +466,13 @@ function toCandidate(candidate: FundingAnalysisCandidate, recommended: boolean):
     recommended: recommended && candidate.feasible,
     feasible: candidate.feasible,
     costCents: candidate.costs.totalCents,
-    summary: candidate.feasible ? note : rejection,
+    summary: candidate.feasible
+      ? note
+        ? plainSentence(note)
+        : null
+      : rejection
+        ? plainSentence(rejection)
+        : null,
   };
 }
 
@@ -456,15 +482,53 @@ function whenNeeded(candidate: FundingAnalysisCandidate | null): string | null {
     .filter((flow) => flow.phase === "later")
     .map((flow) => flow.date)
     .sort();
-  if (later[0]) return later[0];
+  if (later[0]) return formatScenarioDate(later[0]);
   if (candidate.checkoutMethod === "debit") return "On the purchase date";
   return null;
+}
+
+/**
+ * The date the decision screen should name.
+ * A statement marker that matches the purchase is the statement due date.
+ * The earliest later movement is a settlement, not that due date.
+ */
+function fundingDate(analysis: FundingAnalysis): { label: string; value: string | null } {
+  const statement = analysis.timeline.markers.find(
+    (marker) => marker.kind === "statement" && marker.amountCents === analysis.purchaseAmountCents,
+  );
+  if (statement) {
+    return { label: "Statement due", value: formatScenarioDate(statement.date) };
+  }
+  const chosen =
+    analysis.candidates.find((candidate) => candidate.id === analysis.recommendedCandidateId) ??
+    null;
+  return { label: "Funds settle", value: whenNeeded(chosen) };
+}
+
+function whySentence(
+  chosen: FundingAnalysisCandidate | null,
+  analysis: FundingAnalysis,
+): string | null {
+  const constraints = new Set(
+    analysis.policiesApplied.map((policy) => plainPolicyLabel(policy.label, policy.instrumentKey)),
+  );
+  const notes = plainSentences(chosen?.portfolioImpact.notes ?? []);
+  return notes.find((note) => !constraints.has(note)) ?? notes[0] ?? null;
+}
+
+function soldSummary(view: RecommendationView): string {
+  const chosen = view.raw.candidates.find(
+    (candidate) => candidate.id === view.raw.recommendedCandidateId,
+  );
+  const keys = chosen?.portfolioImpact.soldInstrumentKeys ?? [];
+  if (keys.length === 0) return "No holdings sold";
+  return keys.map((key) => plainTicker(key)).join(" and ");
 }
 
 function floorRisk(candidate: FundingAnalysisCandidate | null): string | null {
   const breach = candidate?.floorViolations[0];
   if (!breach) return null;
-  return `Reserve short by ${plainDollars(breach.shortfallCents)} on ${breach.date}.`;
+  return `Reserve short by ${plainDollars(breach.shortfallCents)} on ${formatScenarioDate(breach.date)}.`;
 }
 
 function checkoutCopy(
@@ -502,7 +566,7 @@ function sourceLabel(kind: FundingAnalysisCandidate["kind"] | null): string | nu
 function firstRejection(analysis: FundingAnalysis): string | null {
   for (const candidate of analysis.candidates) {
     const text = candidate.rejectionReasons[0]?.text;
-    if (text) return text;
+    if (text) return plainSentence(text);
   }
   return null;
 }

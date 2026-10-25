@@ -1050,3 +1050,14 @@ arithmetic is in `lib/finance/README.md`. No contract type was added.
      `protectNvda`, `marketShock` (a decimal decline; `0.2` is the 20% lab haircut),
      `reserveFloorCents`, and `checkout`. It echoes the caller's `requestId`. `protectNvda: false`
      drops `never_sell`. The analysis object is the same view.
+
+135. **The Alex autopilot studio and its presenter are retired.** `/demo` stays Jeronimo.
+     `/demo?persona=jordan` and `/demo?studio=jordan` stay Capital Studio. `/demo?present=1` still
+     walks Jeronimo's stages with the arrow keys. `/demo?persona=alex` and `/demo?presenter=1`
+     render that same Jeronimo screen. They do not 404. The Jeronimo header no longer links to Alex
+     or a Presentation control. The Jordan link remains. The Alex and Jordan seeds, the $1,519 /
+     $3,709 and $170 identities, `/how-built`, the landing illustration, the extension, pairing, and
+     the CREAO recovery routes stay. The screen that painted Autopilot, the presenter rail, and the
+     fixture fallback for that shell is gone. Capital Studio still imports the scenario lab and the
+     portfolio-guardrail modules, so those files stay. The standalone studio route does not pass
+     them today.
