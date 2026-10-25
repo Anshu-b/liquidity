@@ -894,3 +894,26 @@ arithmetic is in `lib/finance/README.md`. No contract type was added.
      `chrome.storage.session`. The extractor prefers one structured price already on the page and
      does not fetch a product URL, read a form value, or submit a checkout. An unpacked extension
      built before this field will reject the new body until it is rebuilt.
+
+## Jeronimo motion (Agent F)
+
+122. **Jeronimo motion reads `FundingAnalysis` and animates with `framer-motion`.** Agent F owns
+     `components/jeronimo/flow`, `components/jeronimo/analysis`, `components/jeronimo/timeline`,
+     `components/jeronimo/motion`, and `tests/unit/jeronimo`. U mounts those components. There is no
+     fourth page. The view imports `@/lib/contracts/fundingAnalysis` directly, as that module
+     requires. It is not re-exported from `@/lib/contracts`. The components do not recompute tax,
+     yield, feasibility, or a balance. `needs_approval` is a real plan that still needs a person. It
+     is not drawn as funded or approved. An empty `timeline.withPlan` is infeasible and never
+     receives success emphasis. A flow from a `holding` with `phase: "checkout"` is not drawn.
+     Animation imports `framer-motion`, which is already a dependency. Do not add the `motion`
+     package for `motion/react`. The count tween uses `MOTION.countMs`. The diagram does not read
+     `debug`.
+
+123. **Checkout and later are different geometries.** Checkout paths are solid forest curves in the
+     upper band and are only the card or debit purchase. Later paths use the lower gutter, copper,
+     then a dash, and the label `Later · {date}`. The accessible name for a later path contains "not
+     at checkout". A locked node draws a lock, and every path that touches it is omitted.
+     `allowsSuccessEmphasis` is true only when `status` is `feasible`, the candidate is feasible,
+     its id is `recommendedCandidateId`, and `withPlan` is non-empty.
+     `prefers-reduced-motion: reduce` renders the final state. Reveal delays, when the analysis
+     sequence lands, stay under 1.5 seconds.
