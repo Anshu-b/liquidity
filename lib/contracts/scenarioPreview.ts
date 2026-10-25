@@ -254,6 +254,20 @@ export const scenarioImpactSchema = z
       })
       .strict(),
     comparison: scenarioComparisonSchema,
+    /**
+     * Protected-lane safe to spend from `assessSafeToSpend`.
+     * `beforeCents` is the workspace before the draft. `afterCents` is the same
+     * search after the draft is applied. Both are null when checking is not
+     * verified, and neither is a forecast balance. The search does not return
+     * a negative. A purchase-impact debit that exceeds `beforeCents` reports
+     * the signed gap on `PurchaseImpactResult`, not here.
+     */
+    safeToSpend: z
+      .object({
+        beforeCents: centsSchema.nullable(),
+        afterCents: centsSchema.nullable(),
+      })
+      .strict(),
     strategy: z
       .object({
         feasible: z.boolean(),

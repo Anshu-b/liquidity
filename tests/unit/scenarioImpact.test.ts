@@ -311,6 +311,8 @@ describe("purchase impact result", () => {
     expect(result.requestId).toBe("req-purchase-1");
     expect(result.workspaceVersion).toBe(impact.snapshotVersion);
     expect(result.immediate.debitCashDeltaCents).toBe(-20_000);
+    expect(result.safeToSpend.beforeCents).toBe(impact.safeToSpend.beforeCents);
+    expect(impact.safeToSpend.beforeCents).toBe(29_100);
     expect(result.immediate.cardAvailableCreditDeltaCents).toBeUndefined();
     expect(result.affordability).toBe(impact.purchase?.affordability);
     expect(result.candidateSummaries[0]?.reasonCode).toBeUndefined();

@@ -1,8 +1,12 @@
 /**
  * Popup state that does not touch Chrome.
  * Reopening the popup restores the review and does not start an analysis.
+ * Drafts are keyed by tab id and page URL so one store page cannot keep another's price.
  */
 import type { PurchaseDraft, PurchaseImpactResult } from "../../../lib/contracts/extension";
+import { dollarsToCents } from "../extract/money";
+import { manualDraft } from "../extract/pipeline";
+import { merchantFromOrigin } from "../extract/sanitize";
 
 /** Where the Analyze button is. `loading` is the only in-flight state. */
 export type AnalyzeState = "idle" | "loading" | "result" | "error";
@@ -71,4 +75,151 @@ export function requestAnalyze(review: PopupReview): PopupReview {
  */
 export function canAnalyze(review: PopupReview): boolean {
   return review.paired && review.draft !== null && review.analyzeState !== "loading";
+}
+
+/** One reviewed draft kept for a single tab URL. */
+export interface StoredTabDraft {
+  tabId: number;
+  pageUrl: string;
+  draft: PurchaseDraft;
+}
+
+/** A price picked on the page, ready for the next popup open. */
+export interface StoredSelection {
+  tabId: number;
+  pageUrl: string;
+  draft: PurchaseDraft | null;
+  warnings: string[];
+}
+
+/**
+ * Drops the fragment so a hash change is still the same product page.
+ *
+ * @param url - Tab URL. Invalid text is returned unchanged.
+ * @returns The URL without a hash.
+ * Side effects: none.
+ */
+export function pageKey(url: string): string {
+  try {
+    const parsed = new URL(url);
+    parsed.hash = "";
+    return parsed.toString();
+  } catch {
+    return url;
+  }
+}
+
+/**
+ * True when two tab URLs are the same page.
+ *
+ * @param left - Stored URL.
+ * @param right - The active tab URL.
+ * @returns True when the URLs match after the fragment is removed.
+ * Side effects: none.
+ */
+export function samePage(left: string, right: string): boolean {
+  return pageKey(left) === pageKey(right);
+}
+
+/**
+ * Finds the draft saved for this tab and this URL.
+ *
+ * @param records - Session drafts. At most one row per tab id is kept by {@link rememberDraft}.
+ * @param tabId - Active tab. A different tab's row is ignored.
+ * @param pageUrl - Active tab URL. A previous URL on this tab is ignored.
+ * @returns The matching draft, or null when the page changed.
+ * Side effects: none.
+ */
+export function draftForTab(
+  records: readonly StoredTabDraft[],
+  tabId: number,
+  pageUrl: string,
+): PurchaseDraft | null {
+  const match = records.find((row) => row.tabId === tabId && samePage(row.pageUrl, pageUrl));
+  return match?.draft ?? null;
+}
+
+/**
+ * Replaces any row for the same tab and keeps the newest eight.
+ *
+ * @param records - Existing rows.
+ * @param next - The draft for the active tab. `pageUrl` is the current URL.
+ * @returns The updated list. An older URL for this tab id is dropped.
+ * Side effects: none.
+ */
+export function rememberDraft(
+  records: readonly StoredTabDraft[],
+  next: StoredTabDraft,
+): StoredTabDraft[] {
+  return [next, ...records.filter((row) => row.tabId !== next.tabId)].slice(0, 8);
+}
+
+/**
+ * True when a stored price pick belongs to the tab that is opening the popup.
+ *
+ * @param selection - Value written by the in-page overlay.
+ * @param tabId - Active tab. `0` means the overlay did not learn the id and the URL must match.
+ * @param pageUrl - Active tab URL.
+ * @returns True when the pick should replace the review.
+ * Side effects: none.
+ */
+export function selectionMatches(
+  selection: StoredSelection,
+  tabId: number,
+  pageUrl: string,
+): boolean {
+  if (!samePage(selection.pageUrl, pageUrl)) return false;
+  return selection.tabId === 0 || selection.tabId === tabId;
+}
+
+/**
+ * Builds the draft the Analyze button uses.
+ * The origin comes from the active tab even when extraction found no price.
+ * A blank merchant falls back to that origin's hostname so an amount above zero is enough.
+ *
+ * @param input.merchant - Typed merchant. Blank uses the hostname.
+ * @param input.title - Typed product title. Optional.
+ * @param input.amountText - Dollars the person typed, such as `199.99`.
+ * @param input.origin - Tab origin. Null keeps Analyze disabled.
+ * @param input.extracted - Last successful extract. Returned unchanged when the fields still match.
+ * @param input.intendedPurchaseOn - Scenario date `YYYY-MM-DD`.
+ * @returns The reviewed draft, or null when the origin or a positive USD amount is missing.
+ * Side effects: none.
+ */
+export function buildReviewDraft(input: {
+  merchant: string;
+  title: string;
+  amountText: string;
+  origin: string | null;
+  extracted: PurchaseDraft | null;
+  intendedPurchaseOn: PurchaseDraft["intendedPurchaseOn"];
+}): PurchaseDraft | null {
+  const amountCents = dollarsToCents(input.amountText);
+  if (!input.origin || amountCents === null) return null;
+  let merchant = input.merchant.trim();
+  if (!merchant) {
+    try {
+      merchant = merchantFromOrigin(input.origin);
+    } catch {
+      return null;
+    }
+  }
+  const extracted = input.extracted;
+  if (
+    extracted &&
+    extracted.amountCents === amountCents &&
+    extracted.merchant === merchant &&
+    (extracted.title ?? "") === input.title.trim() &&
+    extracted.siteOrigin === input.origin
+  ) {
+    return extracted;
+  }
+  const manual = manualDraft({
+    merchant,
+    siteOrigin: input.origin,
+    amountCents,
+    intendedPurchaseOn: input.intendedPurchaseOn,
+    ...(input.title.trim() ? { title: input.title.trim() } : {}),
+  });
+  return manual.ok ? manual.draft : null;
 }

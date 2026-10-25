@@ -33,6 +33,44 @@ export function merchantFromOrigin(origin: string): string {
 }
 
 /**
+ * Product title for a page whose price could not be grounded.
+ *
+ * @param document - The shopping document. `og:title` wins over `document.title`.
+ * @param hostname - Merchant hostname such as `bestbuy.com`, or null when the tab URL is unusable.
+ * @returns Trimmed title, or null when nothing remains. A trailing ` - Best Buy` style suffix is removed
+ * when it matches `og:site_name` or the hostname. A color suffix such as ` - Black` stays.
+ * Side effects: none.
+ */
+export function titleFromDocument(document: Document, hostname: string | null): string | null {
+  const og = document.querySelector("meta[property='og:title']")?.getAttribute("content") ?? "";
+  const site =
+    document.querySelector("meta[property='og:site_name']")?.getAttribute("content") ?? "";
+  const raw = og.trim() || document.title || "";
+  const flat = raw
+    .replace(/[\u0000-\u001f<>]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  if (!flat) return null;
+  return sanitizeProductText(stripStoreSuffix(flat, site, hostname), 160);
+}
+
+function stripStoreSuffix(title: string, siteName: string, hostname: string | null): string {
+  const match = /^(.*\S)\s+[-|–—]\s+([^-|–—]+)$/.exec(title);
+  if (!match?.[1] || !match[2]) return title;
+  const suffixKey = match[2]
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9]/g, "");
+  const siteKey = siteName.toLowerCase().replace(/[^a-z0-9]/g, "");
+  const hostLabel = (hostname ?? "").replace(/^www\./, "").split(".")[0] ?? "";
+  const hostKey = hostLabel.toLowerCase().replace(/[^a-z0-9]/g, "");
+  if (!suffixKey) return title;
+  if (siteKey && suffixKey === siteKey) return match[1].trim();
+  if (hostKey && (suffixKey === hostKey || suffixKey === `${hostKey}com`)) return match[1].trim();
+  return title;
+}
+
+/**
  * Strips controls and markup from visible product text.
  *
  * @param value - Raw DOM or JSON-LD text. Not an HTML string that should be parsed.

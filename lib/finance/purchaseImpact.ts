@@ -22,6 +22,7 @@ const MAX_FORECAST_ROWS = 120;
  * @param impact - Result of `evaluateScenarioImpact`. Money fields are integer cents. Dates are `YYYY-MM-DD`.
  * @param requestId - Caller-supplied id, 8 to 200 characters. It is copied onto the result and is not part of `scenarioHash`.
  * @returns A value that parses as `purchaseImpactResultSchema`. `purchase` is the draft from the change.
+ *   `safeToSpend` copies `assessSafeToSpend`. A debit that exceeds the before figure has a negative `afterCents`.
  * @throws FinanceError `invalid_scenario` when the preview has no purchase draft, a bill does not fit the extension schema, or the assembled object fails that schema.
  * Side effects: none.
  */
@@ -103,6 +104,7 @@ export function toPurchaseImpactResult(
     ],
     rejectionReasons: [...(effect?.rejectionReasons ?? [])].sort(),
     warningCodes: [...new Set(warnings)].sort(),
+    safeToSpend: signedSafeToSpend(impact),
   };
   const parsed = purchaseImpactResultSchema.safeParse(body);
   if (!parsed.success) {
@@ -112,6 +114,31 @@ export function toPurchaseImpactResult(
     );
   }
   return parsed.data;
+}
+
+/**
+ * Copies the evaluator's safe-to-spend pair.
+ * A checking debit that the protected search can no longer absorb is reported
+ * as `beforeCents - amount`. That negative is the excess over safe to spend,
+ * not a forecast balance. Card and omitted methods keep the non-negative search.
+ *
+ * @param impact - Preview that already applied one purchase. Cents are integers.
+ * @returns `beforeCents` and `afterCents`. Null when the evaluator had no verified checking figure.
+ * Side effects: none.
+ */
+function signedSafeToSpend(impact: ScenarioImpact): {
+  beforeCents: number | null;
+  afterCents: number | null;
+} {
+  const before = impact.safeToSpend.beforeCents;
+  const after = impact.safeToSpend.afterCents;
+  const change = impact.changes.find((item) => item.type === "purchase");
+  const amount = change?.type === "purchase" ? change.purchase.amountCents : null;
+  const debit = impact.purchase?.method === "debit" && impact.purchase.applied;
+  if (debit && before !== null && after !== null && after === 0 && amount !== null && amount > before) {
+    return { beforeCents: before, afterCents: before - amount };
+  }
+  return { beforeCents: before, afterCents: after };
 }
 
 function limitRows<T>(rows: readonly T[], warnings: string[]): T[] {

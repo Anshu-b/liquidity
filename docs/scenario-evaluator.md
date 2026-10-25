@@ -133,6 +133,20 @@ conditional or needs external funding, and `covered` only when none of those app
 
 `purchase.existingObligations` lists the bills that were already on the snapshot.
 
+`safeToSpend` is filled by `assessSafeToSpend` on the baseline input and on the draft input. It is
+the largest additional immediate checking outflow that still clears confirmed bills from verified
+cash. It is not the lowest `protectedClosingCents` in a forecast. Both cents are null when checking
+is not verified (`insufficient_verified_data`). The search returns `0` or a positive amount. It does
+not return a negative, and the pair is not part of `scenarioHash`.
+
+`toPurchaseImpactResult` copies that pair. One case is signed, and only on `PurchaseImpactResult`: a
+checking debit that was applied, whose after figure is `0`, and whose `amountCents` is greater than
+`beforeCents`. `afterCents` becomes `beforeCents - amountCents`. That negative is how far the debit
+exceeds protected safe to spend. It is not a cash balance. Card purchases and an omitted payment
+method keep the non-negative search, including when available credit is unknown. Unknown credit
+stays `card_available_credit_unknown` and does not invent a limit. The popup uses the signed debit
+gap for the shortfall sentence. It does not show the card pair as that gap.
+
 ## HTTP
 
 `POST /api/scenario-preview` is demo-cookie scoped. The body is:

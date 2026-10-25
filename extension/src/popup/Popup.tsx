@@ -17,14 +17,25 @@ import {
   PRODUCTION_BACKEND,
   STORAGE_BACKEND,
   STORAGE_CAPABILITY,
-  STORAGE_DRAFT,
+  STORAGE_DRAFTS,
   STORAGE_SELECTION,
 } from "../config";
-import { dollarsToCents, formatCents } from "../extract/money";
-import { manualDraft, type ExtractionOutcome } from "../extract/pipeline";
-import { scenarioToday } from "../extract/sanitize";
+import { formatCents } from "../extract/money";
+import { type ExtractionOutcome } from "../extract/pipeline";
+import { merchantFromOrigin, originOfPage, scenarioToday } from "../extract/sanitize";
 import { PREVIEW_DISCLAIMER, viewPurchaseImpact, type TimelinePoint } from "./impactView";
-import { canAnalyze, reopenPopup, requestAnalyze } from "./model";
+import {
+  buildReviewDraft,
+  canAnalyze,
+  draftForTab,
+  pageKey,
+  rememberDraft,
+  reopenPopup,
+  requestAnalyze,
+  selectionMatches,
+  type StoredSelection,
+  type StoredTabDraft,
+} from "./model";
 
 interface StoredCapability {
   token: string;
@@ -54,9 +65,19 @@ export function Popup() {
   const [paymentMethod, setPaymentMethod] = useState<"checking" | "credit_card">("checking");
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState<PurchaseImpactResult | null>(null);
+  const [tabId, setTabId] = useState<number | null>(null);
+  const [pageUrl, setPageUrl] = useState<string | null>(null);
 
   const draft = useMemo(
-    () => currentDraft({ merchant, title, amountText, origin, extracted }),
+    () =>
+      buildReviewDraft({
+        merchant,
+        title,
+        amountText,
+        origin,
+        extracted,
+        intendedPurchaseOn: scenarioToday(),
+      }),
     [merchant, title, amountText, origin, extracted],
   );
   const review = reopenPopup({
@@ -65,6 +86,11 @@ export function Popup() {
     draft,
   });
   const analyzeReview = loading ? requestAnalyze(review) : review;
+
+  useEffect(() => {
+    if (tabId === null || !pageUrl || !draft) return;
+    void persistDraft(tabId, pageUrl, draft);
+  }, [draft, tabId, pageUrl]);
 
   useEffect(() => {
     // The popup opens once. Storage is read here, not on every review edit.
@@ -79,47 +105,82 @@ export function Popup() {
     setBackend(nextBackend);
     const session = await chrome.storage.session.get([
       STORAGE_CAPABILITY,
-      STORAGE_DRAFT,
+      STORAGE_DRAFTS,
       STORAGE_SELECTION,
     ]);
     const stored = readCapability(session[STORAGE_CAPABILITY]);
     setCapability(stored);
-    const savedDraft = purchaseDraftSchema.safeParse(session[STORAGE_DRAFT]);
-    const selection = readOutcome(session[STORAGE_SELECTION]);
-    if (selection?.draft) {
-      applyDraft(selection.draft, selection.warnings);
+    const tab = await activeTab();
+    setTabId(tab.id);
+    setPageUrl(tab.url);
+    const tabOrigin = tab.url ? originOfPage(tab.url) : null;
+    setOrigin(tabOrigin);
+    const selection = readSelection(session[STORAGE_SELECTION]);
+    if (
+      selection?.draft &&
+      tab.id !== null &&
+      tab.url &&
+      selectionMatches(selection, tab.id, tab.url)
+    ) {
+      applyDraft(selection.draft, selection.warnings, tab);
       await chrome.storage.session.remove(STORAGE_SELECTION);
       return;
     }
-    if (savedDraft.success) {
-      applyDraft(savedDraft.data, []);
+    if (selection) await chrome.storage.session.remove(STORAGE_SELECTION);
+    const records = readDraftRecords(session[STORAGE_DRAFTS]);
+    const saved = tab.id !== null && tab.url ? draftForTab(records, tab.id, tab.url) : null;
+    if (saved) {
+      applyDraft(saved, [], tab);
       return;
     }
-    await extractActiveTab();
+    await extractActiveTab(tab);
   }
 
-  function applyDraft(next: PurchaseDraft, nextWarnings: string[]) {
+  function applyDraft(next: PurchaseDraft, nextWarnings: string[], tab: ActiveTab) {
     setExtracted(next);
     setMerchant(next.merchant);
     setTitle(next.title ?? "");
     setAmountText((next.amountCents / 100).toFixed(2));
     setOrigin(next.siteOrigin);
-    setWarnings(nextWarnings);
+    setWarnings(uniqueWarnings(nextWarnings));
+    setPageNote(null);
     setResult(null);
     setAnalyzeError(null);
-    void chrome.storage.session.set({ [STORAGE_DRAFT]: next });
+    if (tab.id !== null && tab.url) void persistDraft(tab.id, tab.url, next);
   }
 
-  async function extractActiveTab() {
-    const tabId = await activeTabId();
-    if (tabId === null) {
+  function clearReview(tab: ActiveTab) {
+    setExtracted(null);
+    setMerchant("");
+    setTitle("");
+    setAmountText("");
+    setWarnings([]);
+    setPageNote(null);
+    setResult(null);
+    setAnalyzeError(null);
+    const tabOrigin = tab.url ? originOfPage(tab.url) : null;
+    setOrigin(tabOrigin);
+    setMerchant(merchantLabel(tabOrigin));
+    setTabId(tab.id);
+    setPageUrl(tab.url);
+  }
+
+  async function extractActiveTab(known?: ActiveTab) {
+    const tab = known ?? (await activeTab());
+    setTabId(tab.id);
+    setPageUrl(tab.url);
+    clearReview(tab);
+    if (tab.id === null) {
       setPageNote("No active tab. Type the merchant and amount.");
       return;
     }
     try {
-      await chrome.scripting.executeScript({ target: { tabId }, files: ["extract-page.js"] });
+      await chrome.scripting.executeScript({
+        target: { tabId: tab.id },
+        files: ["extract-page.js"],
+      });
       const [injected] = await chrome.scripting.executeScript({
-        target: { tabId },
+        target: { tabId: tab.id },
         func: () => {
           const reader = (globalThis as { __liquidityExtract?: () => unknown }).__liquidityExtract;
           return reader ? reader() : null;
@@ -130,10 +191,11 @@ export function Popup() {
         setPageNote("This page did not return a price. Type the amount.");
         return;
       }
-      if (outcome.draft) applyDraft(outcome.draft, outcome.warnings);
+      if (outcome.draft) applyDraft(outcome.draft, outcome.warnings, tab);
       else {
-        setWarnings(outcome.warnings);
-        if (outcome.draft === null) setPageNote(outcome.warnings[0] ?? "Type the amount.");
+        setWarnings(uniqueWarnings(outcome.warnings));
+        if (outcome.merchantHint) setMerchant(outcome.merchantHint);
+        if (outcome.titleHint) setTitle(outcome.titleHint);
       }
     } catch {
       setPageNote(
@@ -143,13 +205,21 @@ export function Popup() {
   }
 
   async function selectOnPage() {
-    const tabId = await activeTabId();
-    if (tabId === null) return;
+    const tab = await activeTab();
+    if (tab.id === null) return;
     try {
-      await chrome.scripting.executeScript({ target: { tabId }, files: ["select-page.js"] });
-      setPageNote(
-        "Click a price on the page, then reopen Liquidity. That click does not buy anything.",
-      );
+      await chrome.scripting.executeScript({
+        target: { tabId: tab.id },
+        func: (id: number) => {
+          (globalThis as { __liquidityTabId?: number }).__liquidityTabId = id;
+        },
+        args: [tab.id],
+      });
+      await chrome.scripting.executeScript({
+        target: { tabId: tab.id },
+        files: ["select-page.js"],
+      });
+      window.close();
     } catch {
       setPageNote(
         "This page can't be read. Chrome blocks extensions on browser pages and some stores. Enter the amount instead.",
@@ -417,7 +487,7 @@ function ImpactResult({ result, backend }: { result: PurchaseImpactResult; backe
   return (
     <section className="card" aria-label="Purchase impact preview">
       <p className="disclaimer">{view.disclaimer}</p>
-      <p className={`badge ${result.affordability}`}>{view.verdict}</p>
+      <p className={`badge ${view.verdictTone}`}>{view.verdict}</p>
       <p className="money">
         {result.purchase.merchant} · {formatCents(result.purchase.amountCents)}
       </p>
@@ -425,21 +495,37 @@ function ImpactResult({ result, backend }: { result: PurchaseImpactResult; backe
         If you buy this, under the assumptions below. Existing payments remain in the forecast.
       </p>
       <p className="meta">Safe to spend</p>
-      <p>
-        Before this purchase:{" "}
-        {view.safeBeforeCents === null
-          ? "Not in this forecast."
-          : formatCents(view.safeBeforeCents)}
-        .
-      </p>
-      <p>
-        After this purchase:{" "}
-        {view.safeAfterCents === null ? "Not in this forecast." : formatCents(view.safeAfterCents)}.
-      </p>
-      <p className="meta">
-        Lowest protected cash in the returned forecast. Unverified paychecks are not included.
-      </p>
-      <p className="meta">Timeline impact</p>
+      {view.safeToSpendMode === "card" ? (
+        <>
+          <p>
+            Checking safe to spend today:{" "}
+            {view.safeBeforeCents === null ? "Not computed." : formatCents(view.safeBeforeCents)}.
+          </p>
+          <p>
+            {view.safeAfterCents === null
+              ? "After this card bill is included: not computed."
+              : view.safeAfterCents === view.safeBeforeCents
+                ? "This card purchase does not reduce checking safe to spend today."
+                : `After this card bill is in the protected lane: ${formatCents(view.safeAfterCents)}.`}
+          </p>
+        </>
+      ) : (
+        <>
+          <p>
+            Before this purchase:{" "}
+            {view.safeBeforeCents === null ? "Not computed." : formatCents(view.safeBeforeCents)}.
+          </p>
+          <p>
+            After this purchase:{" "}
+            {view.safeAfterCents === null ? "Not computed." : formatCents(view.safeAfterCents)}.
+          </p>
+        </>
+      )}
+      <p className="meta">{view.safeNote}</p>
+      {view.details.map((line) => (
+        <p key={line}>{line}</p>
+      ))}
+      <p className="meta">Timeline impact. The lines are protected cash, not safe to spend.</p>
       <ForecastTimeline points={view.timeline} />
       {result.immediate.debitCashDeltaCents !== undefined ? (
         <p>Checking cash change today: {formatCents(result.immediate.debitCashDeltaCents)}.</p>
@@ -467,14 +553,7 @@ function ImpactResult({ result, backend }: { result: PurchaseImpactResult; backe
           </ul>
         </>
       ) : null}
-      <p>
-        {result.incrementalFundingNeededCents === null
-          ? "Additional funding: not calculated."
-          : `Additional funding could be needed: ${formatCents(result.incrementalFundingNeededCents)}.`}
-        {result.firstPotentialShortfallOn
-          ? ` Earliest shortfall ${result.firstPotentialShortfallOn}.`
-          : ""}
-      </p>
+      <p>{view.fundingNote}</p>
       {view.reasons.length > 0 ? (
         <>
           <p className="meta">Reasons</p>
@@ -485,12 +564,10 @@ function ImpactResult({ result, backend }: { result: PurchaseImpactResult; backe
           </ul>
         </>
       ) : null}
-      {result.assumptions.length > 0 ? (
+      {view.assumptions.length > 0 ? (
         <ul className="list">
-          {result.assumptions.map((item) => (
-            <li key={item.id}>
-              {item.label} ({item.verification})
-            </li>
+          {view.assumptions.map((item) => (
+            <li key={item.id}>{item.label}</li>
           ))}
         </ul>
       ) : null}
@@ -499,34 +576,6 @@ function ImpactResult({ result, backend }: { result: PurchaseImpactResult; backe
       </a>
     </section>
   );
-}
-
-function currentDraft(input: {
-  merchant: string;
-  title: string;
-  amountText: string;
-  origin: string | null;
-  extracted: PurchaseDraft | null;
-}): PurchaseDraft | null {
-  const amountCents = dollarsToCents(input.amountText);
-  if (!input.origin || amountCents === null || input.merchant.trim().length === 0) return null;
-  const extracted = input.extracted;
-  if (
-    extracted &&
-    extracted.amountCents === amountCents &&
-    extracted.merchant === input.merchant.trim() &&
-    (extracted.title ?? "") === input.title.trim()
-  ) {
-    return extracted;
-  }
-  const manual = manualDraft({
-    merchant: input.merchant.trim(),
-    siteOrigin: input.origin,
-    amountCents,
-    intendedPurchaseOn: scenarioToday(),
-    ...(input.title.trim() ? { title: input.title.trim() } : {}),
-  });
-  return manual.ok ? manual.draft : null;
 }
 
 function kindLabel(draft: PurchaseDraft): string {
@@ -611,10 +660,17 @@ function readCapability(value: unknown): StoredCapability | null {
 
 function readOutcome(value: unknown): ExtractionOutcome | null {
   if (!value || typeof value !== "object") return null;
-  const row = value as { draft?: unknown; warnings?: unknown };
+  const row = value as {
+    draft?: unknown;
+    warnings?: unknown;
+    merchantHint?: unknown;
+    titleHint?: unknown;
+  };
   const warnings = Array.isArray(row.warnings)
     ? row.warnings.filter((item) => typeof item === "string")
     : [];
+  const merchantHint = typeof row.merchantHint === "string" ? row.merchantHint : null;
+  const titleHint = typeof row.titleHint === "string" ? row.titleHint : null;
   if (row.draft == null)
     return {
       draft: null,
@@ -622,6 +678,8 @@ function readOutcome(value: unknown): ExtractionOutcome | null {
       warnings,
       unsupportedCurrencies: [],
       skippedSensitiveFields: 0,
+      merchantHint,
+      titleHint,
     };
   const parsed = purchaseDraftSchema.safeParse(row.draft);
   if (!parsed.success)
@@ -631,6 +689,8 @@ function readOutcome(value: unknown): ExtractionOutcome | null {
       warnings,
       unsupportedCurrencies: [],
       skippedSensitiveFields: 0,
+      merchantHint,
+      titleHint,
     };
   return {
     draft: parsed.data,
@@ -638,10 +698,71 @@ function readOutcome(value: unknown): ExtractionOutcome | null {
     warnings,
     unsupportedCurrencies: [],
     skippedSensitiveFields: 0,
+    merchantHint,
+    titleHint,
   };
 }
 
-async function activeTabId(): Promise<number | null> {
+function merchantLabel(origin: string | null): string {
+  if (!origin) return "";
+  try {
+    return merchantFromOrigin(origin);
+  } catch {
+    return "";
+  }
+}
+
+interface ActiveTab {
+  id: number | null;
+  url: string | null;
+}
+
+async function activeTab(): Promise<ActiveTab> {
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
-  return typeof tab?.id === "number" ? tab.id : null;
+  return {
+    id: typeof tab?.id === "number" ? tab.id : null,
+    url: typeof tab?.url === "string" ? tab.url : null,
+  };
+}
+
+function uniqueWarnings(warnings: readonly string[]): string[] {
+  return [...new Set(warnings)];
+}
+
+function readDraftRecords(value: unknown): StoredTabDraft[] {
+  if (!Array.isArray(value)) return [];
+  const records: StoredTabDraft[] = [];
+  for (const item of value) {
+    if (!item || typeof item !== "object") continue;
+    const row = item as { tabId?: unknown; pageUrl?: unknown; draft?: unknown };
+    if (typeof row.tabId !== "number" || typeof row.pageUrl !== "string") continue;
+    const draft = purchaseDraftSchema.safeParse(row.draft);
+    if (!draft.success) continue;
+    records.push({ tabId: row.tabId, pageUrl: row.pageUrl, draft: draft.data });
+  }
+  return records;
+}
+
+function readSelection(value: unknown): StoredSelection | null {
+  if (!value || typeof value !== "object") return null;
+  const row = value as { tabId?: unknown; pageUrl?: unknown; draft?: unknown; warnings?: unknown };
+  if (typeof row.pageUrl !== "string") return null;
+  const warnings = Array.isArray(row.warnings)
+    ? row.warnings.filter((item) => typeof item === "string")
+    : [];
+  const draft = row.draft == null ? null : purchaseDraftSchema.safeParse(row.draft);
+  if (draft && !draft.success) return { tabId: 0, pageUrl: row.pageUrl, draft: null, warnings };
+  return {
+    tabId: typeof row.tabId === "number" ? row.tabId : 0,
+    pageUrl: row.pageUrl,
+    draft: draft && draft.success ? draft.data : null,
+    warnings,
+  };
+}
+
+async function persistDraft(tabId: number, pageUrl: string, draft: PurchaseDraft): Promise<void> {
+  const session = await chrome.storage.session.get(STORAGE_DRAFTS);
+  const records = readDraftRecords(session[STORAGE_DRAFTS]);
+  const next = rememberDraft(records, { tabId, pageUrl: pageKey(pageUrl), draft });
+  await chrome.storage.session.set({ [STORAGE_DRAFTS]: next });
 }

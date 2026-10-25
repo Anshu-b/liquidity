@@ -77,17 +77,24 @@ CVV, or passwords. It does not send the page to a model.
 
 ## Using the popup
 
-1. Pair with a code from `/demo`.
-2. Open a product or cart page and click the toolbar icon.
-3. Review the merchant, title, and USD amount. Edit them, choose **Select a price**, or type the
-   amount.
-4. Choose a modeled payment, checking debit or credit card, and click **Analyze impact**.
+1. On the Liquidity demo, open `/demo` and choose **Connect Chrome extension**.
+2. Type that code into the popup within about five minutes. Production uses the popup's default
+   backend. **This computer** uses `http://127.0.0.1:3000`.
+3. Open a product or cart page and click the toolbar icon.
+4. Review the merchant, title, and USD amount. Edit them, choose **Select a price**, or type the
+   amount. Select a price closes this popup and highlights prices on the page. The next open shows
+   the price you clicked. A typed amount can be analyzed even when the page had no detected price.
+   The merchant can be left blank. It falls back to the site name.
+5. Choose a modeled payment, checking debit or credit card, and click **Analyze impact**.
 
 The screen always shows: **Hypothetical preview — no money moved or purchase placed.**
 
-Analyze calls `POST /api/purchase-impact`. The popup shows the verdict, safe to spend before and
-after, the timeline, and the reasons only when the body matches `purchaseImpactResultSchema`.
-Closing the popup and opening it again restores the review and does not send another analysis.
+Analyze calls `POST /api/purchase-impact`. The popup shows the verdict, protected safe to spend
+before and after, the timeline of protected cash, and the reasons only when the body matches
+`purchaseImpactResultSchema`. A debit that exceeds safe to spend is described as a shortfall. A
+credit card shows the issued statement and the payable date, and it says when available credit is
+not on file. Closing the popup and opening it again restores the review for this tab and this URL.
+It does not send another analysis, and it does not keep another tab's product.
 
 ## What is not in the client
 

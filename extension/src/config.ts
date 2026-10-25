@@ -21,8 +21,11 @@ export const STORAGE_BACKEND = "liquidityBackend";
 /** `chrome.storage.session` key for the capability. Cleared when the browser closes. */
 export const STORAGE_CAPABILITY = "liquidityCapability";
 
-/** `chrome.storage.session` key for the reviewed draft. */
+/** `chrome.storage.session` key for an old unscoped draft. The popup no longer reads it. */
 export const STORAGE_DRAFT = "liquidityDraft";
+
+/** `chrome.storage.session` key for drafts keyed by tab id and page URL. */
+export const STORAGE_DRAFTS = "liquidityDrafts";
 
 /** `chrome.storage.session` key written by the price-select script. */
 export const STORAGE_SELECTION = "pendingSelection";

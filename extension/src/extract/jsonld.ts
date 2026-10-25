@@ -85,6 +85,7 @@ export function jsonLdCandidates(offers: readonly JsonLdOffer[]): PriceCandidate
         score: offer.installment || ambiguous ? 8 : 70,
         installment: offer.installment,
         crossedOut: false,
+        structured: true,
       });
     }
   }

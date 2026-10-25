@@ -3,7 +3,14 @@
  * Input, textarea, and select values are never read.
  */
 import type { PurchaseAmountKind } from "../../../lib/contracts/extension";
-import { findMoneyTokens, tokenIsInstallment, type MoneyToken } from "./money";
+import { CUSTOMER_PRICE_SELECTOR } from "./blocks";
+import {
+  findMoneyTokens,
+  isFinancingPhrase,
+  isPriceRange,
+  tokenIsInstallment,
+  type MoneyToken,
+} from "./money";
 import type { PriceCandidate } from "./types";
 
 const SKIP_TAGS = new Set(["SCRIPT", "STYLE", "NOSCRIPT", "TEMPLATE", "SVG", "HEAD"]);
@@ -33,16 +40,18 @@ export function readDomPrices(document: Document): {
     if (isHidden(element)) continue;
     const own = ownText(element);
     if (!own || own.length > 180) continue;
+    if (isPriceRange(own) || parentIsRange(element)) continue;
     const tokens = findMoneyTokens(own);
     if (tokens.length === 0) continue;
     const context = labelContext(element, own);
     const labeled = scoreLabel(context);
     for (const token of tokens) {
-      const installment = tokenIsInstallment(own, token);
+      const installment = tokenIsInstallment(own, token) || followedByMonthly(element);
       const crossedOut = isCrossedOut(element);
       let score = labeled.score;
       if (installment) score -= 200;
       if (crossedOut) score -= 200;
+      if (/trade-?\s*in|open-?box/.test(context)) score -= 200;
       candidates.push({
         amountCents: token.amountCents,
         currency: token.currency,
@@ -52,6 +61,7 @@ export function readDomPrices(document: Document): {
         score,
         installment,
         crossedOut,
+        structured: false,
       });
     }
   }
@@ -79,6 +89,57 @@ export function isFormControl(element: Element): boolean {
  */
 export function clickedTokenIsInstallment(text: string, token: MoneyToken): boolean {
   return tokenIsInstallment(text, token);
+}
+
+/**
+ * Elements a price-select overlay may highlight.
+ * Form controls are omitted so a card, login, or address field cannot be picked.
+ *
+ * @param document - The shopping document.
+ * @returns At most 40 elements whose own text is one visible USD amount, plus merchant price blocks.
+ * Side effects: none. Does not read input values.
+ */
+export function collectPriceTargets(document: Document): Element[] {
+  const found: Element[] = [];
+  const seen = new Set<Element>();
+  const add = (element: Element | null) => {
+    if (!element || seen.has(element) || found.length >= 40) return;
+    if (isFormControl(element) || isHidden(element)) return;
+    if (element.closest("input, textarea, select")) return;
+    seen.add(element);
+    found.push(element);
+  };
+  for (const element of document.querySelectorAll(
+    `[itemprop='price'], ${CUSTOMER_PRICE_SELECTOR}`,
+  )) {
+    const full = (element.textContent ?? "").replace(/\s+/g, " ").trim();
+    const block = element.matches(CUSTOMER_PRICE_SELECTOR);
+    if (!block && full.replace(/\s+/g, "").length > 40) continue;
+    if (block && full.length > 240) continue;
+    if (isPriceRange(full) && !element.querySelector("span[aria-hidden='true']")) continue;
+    if (isFinancingPhrase(full) && full.length < 48) continue;
+    if (isCrossedOut(element)) continue;
+    add(element);
+  }
+  const root = document.body ?? document.documentElement;
+  if (!root) return found;
+  for (const element of root.querySelectorAll("*")) {
+    if (found.length >= 40) break;
+    if (SKIP_TAGS.has(element.tagName) || FORM_TAGS.has(element.tagName)) continue;
+    if (isHidden(element)) continue;
+    const own = ownText(element);
+    if (!own || own.length > 80) continue;
+    if (isPriceRange(own) || parentIsRange(element)) continue;
+    const usd = findMoneyTokens(own).filter((token) => token.currency === "USD");
+    if (usd.length !== 1 || !usd[0]) continue;
+    if (tokenIsInstallment(own, usd[0]) || followedByMonthly(element) || isFinancingPhrase(own)) {
+      continue;
+    }
+    if (isCrossedOut(element)) continue;
+    if (/trade-?\s*in|open-?box/.test(labelContext(element, own))) continue;
+    add(element);
+  }
+  return found;
 }
 
 function scoreLabel(context: string): {
@@ -127,6 +188,16 @@ function labelContext(element: Element, own: string): string {
     .slice(0, 240);
 }
 
+function followedByMonthly(element: Element): boolean {
+  const next = (element.nextElementSibling?.textContent ?? "").replace(/\s+/g, " ").trim();
+  return isFinancingPhrase(next) && next.length <= 24;
+}
+
+function parentIsRange(element: Element): boolean {
+  const parent = (element.parentElement?.textContent ?? "").replace(/\s+/g, " ").trim();
+  return parent.length <= 80 && isPriceRange(parent);
+}
+
 function ownText(element: Element): string {
   let text = "";
   for (const node of element.childNodes) {
@@ -158,7 +229,7 @@ function isCrossedOut(element: Element): boolean {
     if (/line-through/i.test(style)) return true;
     const hint = `${current.id} ${current.getAttribute("class") ?? ""}`.toLowerCase();
     if (
-      /(^|[^a-z])(msrp|was-price|was_price|compare-at|compare_at|original-price|list-price|strike)/.test(
+      /(^|[^a-z])(msrp|was-price|was_price|price-was|compare-at|compare_at|original-price|list-price|strike)/.test(
         hint,
       )
     ) {
@@ -183,5 +254,7 @@ function isSensitiveControl(element: Element): boolean {
   ]
     .join(" ")
     .toLowerCase();
-  return /password|cvv|cvc|cc-number|cc-exp|cc-csc|card|credit|ssn|social/.test(blob);
+  return /password|cvv|cvc|cc-number|cc-exp|cc-csc|card|credit|ssn|social|address|email|login|username/.test(
+    blob,
+  );
 }
