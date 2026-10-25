@@ -82,6 +82,7 @@ export function ExtensionConnect({
     }
   }
 
+  const inHeader = placement !== "above";
   const card =
     state.status === "code" ? (
       <PairCardBody
@@ -91,11 +92,11 @@ export function ExtensionConnect({
         copied={copied}
         copyError={copyError}
         onCopy={() => void copy(state.code)}
+        compact={inHeader}
       />
     ) : null;
 
   const open = state.status === "code";
-  const inHeader = placement !== "above";
 
   return (
     <div
@@ -135,6 +136,7 @@ function PairCardBody({
   copied,
   copyError,
   onCopy,
+  compact = false,
 }: {
   code: string;
   note: string;
@@ -142,7 +144,10 @@ function PairCardBody({
   copied: boolean;
   copyError: string | null;
   onCopy: () => void;
+  /** Tighter gaps so a header card does not push the studio past the viewport. */
+  compact?: boolean;
 }) {
+  const gap = compact ? "mt-0.5" : "mt-1";
   return (
     <>
       <p
@@ -151,13 +156,16 @@ function PairCardBody({
       >
         {code}
       </p>
-      <p className="mt-1 text-sm leading-snug text-ink" data-testid="extension-pair-note">
+      <p
+        className={`${gap} text-sm text-ink ${compact ? "leading-tight" : "leading-snug"}`}
+        data-testid="extension-pair-note"
+      >
         {note}
       </p>
-      <p className="mt-1 text-sm text-muted" data-testid="extension-pair-expiry">
+      <p className={`${gap} text-sm text-muted`} data-testid="extension-pair-expiry">
         Expires {formatPairExpiry(expiresAt)}.
       </p>
-      <button type="button" className="mt-1 text-sm text-forest" onClick={onCopy}>
+      <button type="button" className={`${gap} text-sm text-forest`} onClick={onCopy}>
         {copied ? "Copied" : "Copy code"}
       </button>
       {copyError ? (
@@ -182,7 +190,7 @@ function PairPopover({ children }: { children: ReactNode }) {
       role="dialog"
       aria-label="Chrome extension pairing code"
       data-testid="extension-pair-popover"
-      className="mt-2 w-72 rounded-xl border border-line bg-surface px-3 py-2"
+      className="mt-1 w-72 rounded-xl border border-line bg-surface px-3 py-1"
     >
       {children}
     </div>

@@ -1156,10 +1156,10 @@ arithmetic is in `lib/finance/README.md`. No contract type was added.
      Ishayu and the custom sandbox the card sits in the header under Connect Chrome extension, so
      the page moves down instead of sitting under the card. At 1440×900 it stays off the balance
      bars, the diagram nodes, the strategy cards, the funding line, the snapshot chips, and the
-     header persona switch. The expiry reads `Expires in N min.` A failed copy is muted helper
-     text. Jeronimo and Ishayu do not mount a floating persona switch. Ishayu's switch sits in the
-     studio header beside Details and Reset. The header switch on the custom sandbox stays. Reset
-     to defaults clears the saved edit and plans the preset again, including the name Judge and
+     header persona switch. The expiry reads `Expires in N min.` A failed copy is muted helper text.
+     Jeronimo and Ishayu do not mount a floating persona switch. Ishayu's switch sits in the studio
+     header beside Details and Reset. The header switch on the custom sandbox stays. Reset to
+     defaults clears the saved edit and plans the preset again, including the name Judge and
      checking of $8,500. The landing illustration shows whole dollars, and its caption says it uses
      fictional sample numbers. `app/favicon.ico` answers `/favicon.ico`.
 

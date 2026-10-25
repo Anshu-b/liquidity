@@ -127,9 +127,9 @@ export function CustomSituation({
     if (!ready || invalid) return;
     const controller = new AbortController();
     const key = requestKey;
-    setPending(true);
-    setError(null);
     const timer = window.setTimeout(() => {
+      setPending(true);
+      setError(null);
       void fetch("/api/custom/analyze", {
         method: "POST",
         headers: { "content-type": "application/json" },
