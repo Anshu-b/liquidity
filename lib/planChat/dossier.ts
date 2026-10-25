@@ -10,6 +10,7 @@ import { WITHHELD_MERCHANT } from "@/lib/planChat/messages";
 import type { FundingAnalysis } from "@/lib/contracts/fundingAnalysis";
 import type { StudioStrategy, StudioView } from "@/lib/demo/capitalStudio/types";
 import { explainChoice } from "@/components/jeronimo/explain/model";
+import { cardRoomAfterCheckout } from "@/components/jeronimo/flow/layout";
 import { formatScenarioDate, publishedCostLines } from "@/components/jeronimo/motion/format";
 import { candidateCostLabel, holdingWithKind } from "@/components/jeronimo/state/plainCopy";
 import { parseRecommendation, statusLabel } from "@/components/jeronimo/state/model";
@@ -86,7 +87,7 @@ export function linesFromJeronimo(
       const locked = node.locked ? " Protected, so it is not sold." : "";
       lines.push(`${holdingWithKind(node.label)} shown: ${money(node.balanceCents)}.${locked}`);
     } else if (node.kind === "card") {
-      lines.push(`Credit card room shown: ${money(node.balanceCents)}.`);
+      lines.push(cardRoomLine(analysis, node));
     }
   }
   const invested = analysis.nodes
@@ -236,10 +237,17 @@ function shownBalances(analysis: FundingAnalysis): string[] {
       const locked = node.locked ? " Protected, so it is not sold." : "";
       lines.push(`${holdingWithKind(node.label)} shown: ${money(node.balanceCents)}.${locked}`);
     } else if (node.kind === "card") {
-      lines.push(`Credit card room shown: ${money(node.balanceCents)}.`);
+      lines.push(cardRoomLine(analysis, node));
     }
   }
   return lines;
+}
+
+function cardRoomLine(analysis: FundingAnalysis, node: FundingAnalysis["nodes"][number]): string {
+  const candidate = analysis.candidates.find((item) => item.id === analysis.recommendedCandidateId);
+  const room = cardRoomAfterCheckout(node, candidate?.flows ?? []);
+  if (!room) return `Credit card room shown: ${money(node.balanceCents)}.`;
+  return `Credit card room shown: ${money(room.availableCents)} available before the purchase, ${money(room.leftCents)} left after.`;
 }
 
 /**

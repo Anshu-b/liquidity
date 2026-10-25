@@ -28,6 +28,7 @@ import { DepartingPath, FlowPath } from "@/components/jeronimo/flow/FlowPath";
 import { LockIcon } from "@/components/jeronimo/flow/LockIcon";
 import {
   DIAGRAM,
+  cardRoomAfterCheckout,
   flowAccessibleName,
   layoutCapitalFlow,
   placeDepartingFlows,
@@ -185,7 +186,10 @@ export function CapitalFlowDiagram({
     ...layout.chipFlows.flatMap((flow) => [flow.fromNode, flow.toNode]),
   ]);
   const visibleNodes = layout.nodes.filter(
-    (placed) => placed.node.locked || activeNodeIds.has(placed.node.id),
+    (placed) =>
+      placed.node.locked ||
+      activeNodeIds.has(placed.node.id) ||
+      unusedHolding(placed.node, activeNodeIds),
   );
   const instant = reduced || !animate;
   const settleCount = visibleNodes.length + layout.flows.length;
@@ -202,6 +206,14 @@ export function CapitalFlowDiagram({
   const spokenNames = new Map(
     layout.nodes.map((placed) => [placed.node.id, spokenNodeName(placed.node, analysis)]),
   );
+  for (const placed of layout.nodes) {
+    const room = cardRoomAfterCheckout(placed.node, candidate?.flows ?? []);
+    if (!room) continue;
+    spokenNames.set(
+      placed.node.id,
+      `${placed.node.label}, ${formatDisplayCents(room.availableCents)} available, ${formatDisplayCents(room.leftCents)} left after dinner`,
+    );
+  }
   const sourceXs = layout.nodes
     .filter((placed) => placed.column === "source")
     .map((placed) => placed.x);
@@ -338,25 +350,38 @@ export function CapitalFlowDiagram({
             );
           })}
         </svg>
-        {visibleNodes.map((placed, index) => (
-          <NodeButton
-            key={`${layoutKey}:${placed.node.id}`}
-            placed={placed}
-            layoutWidth={layout.width}
-            layoutHeight={layout.height}
-            selected={selected?.type === "node" && selected.id === placed.node.id}
-            active={activeNodeIds.has(placed.node.id)}
-            dim={!placed.node.locked && !activeNodeIds.has(placed.node.id)}
-            tabIndex={cursor === index ? 0 : -1}
-            roving={index}
-            instant={instant}
-            caption={visibleNames.get(placed.node.id) ?? placed.node.label}
-            detail={nodeDetail(placed.node, analysis)}
-            spoken={spokenNames.get(placed.node.id) ?? placed.node.label}
-            onSettled={() => markSettled(`node:${placed.node.id}`)}
-            onChoose={() => choose({ type: "node", id: placed.node.id }, index)}
-          />
-        ))}
+        {visibleNodes.map((placed, index) => {
+          const unused = unusedHolding(placed.node, activeNodeIds);
+          const room = cardRoomAfterCheckout(placed.node, candidate?.flows ?? []);
+          return (
+            <NodeButton
+              key={`${layoutKey}:${placed.node.id}`}
+              placed={placed}
+              layoutWidth={layout.width}
+              layoutHeight={layout.height}
+              selected={selected?.type === "node" && selected.id === placed.node.id}
+              active={activeNodeIds.has(placed.node.id)}
+              unused={unused}
+              dim={!placed.node.locked && !unused && !activeNodeIds.has(placed.node.id)}
+              tabIndex={cursor === index ? 0 : -1}
+              roving={index}
+              instant={instant}
+              caption={visibleNames.get(placed.node.id) ?? placed.node.label}
+              detail={nodeDetail(placed.node, analysis)}
+              roomLines={
+                room
+                  ? [
+                      `${formatDisplayCents(room.availableCents)} available`,
+                      `${formatDisplayCents(room.leftCents)} left after dinner`,
+                    ]
+                  : null
+              }
+              spoken={spokenNames.get(placed.node.id) ?? placed.node.label}
+              onSettled={() => markSettled(`node:${placed.node.id}`)}
+              onChoose={() => choose({ type: "node", id: placed.node.id }, index)}
+            />
+          );
+        })}
       </div>
       {layout.flows.length > 0 || layout.chipFlows.length > 0 ? (
         <FlowLedger
@@ -385,6 +410,7 @@ export function CapitalFlowDiagram({
         <FlowInspector
           selection={selected}
           node={selectedNode}
+          unused={selectedNode ? unusedHolding(selectedNode, activeNodeIds) : false}
           placed={selectedFlow}
           candidate={candidate}
         />
@@ -400,11 +426,13 @@ function NodeButton({
   selected,
   active,
   dim,
+  unused,
   tabIndex,
   roving,
   instant,
   caption,
   detail,
+  roomLines,
   spoken,
   onSettled,
   onChoose,
@@ -415,6 +443,8 @@ function NodeButton({
   selected: boolean;
   active: boolean;
   dim: boolean;
+  /** Holding the plan does not sell and does not lock. Drawn muted, at full opacity. */
+  unused: boolean;
   tabIndex: number;
   roving: number;
   instant: boolean;
@@ -422,6 +452,8 @@ function NodeButton({
   caption: string;
   /** Second line under the title. Null keeps the balance alone. */
   detail: string | null;
+  /** Extra lines under the title, used when a card balance is the room left after checkout. */
+  roomLines: readonly string[] | null;
   /** Accessible name. The full merchant fits here when the card uses the short label. */
   spoken: string;
   onSettled: () => void;
@@ -429,16 +461,26 @@ function NodeButton({
 }) {
   const node = placed.node;
   const locked = node.locked;
-  const amount = locked ? "Excluded" : formatDisplayCents(node.balanceCents);
+  const amount = locked
+    ? "Excluded"
+    : unused
+      ? `${formatDisplayCents(node.balanceCents)} · Not used`
+      : formatDisplayCents(node.balanceCents);
+  const label = locked
+    ? `${spoken}, protected, excluded from funding`
+    : unused
+      ? `${spoken}, ${formatDisplayCents(node.balanceCents)}, not used in this plan`
+      : spoken;
   return (
     <motion.button
       type="button"
       data-node-id={node.id}
       data-locked={locked ? "true" : "false"}
+      data-unused={unused ? "true" : "false"}
       data-column={placed.column}
       data-roving={roving}
       aria-pressed={selected}
-      aria-label={locked ? `${spoken}, protected, excluded from funding` : spoken}
+      aria-label={label}
       tabIndex={tabIndex}
       onClick={onChoose}
       initial={instant ? false : { opacity: 0 }}
@@ -449,16 +491,24 @@ function NodeButton({
       }}
       onAnimationComplete={onSettled}
       style={nodeBox(placed, layoutWidth, layoutHeight)}
-      className={nodeClass(locked, active, selected, dim)}
+      className={nodeClass(locked || unused, active, selected, dim)}
       data-dimmed={dim ? "true" : "false"}
     >
       <span className="flex items-center gap-1.5">
         {locked ? <LockIcon /> : null}
         <span className="truncate text-sm font-medium leading-tight">{caption}</span>
       </span>
-      <span className="truncate font-mono text-[11px] tabular-nums leading-tight">
-        {detail ? `${detail} · ${amount}` : amount}
-      </span>
+      {roomLines ? (
+        roomLines.map((line) => (
+          <span key={line} className="truncate text-[11px] tabular-nums leading-tight">
+            {line}
+          </span>
+        ))
+      ) : (
+        <span className="truncate font-mono text-[11px] tabular-nums leading-tight">
+          {detail ? `${detail} · ${amount}` : amount}
+        </span>
+      )}
     </motion.button>
   );
 }
@@ -533,6 +583,10 @@ function statementDue(analysis: FundingAnalysis): string | null {
     (item) => item.kind === "statement" && item.amountCents === analysis.purchaseAmountCents,
   );
   return marker ? formatScenarioDate(marker.date) : null;
+}
+
+function unusedHolding(node: FundingAnalysisNode, active: ReadonlySet<string>): boolean {
+  return node.kind === "holding" && !node.locked && !active.has(node.id);
 }
 
 function merchantStatement(node: FundingAnalysisNode, analysis: FundingAnalysis): boolean {

@@ -1201,3 +1201,11 @@ arithmetic is in `lib/finance/README.md`. No contract type was added.
      document does not point at `/favicon.ico`. The homepage eyebrow says Try it. The two cards
      stay. Under them, "Or test your own numbers in the judge sandbox" links to
      `/demo?studio=custom`.
+
+144. **The Jeronimo diagram says what the card figure is, and it draws an unused holding.** The card
+     node's published balance is the credit left after the dinner. The caption shows the room before
+     that charge and the room left, so the $2,400 checkout is not read as an overdraw of $1,700. A
+     holding the plan does not sell and does not lock, such as PEAK at $6,500, is drawn in the
+     source lane like the excluded style and labeled Not used. Opening Stress test turns Protect
+     NVIDIA off and leaves that edited plan in place. Explain's verdict and the plan-chat grounding
+     both name that same plan, on the default book and after the toggle.

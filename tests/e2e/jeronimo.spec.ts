@@ -465,6 +465,14 @@ test("stress test unlocks NVIDIA and keeps the diagram with the plan", async ({ 
   await expect(page.getByTestId("capital-flow")).not.toContainText("NVDA");
   await expect(page.getByTestId("capital-flow")).not.toContainText(".00");
   await expect(page.getByTestId("capital-flow")).toContainText("Credit card");
+  await expect(page.locator("[data-node-id=jeronimo-card]")).toContainText("$4,100 available");
+  await expect(page.locator("[data-node-id=jeronimo-card]")).toContainText(
+    "$1,700 left after dinner",
+  );
+  await expect(page.locator("[data-node-id=jeronimo-peak]")).toContainText("PEAK (stock)");
+  await expect(page.locator("[data-node-id=jeronimo-peak]")).toContainText("$6,500");
+  await expect(page.locator("[data-node-id=jeronimo-peak]")).toContainText("Not used");
+  await expect(page.locator("[data-node-id=jeronimo-peak]")).toHaveAttribute("data-unused", "true");
   await expect(page.getByTestId("checkout-funding")).toContainText("At checkout");
   await expect(page.getByTestId("later-funding")).not.toContainText("At checkout");
   await expect(page.getByTestId("later-funding")).toContainText("On Oct 24");
@@ -562,6 +570,50 @@ test("stress test unlocks NVIDIA and keeps the diagram with the plan", async ({ 
       clipped: [],
       scrollers: [],
     });
+});
+
+test("explain follows the stress toggle and the chat posts that plan", async ({ page }) => {
+  test.setTimeout(30_000);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const posts: { protectNvda?: boolean; stage?: string }[] = [];
+  await page.route("**/api/plan-chat", async (route) => {
+    const body = route.request().postDataJSON() as { protectNvda?: boolean; stage?: string };
+    posts.push({ protectNvda: body.protectNvda, stage: body.stage });
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({ status: "answered", answer: "Grounded." }),
+    });
+  });
+  await page.goto("/demo");
+  await page.getByTestId("find-plan").click();
+  await expect(page.getByTestId("reveal-stage")).toContainText("Sell DROP (stock) + ORCH (ETF)");
+  await expect(page.getByTestId("modeled-cost")).toContainText("$59.15");
+  await page.getByTestId("plan-chat-toggle").click();
+  await page.getByTestId("plan-chat-input").fill("What fees are included?");
+  await page.getByTestId("plan-chat-send").click();
+  await expect(page.getByTestId("plan-chat-answer")).toHaveText("Grounded.");
+  expect(posts.at(-1)).toMatchObject({ stage: "reveal", protectNvda: true });
+  await page.getByTestId("plan-chat-panel").getByRole("button", { name: "Close" }).click();
+
+  await page.getByTestId("stage-stress").click();
+  await expect(page.getByTestId("modeled-cost")).toContainText("$0.05", { timeout: 15_000 });
+  await expect(page.getByTestId("reveal-stage")).toContainText(
+    "Sell DROP (stock) + NVIDIA (stock)",
+  );
+  await page.getByTestId("stage-explain").click();
+  await expect(page.getByTestId("explain-verdict")).toContainText(
+    "Sell DROP (stock) + NVIDIA (stock)",
+  );
+  await expect(page.getByTestId("explain-verdict")).toContainText("$0.05");
+  await expect(page.getByTestId("explain-verdict")).not.toContainText(
+    "Sell DROP (stock) + ORCH (ETF)",
+  );
+  await page.getByTestId("plan-chat-toggle").click();
+  await page.getByTestId("plan-chat-input").fill("What fees are included?");
+  await page.getByTestId("plan-chat-send").click();
+  await expect(page.getByTestId("plan-chat-answer").last()).toHaveText("Grounded.");
+  expect(posts.at(-1)).toMatchObject({ stage: "explain", protectNvda: false });
 });
 
 test("an infeasible analysis keeps the infeasible sentence", async ({ page }) => {

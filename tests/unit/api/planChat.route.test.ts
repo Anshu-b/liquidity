@@ -6,7 +6,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { POST } from "@/app/api/plan-chat/route";
 import { resetPlanChatWindow } from "@/app/api/_lib/planChat";
 import { setCustomPlanSource } from "@/lib/planChat/customBridge";
+import { explainChoice } from "@/components/jeronimo/explain/model";
 import { linesFromJeronimo, linesFromStudio } from "@/lib/planChat/dossier";
+import { parseRecommendation } from "@/components/jeronimo/state/model";
 import { isSensitive } from "@/lib/planChat/guard";
 import {
   PLAN_CHAT_REDACTIONS,
@@ -99,6 +101,45 @@ describe("plan dossiers", () => {
     expect(text).not.toContain("What we did");
     expect(text).not.toMatch(/\$[0-9,]+\.00/);
     expect(text.split("\n").every((line) => !isSensitive(line))).toBe(true);
+  });
+
+  it("matches the plan on screen for the default book and after Protect NVIDIA is off", () => {
+    const requestId = "88888888-8888-4888-8888-888888888888";
+    for (const protectNvda of [true, false]) {
+      const analysis = runJeronimoShellAnalysis({ protectNvda, requestId }, "ground").analysis;
+      const model = explainChoice(analysis);
+      const chosen = model.alternatives.find((row) => row.status === "chosen");
+      const view = parseRecommendation(analysis, "ground");
+      const recommended = view?.candidates.find((row) => row.recommended);
+      expect(chosen?.name).toBeTruthy();
+      expect(recommended?.label).toBe(chosen?.name);
+      expect(recommended?.costCents).toBe(chosen?.costCents);
+      for (const stage of ["reveal", "stress", "explain"] as const) {
+        const lines = linesFromJeronimo(analysis, 0, stage).join("\n");
+        expect(lines, `${stage} ${protectNvda}`).toContain(chosen?.name ?? "");
+        expect(lines, `${stage} ${protectNvda}`).toContain(chosen?.costLabel ?? "");
+        if (stage === "explain") {
+          expect(lines).toContain(model.verdict);
+          expect(lines).toContain(`${chosen?.name}: ${chosen?.costLabel}. Chosen.`);
+        } else {
+          expect(lines).toContain(`${recommended?.label}: ${chosen?.costLabel}. Recommendation.`);
+        }
+      }
+      expect(linesFromJeronimo(analysis, 0, "explain").join("\n")).toContain(
+        "Credit card room shown: $4,100 available before the purchase, $1,700 left after.",
+      );
+    }
+    const protectedPlan = explainChoice(
+      runJeronimoShellAnalysis({ protectNvda: true, requestId }, "ground-on").analysis,
+    );
+    const unlockedPlan = explainChoice(
+      runJeronimoShellAnalysis({ protectNvda: false, requestId }, "ground-off").analysis,
+    );
+    expect(protectedPlan.verdict).toContain("Sell DROP (stock) + ORCH (ETF)");
+    expect(protectedPlan.verdict).toContain("$59.15");
+    expect(unlockedPlan.verdict).toContain("Sell DROP (stock) + NVIDIA (stock)");
+    expect(unlockedPlan.verdict).toContain("$0.05");
+    expect(unlockedPlan.verdict).not.toContain("Sell DROP (stock) + ORCH (ETF)");
   });
 
   it("quotes Ishayu's recomputed studio cost", () => {
@@ -351,6 +392,40 @@ describe("POST /api/plan-chat", () => {
     expect(plan).not.toMatch(/\$[0-9,]+\.00/);
     expect(system).not.toContain("$9,999");
     expect(system).not.toContain("sk-ant");
+  });
+
+  it("sends the Explain plan that matches the screen after Protect NVIDIA is off", async () => {
+    vi.stubEnv("ANTHROPIC_API_KEY", "sk-ant-test");
+    vi.stubEnv("LIQUIDITY_PROVIDER_MODE", "live");
+    const requestId = "99999999-9999-4999-8999-999999999999";
+    for (const protectNvda of [true, false]) {
+      calls.length = 0;
+      const analysis = runJeronimoShellAnalysis(
+        { protectNvda, requestId },
+        "route-ground",
+      ).analysis;
+      const verdict = explainChoice(analysis).verdict;
+      const response = await POST(
+        request({
+          screen: "jeronimo",
+          stage: "explain",
+          protectNvda,
+          question: "What fees are included?",
+        }),
+      );
+      expect(response.status).toBe(200);
+      const sent = JSON.parse(calls[0]?.body ?? "{}") as { system?: string };
+      const plan = (sent.system ?? "").split("PLAN:\n")[1] ?? "";
+      expect(plan).toContain("Stage: Explain.");
+      expect(plan).toContain(verdict);
+      if (protectNvda) {
+        expect(plan).toContain("Sell DROP (stock) + ORCH (ETF): $59.15. Chosen.");
+        expect(plan).not.toContain("Sell DROP (stock) + NVIDIA (stock): $0.05. Chosen.");
+      } else {
+        expect(plan).toContain("Sell DROP (stock) + NVIDIA (stock): $0.05. Chosen.");
+        expect(plan).not.toContain("Sell DROP (stock) + ORCH (ETF): $59.15. Chosen.");
+      }
+    }
   });
 
   it("sends the Reveal plan, not the Explain log", async () => {

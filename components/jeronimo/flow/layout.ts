@@ -157,10 +157,17 @@ export function layoutCapitalFlow(
     if (reason === null) drawable.push(flow);
     else excludedFlows.push({ flow, reason });
   }
-  const placedNodes = placeNodes(diagramNodes(analysis.nodes, drawable), drawable);
-  const height = diagramHeight(placedNodes);
+  const pool = diagramNodes(analysis.nodes, drawable);
+  const unused = unusedHoldings(pool, drawable);
+  const unusedIds = new Set(unused.map((node) => node.id));
+  const placedActive = placeNodes(
+    pool.filter((node) => !unusedIds.has(node.id)),
+    drawable,
+  );
   const maxAmount = drawable.reduce((max, flow) => Math.max(max, flow.amountCents), 0);
-  const placed = placeFlows(drawable, placedNodes, maxAmount);
+  const placed = placeFlows(drawable, placedActive, maxAmount);
+  const placedNodes = [...placedActive, ...seatUnused(unused, placedActive, placed.drawn)];
+  const height = diagramHeight(placedNodes);
   return {
     width: DIAGRAM.width,
     height,
@@ -232,17 +239,69 @@ function exclusionReason(
   return null;
 }
 
-/** Nodes the diagram draws: locked holdings, plus both ends of a flow that can be drawn or chipped. */
+/**
+ * Room left on a card after the checkout charge, and the room that charge started from.
+ *
+ * The published card balance is the credit remaining after the purchase is applied.
+ * When that remainder is smaller than the checkout charge, the charge is added back
+ * so the caption can show both figures. A balance that already covers the charge is
+ * left alone.
+ *
+ * @param node - Diagram node. Only a `card` is considered.
+ * @param flows - Published flows for the candidate on screen. Amounts are integer cents.
+ * @returns `availableCents` before checkout and `leftCents` after it, both integer cents.
+ *   Null when this card has no positive checkout charge, or the published balance already
+ *   covers that charge. It does not invent a credit limit.
+ * Side effects: none.
+ */
+export function cardRoomAfterCheckout(
+  node: FundingAnalysisNode,
+  flows: readonly FundingFlow[],
+): { availableCents: number; leftCents: number } | null {
+  if (node.kind !== "card") return null;
+  let charged = 0;
+  for (const flow of flows) {
+    if (flow.phase !== "checkout" || flow.fromNode !== node.id || flow.amountCents <= 0) continue;
+    charged += flow.amountCents;
+  }
+  if (charged <= 0 || node.balanceCents >= charged) return null;
+  const availableCents = node.balanceCents + charged;
+  if (!Number.isSafeInteger(availableCents)) return null;
+  return { availableCents, leftCents: node.balanceCents };
+}
+
+/** Nodes the diagram draws: locked nodes, every holding, and both ends of a flow that can be drawn or chipped. */
 function diagramNodes(
   nodes: readonly FundingAnalysisNode[],
   flows: readonly FundingFlow[],
 ): FundingAnalysisNode[] {
+  const used = flowEndpoints(flows);
+  return nodes.filter((node) => node.locked || used.has(node.id) || node.kind === "holding");
+}
+
+/**
+ * Holdings the plan neither sells nor locks.
+ *
+ * @param nodes - Published nodes.
+ * @param flows - Drawable flows for the candidate. An endpoint counts as used.
+ * @returns Those holdings, in published order. A locked holding is not included.
+ * Side effects: none.
+ */
+export function unusedHoldings(
+  nodes: readonly FundingAnalysisNode[],
+  flows: readonly FundingFlow[],
+): FundingAnalysisNode[] {
+  const used = flowEndpoints(flows);
+  return nodes.filter((node) => node.kind === "holding" && !node.locked && !used.has(node.id));
+}
+
+function flowEndpoints(flows: readonly FundingFlow[]): Set<string> {
   const used = new Set<string>();
   for (const flow of flows) {
     used.add(flow.fromNode);
     used.add(flow.toNode);
   }
-  return nodes.filter((node) => node.locked || used.has(node.id));
+  return used;
 }
 
 function columnFor(node: FundingAnalysisNode, flows: readonly FundingFlow[]): FlowColumn {
@@ -278,6 +337,81 @@ function placeNodes(
       y: DIAGRAM.top + row * DIAGRAM.gap,
     };
   });
+}
+
+/**
+ * Seats holdings the plan does not use in the second source lane, on a row that
+ * misses the nodes and paths already drawn. A full lane continues one row lower.
+ */
+function seatUnused(
+  unused: readonly FundingAnalysisNode[],
+  placed: readonly PlacedNode[],
+  drawn: readonly PlacedFlow[],
+): PlacedNode[] {
+  const occupied = [...placed];
+  const extras: PlacedNode[] = [];
+  for (const node of unused) {
+    let row = 0;
+    let spot: PlacedNode | null = null;
+    while (row < 8) {
+      const candidate: PlacedNode = {
+        node,
+        column: "source",
+        x: DIAGRAM.sourceLane,
+        y: DIAGRAM.top + row * DIAGRAM.gap,
+      };
+      if (
+        occupied.every((other) => !boxesOverlap(candidate, other)) &&
+        !boxHitsPaths(candidate, drawn)
+      ) {
+        spot = candidate;
+        break;
+      }
+      row += 1;
+    }
+    if (!spot) {
+      const lowest = occupied.reduce(
+        (max, item) => Math.max(max, item.y),
+        DIAGRAM.top - DIAGRAM.gap,
+      );
+      spot = {
+        node,
+        column: "source",
+        x: DIAGRAM.colX.source,
+        y: lowest + DIAGRAM.gap,
+      };
+    }
+    extras.push(spot);
+    occupied.push(spot);
+  }
+  return extras;
+}
+
+function boxesOverlap(left: PlacedNode, right: PlacedNode): boolean {
+  return Math.abs(left.x - right.x) < DIAGRAM.nodeW && Math.abs(left.y - right.y) < DIAGRAM.nodeH;
+}
+
+function boxHitsPaths(node: PlacedNode, drawn: readonly PlacedFlow[]): boolean {
+  const pad = 6;
+  const left = node.x - DIAGRAM.nodeW / 2 - pad;
+  const right = node.x + DIAGRAM.nodeW / 2 + pad;
+  const top = node.y - DIAGRAM.nodeH / 2 - pad;
+  const bottom = node.y + DIAGRAM.nodeH / 2 + pad;
+  for (const flow of drawn) {
+    const points = polyline(flow.d);
+    for (let index = 0; index < points.length - 1; index += 1) {
+      const start = points[index];
+      const end = points[index + 1];
+      if (!start || !end) continue;
+      for (let step = 0; step <= 8; step += 1) {
+        const t = step / 8;
+        const x = start.x + (end.x - start.x) * t;
+        const y = start.y + (end.y - start.y) * t;
+        if (x > left && x < right && y > top && y < bottom) return true;
+      }
+    }
+  }
+  return false;
 }
 
 function kindRank(kind: string): number {
