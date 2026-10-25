@@ -2,6 +2,7 @@
  * Site pairing code, then the extension complete and purchase-impact calls.
  * The dev server allowlists the unpacked extension origin. No Chrome binary is launched.
  */
+import { mkdirSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
 import { DEV_EXTENSION_ID } from "../../extension/src/config";
 
@@ -26,6 +27,7 @@ test("Jeronimo's popover describes the sample card workspace", async ({ page }) 
     "Uses a sample workspace. It has checking, savings, a card, and a brokerage account. Your real accounts are never connected.",
   );
   expect(paired.personaId).toBe("alex");
+  await shot(page, "pair-jeronimo");
 });
 
 test("Capital Studio's popover describes the sample studio workspace", async ({ page }) => {
@@ -48,6 +50,7 @@ test("Ishayu's screen posts its own screen and shows the sample studio workspace
   await expect(page.getByTestId("extension-pair-note")).not.toContainText("Jordan");
   expect(paired.personaId).toBe("jordan");
   expect(await popoverOverlaps(page)).toEqual([]);
+  await shot(page, "pair-ishayu");
 });
 
 async function pairFrom(page: Page, path: string, screen: string): Promise<{ personaId?: string }> {
@@ -90,6 +93,11 @@ async function pairFrom(page: Page, path: string, screen: string): Promise<{ per
   expect(preview.affordability).toBeTruthy();
   expect(impact.headers()["access-control-allow-origin"]).toBe(EXTENSION_ORIGIN);
   return paired;
+}
+
+async function shot(page: Page, name: string): Promise<void> {
+  mkdirSync("/opt/cursor/artifacts", { recursive: true });
+  await page.screenshot({ path: `/opt/cursor/artifacts/${name}.png` });
 }
 
 /** Headline and account chips must stay clear of the pairing card at the caller's viewport. */
