@@ -482,4 +482,47 @@ export default defineSchema({
     fallbackReason: v.optional(v.string()),
     updatedAt: v.string(),
   }).index("by_session_and_recovery", ["sessionId", "recoveryRunId"]),
+
+  /**
+   * Single-use extension pairing code. `codeHash` is SHA-256 of the compact
+   * code. The code itself is not stored. Lookup by hash is the exception to
+   * session-first indexes: the extension does not know the session id.
+   */
+  extensionPairingCodes: defineTable({
+    sessionId: v.string(),
+    codeHash: v.string(),
+    personaId: v.union(v.literal("alex"), v.literal("jordan")),
+    createdAt: v.string(),
+    createdAtMs: v.number(),
+    expiresAt: v.string(),
+    consumedAt: v.optional(v.string()),
+  })
+    .index("by_session", ["sessionId"])
+    .index("by_code_hash", ["codeHash"]),
+
+  /**
+   * Read-only purchase-impact capability. `tokenHash` is SHA-256 of the bearer
+   * token. The token is not stored. `scope` is fixed. Revocation sets `revokedAt`.
+   */
+  extensionCapabilities: defineTable({
+    sessionId: v.string(),
+    tokenHash: v.string(),
+    personaId: v.union(v.literal("alex"), v.literal("jordan")),
+    scope: v.literal("purchase_impact"),
+    extensionOrigin: v.string(),
+    createdAt: v.string(),
+    expiresAt: v.string(),
+    revokedAt: v.optional(v.string()),
+  })
+    .index("by_session", ["sessionId"])
+    .index("by_token_hash", ["tokenHash"]),
+
+  /**
+   * Pairing-attempt counter. `sessionId` is a rate bucket, not a demo session,
+   * because a wrong code is not tied to a workspace yet.
+   */
+  extensionRateHits: defineTable({
+    sessionId: v.string(),
+    createdAtMs: v.number(),
+  }).index("by_session", ["sessionId"]),
 });

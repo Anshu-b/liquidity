@@ -67,6 +67,7 @@ Server-only keys are never `NEXT_PUBLIC_`.
 | `NEXT_PUBLIC_CONVEX_URL`            | Dev deployment `*.convex.cloud` URL. Not a secret                                  |
 | `NEXT_PUBLIC_CONVEX_SITE_URL`       | Dev deployment `*.convex.site` URL. Not a secret                                   |
 | `LIQUIDITY_ENABLE_LIVE_MARKET_DATA` | The string `true` allows Alpaca daily bars. Any other value stays on fixture marks |
+| `LIQUIDITY_EXTENSION_ORIGINS`       | Comma-separated `chrome-extension://` origins. Empty denies pairing. Never `*`     |
 
 Optional and unused by the deploy command: `CREAO_API_BASE_URL`, `NESSIE_BASE_URL`,
 `ANTHROPIC_MODEL`, `ALPACA_DATA_BASE_URL`, `ALPACA_STOCK_FEED`, `DEMO_SESSION_SECRET`,
@@ -84,6 +85,14 @@ NEXT_PUBLIC_CONVEX_URL=https://<deployment>.convex.cloud pnpm dev
 ```
 
 `LIQUIDITY_CONVEX_DRIVER=memory pnpm dev` forces the in-memory gateway.
+
+`LIQUIDITY_EXTENSION_ORIGINS` stays empty in git. A deployed demo that should accept the unpacked
+extension sets it to `chrome-extension://dbiapegagmglnolinhecelcjklpobnkj` (or the id of a packed
+build). That value is an origin, not a key. Pairing on the live host also needs the Convex functions
+in `convex/extension.ts` pushed to the deployment the site already uses. This repo change does not
+run `npx convex deploy`. Until those functions are on the deployment, the pair routes fail instead
+of issuing a fake code. Local `LIQUIDITY_CONVEX_DRIVER=memory` exercises the same mutations in
+process. See `docs/extension.md`.
 
 ## After a deploy
 

@@ -7,6 +7,7 @@ import { assetPolicyMutationResponseSchema } from "@/lib/contracts";
 import { patchPolicy, removePolicy } from "@/app/api/_lib/policies";
 import { getGateway } from "@/app/api/_lib/gateway";
 import { jsonError, jsonOk, newRequestId, RouteFailure } from "@/app/api/_lib/http";
+import { rejectScopedExtensionBearer } from "@/app/api/_lib/extensionGuard";
 import { requireSession } from "@/app/api/_lib/session";
 
 export const runtime = "nodejs";
@@ -19,6 +20,7 @@ export async function PATCH(
 ): Promise<Response> {
   const requestId = newRequestId();
   try {
+    rejectScopedExtensionBearer(request);
     const { policyId } = await context.params;
     if (!policyId) throw new RouteFailure("INVALID_INPUT", "A policy id is required.");
     const payload: unknown = await request.json();
@@ -44,6 +46,7 @@ export async function DELETE(
 ): Promise<Response> {
   const requestId = newRequestId();
   try {
+    rejectScopedExtensionBearer(request);
     const { policyId } = await context.params;
     if (!policyId) throw new RouteFailure("INVALID_INPUT", "A policy id is required.");
     const payload: unknown = await request.json();

@@ -11,6 +11,7 @@ import {
 } from "@/lib/contracts";
 import { getGateway } from "@/app/api/_lib/gateway";
 import { jsonError, jsonOk, newRequestId } from "@/app/api/_lib/http";
+import { rejectScopedExtensionBearer } from "@/app/api/_lib/extensionGuard";
 import { openPersona, requireSession } from "@/app/api/_lib/session";
 import { RouteFailure } from "@/app/api/_lib/http";
 
@@ -21,6 +22,7 @@ export const dynamic = "force-dynamic";
 export async function POST(request: Request): Promise<Response> {
   const requestId = newRequestId();
   try {
+    rejectScopedExtensionBearer(request);
     const payload: unknown = await request.json();
     const parsed = createSessionRequestSchema.safeParse(payload);
     if (!parsed.success) {
@@ -47,9 +49,10 @@ export async function POST(request: Request): Promise<Response> {
 }
 
 /** Reads the active session. The token is not in the body. */
-export async function GET(): Promise<Response> {
+export async function GET(request: Request): Promise<Response> {
   const requestId = newRequestId();
   try {
+    rejectScopedExtensionBearer(request);
     const gateway = await getGateway();
     const opened = await requireSession(gateway);
     const read = await gateway.readSession(opened.session);

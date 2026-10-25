@@ -5,6 +5,7 @@
  */
 import type { ProviderHealth } from "@/lib/contracts";
 import { providerStatusResponseSchema } from "@/lib/contracts";
+import { rejectScopedExtensionBearer } from "@/app/api/_lib/extensionGuard";
 import { getGateway } from "@/app/api/_lib/gateway";
 import { jsonError, jsonOk, newRequestId } from "@/app/api/_lib/http";
 import { applyStoredClaudeVerification, readAdapterHealth } from "@/app/api/_lib/providerStatus";
@@ -14,9 +15,10 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 /** Reports adapter health. `connected` is copied, not assumed. */
-export async function GET(): Promise<Response> {
+export async function GET(request: Request): Promise<Response> {
   const requestId = newRequestId();
   try {
+    rejectScopedExtensionBearer(request);
     const providers = await withStoredClaudeCall(await readAdapterHealth());
     const body = providerStatusResponseSchema.parse({
       providers: providers.map((provider) => ({

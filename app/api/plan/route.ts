@@ -13,6 +13,7 @@ import {
   RouteFailure,
 } from "@/app/api/_lib/http";
 import { recomputePlan } from "@/app/api/_lib/planning";
+import { rejectScopedExtensionBearer } from "@/app/api/_lib/extensionGuard";
 import { requireSession } from "@/app/api/_lib/session";
 
 export const runtime = "nodejs";
@@ -22,6 +23,7 @@ export const dynamic = "force-dynamic";
 export async function POST(request: Request): Promise<Response> {
   const requestId = newRequestId();
   try {
+    rejectScopedExtensionBearer(request);
     const stress = readStressHeader(request);
     const payload: unknown = await request.json();
     const parsed = createPlanRequestSchema.safeParse(payload);

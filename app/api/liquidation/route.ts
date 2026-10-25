@@ -28,6 +28,7 @@ import {
 import { createAlpacaMarketAdapter } from "@/lib/providers";
 import { getGateway } from "@/app/api/_lib/gateway";
 import { jsonError, jsonOk, newRequestId, RouteFailure } from "@/app/api/_lib/http";
+import { rejectScopedExtensionBearer } from "@/app/api/_lib/extensionGuard";
 import { requireSession } from "@/app/api/_lib/session";
 import { assetPoliciesEnabled } from "@/lib/policies/feature";
 import {
@@ -82,6 +83,7 @@ const ROUTE_TAX = {
 export async function POST(request: Request): Promise<Response> {
   const requestId = newRequestId();
   try {
+    rejectScopedExtensionBearer(request);
     const payload: unknown = await request.json();
     const parsed = requestSchema.safeParse(payload);
     if (!parsed.success) {

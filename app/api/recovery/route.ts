@@ -13,6 +13,7 @@ import {
 import { getGateway } from "@/app/api/_lib/gateway";
 import { jsonError, jsonOk, newRequestId, RouteFailure } from "@/app/api/_lib/http";
 import { beginRecovery, readRecovery } from "@/app/api/_lib/recovery";
+import { rejectScopedExtensionBearer } from "@/app/api/_lib/extensionGuard";
 import { requireSession } from "@/app/api/_lib/session";
 
 export const runtime = "nodejs";
@@ -22,6 +23,7 @@ export const dynamic = "force-dynamic";
 export async function POST(request: Request): Promise<Response> {
   const requestId = newRequestId();
   try {
+    rejectScopedExtensionBearer(request);
     const payload: unknown = await request.json();
     const parsed = startRecoveryRequestSchema.safeParse(payload);
     if (!parsed.success) {
@@ -52,6 +54,7 @@ export async function POST(request: Request): Promise<Response> {
 export async function GET(request: Request): Promise<Response> {
   const requestId = newRequestId();
   try {
+    rejectScopedExtensionBearer(request);
     const url = new URL(request.url);
     const parsed = recoveryStatusQuerySchema.safeParse({
       recoveryRunId: url.searchParams.get("recoveryRunId"),

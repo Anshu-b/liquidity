@@ -45,6 +45,7 @@ describe("api errors", () => {
     expect(httpStatusForError("MARKET_DATA_STALE")).toBe(409);
     expect(httpStatusForError("LIQUIDATION_INSUFFICIENT_FUNDS")).toBe(400);
     expect(httpStatusForError("PROVIDER_UNAVAILABLE")).toBe(503);
+    expect(httpStatusForError("NOT_IMPLEMENTED")).toBe(501);
     const stale = apiErrorBody("STALE_SNAPSHOT", "Snapshot version is stale.", "req-12345678");
     expect(stale.error.retryable).toBe(true);
     const body = apiErrorBody("UNAUTHENTICATED", "Session expired.", "req-12345678");

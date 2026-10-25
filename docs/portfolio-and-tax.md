@@ -46,7 +46,7 @@ the funded gap. Changing that would move Jordan's published costs, so this chang
 portfolio response sets `optimizerFundsNetOfTax` to false.
 
 `rankLiquidationCandidates` does size quantity so after-tax net covers the cash need, when tax is
-known. The portfolio response sets `saleComparisonFundsNetOfTax` to true. See decision 88.
+known. The portfolio response sets `saleComparisonFundsNetOfTax` to true. See decision 102.
 
 ## Waiting for long-term treatment
 
@@ -59,4 +59,4 @@ on 2026-10-24, so the demo book does not show the sentence. The engine still com
 ## Contract
 
 No shared schema changed. `CONTRACT_SCHEMA_VERSION` stays `2026-10-24.1`. The helpers are additive
-exports from `@/lib/finance`. See decision 89.
+exports from `@/lib/finance`. See decision 103.
