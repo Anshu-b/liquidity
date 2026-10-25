@@ -1062,8 +1062,8 @@ arithmetic is in `lib/finance/README.md`. No contract type was added.
      portfolio-guardrail modules, so those files stay. The standalone studio route does not pass
      them today.
 
-136. **Try your own situation is a third mode of `/demo`, not a fourth page.** `?studio=custom`
-     and `?persona=judge` mount the sandbox. The switch lists Jeronimo, Ishayu, and Your situation.
+136. **Try your own situation is a third mode of `/demo`, not a fourth page.** `?studio=custom` and
+     `?persona=judge` mount the sandbox. The switch lists Jeronimo, Ishayu, and Your situation.
      Ishayu opens Capital Studio at `?studio=jordan`. `compileSituation` in `lib/custom/compile.ts`
      builds an `OptimizeInput` from the form, and `optimizeFunding` ranks it. No finance formula,
      shared contract, or `CONTRACT_SCHEMA_VERSION` changed. A stock, ETF, or crypto holding becomes
@@ -1071,8 +1071,8 @@ arithmetic is in `lib/finance/README.md`. No contract type was added.
      above zero. A securities line is the unprotected stock and ETF value times the edited
      loan-to-value. The engine's 25% collateral covenant and its crypto exclusion still apply.
      `executionEnabled` stays false, so a feasible plan is proposed and is not executed. An
-     infeasible plan leaves `estimatedCostCents` null, states the shortfall in dollars, and does
-     not say funded, safe, or approved. `POST /api/custom/analyze` checks the body with Zod, rejects
+     infeasible plan leaves `estimatedCostCents` null, states the shortfall in dollars, and does not
+     say funded, safe, or approved. `POST /api/custom/analyze` checks the body with Zod, rejects
      more than 48,000 characters, and allows 40 requests per 10 seconds per address. It does not
      send `Access-Control-Allow-Origin`. Presets only replace the inputs. The last situation is
      stored in the query string and in localStorage.
