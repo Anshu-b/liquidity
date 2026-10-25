@@ -139,6 +139,9 @@ describe("explainChoice on the Jeronimo card analysis", () => {
     expect(copy).toContain("NVIDIA");
     expect(model.steps.length).toBeGreaterThanOrEqual(4);
     expect(model.steps.length).toBeLessThanOrEqual(5);
+    expect(model.steps.find((step) => step.id === "candidates")?.summary).toBe(
+      `Built ${analysis.candidates.length} ways to pay for BJ's Restaurant & Brewhouse.`,
+    );
   });
 
   it("charts only the plans whose modeled costs differ", () => {

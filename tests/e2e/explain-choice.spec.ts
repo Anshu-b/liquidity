@@ -40,6 +40,10 @@ test("explain ranks the engine's plans without raw codes or overlap", async ({ p
   expect(collapsed).toContain("Sell DROP (stock) + ORCH (ETF)");
   expect(collapsed).toContain("BJ's Restaurant & Brewhouse");
   expect(collapsed).not.toContain("Wholesale");
+  expect(collapsed).not.toContain("simulated run");
+  await expect(page.getByTestId("explain-activity")).toContainText(
+    "ways to pay for BJ's Restaurant & Brewhouse",
+  );
   expect(collapsed).not.toMatch(/\bparty\b/i);
   const headerGap = await page.evaluate(() => {
     const header = document.querySelector("[data-testid=jeronimo-stage] header");
