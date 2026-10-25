@@ -129,13 +129,13 @@ is recorded here. Later agents should follow these unless a contract pull reques
     example BTC/ETH" and does not give units. BTC is `0.20000000` at `$60,000` ($12,000). ETH is `2`
     at `$3,000` ($6,000). Origin is `scenario`, verification is `estimated`. These are not live
     quotes. Crypto cost basis on the current seed is below the mark, so a sale is a short-term gain.
-    See decision 135. `eligibleForSpecificIdentification` is false on those lots.
+    See decision 136. `eligibleForSpecificIdentification` is false on those lots.
 
 26. **Alex's brokerage is one fictional lot worth $12,000, basis equal to market.** The plan does
     not specify lots. The account is `fundingEligible: false` and the policy has
     `allowSales: false`. Symbol `SCN-FUND` is not a listed ticker. Acquisition dates on lots are
     placeholders, not broker facts. Ishayu's stock market values stay $70k and $75k. Bases are
-    $31,500 and $57,000, acquired in 2026. See decision 135. Symbols are `SCN-A` and `SCN-B`.
+    $31,500 and $57,000, acquired in 2026. See decision 136. Symbols are `SCN-A` and `SCN-B`.
 
 27. **`notifyThresholdCents` is 0 on both personas.** The plan names the field and does not give a
     dollar threshold. Zero means the seed does not suppress notifications.
@@ -215,7 +215,7 @@ arithmetic is in `lib/finance/README.md`. No contract type was added.
     cash. A hypothetical HELOC stays excluded and is quoted with its disclosure string unchanged.
 
 41. **Ishayu's computed costs, with no cost oracle.** Superseded for the current seed by
-    decision 135. The chosen unstressed plan is the securities line: **$1,873.97** of interest on a
+    decision 136. The chosen unstressed plan is the securities line: **$1,873.97** of interest on a
     $40,000 draw. Selling lot B costs **$2,112.00** of short-term tax. The hybrid is **$1,992.99**.
     The higher-gain lot A sale is **$4,840.00**. A 25% sale haircut makes the lot B sale a modeled
     loss, so that candidate's tax is $0 and it ranks first. The $40,000 line still passes the 25%
@@ -1084,3 +1084,20 @@ arithmetic is in `lib/finance/README.md`. No contract type was added.
      `needs_approval`. Nothing in this decision calls the tuition paid or the line safe.
      `costOracle` stays null. No contract field was added. The Jeronimo header link reads Ishayu and
      points at `?persona=ishayu`.
+
+137. **Extension pairing stays a code shown on the demo.** The popup says to choose **Connect Chrome
+     extension** on the Liquidity demo. That control is `ExtensionConnect`. Jeronimo's footer mounts
+     it with `screen="jeronimo"`. Capital Studio's header mounts it with `screen="jordan"` on the
+     Jordan alias, and with `screen="ishayu"` when the URL asked for Ishayu. A sandbox can mount it
+     with `screen="custom"`. The click posts `{ screen }` to `POST /api/extension/pair/start`. The
+     server opens the mapped seed and sets the demo cookie. `alex` and `jordan` use their own seeds.
+     Jeronimo has no session seed. The closest seeded session is Alex: checking, savings, a card,
+     and a brokerage, rather than the $40,000 studio. Ishayu's display name is not a second seed, so
+     that screen's code is the `jordan` Capital Studio workspace. The custom sandbox has no seed
+     yet, so the code is Alex's purchase-preview workspace. The popover shows the code, the expiry,
+     Copy code, and names the screen when it differs from the workspace. The extension still
+     exchanges the code at `POST /api/extension/pair/complete`. The site never receives the bearer
+     token. A body with no `screen` still requires the demo cookie. The homepage Jeronimo card links
+     to `/demo`. The Capital Studio card links to `/demo?studio=jordan`. Neither card says
+     Autopilot. The `/how-built` redesign names Ishayu on the Capital Studio route and keeps
+     `?persona=jordan` as the alias. It does not link to the retired Alex studio.

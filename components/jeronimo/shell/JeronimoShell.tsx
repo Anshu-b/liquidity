@@ -7,6 +7,7 @@
 
 import Link from "next/link";
 import { useEffect, type KeyboardEvent as ReactKeyboardEvent } from "react";
+import { ExtensionConnect } from "@/components/demo/ExtensionConnect";
 import { Button } from "@/components/ui";
 import { DeveloperDrawer } from "@/components/jeronimo/shell/DeveloperDrawer";
 import { EvidenceLayer } from "@/components/jeronimo/shell/EvidenceLayer";
@@ -157,14 +158,17 @@ export function JeronimoShell({ demo }: { demo: JeronimoController }) {
               </button>
             ))
           : null}
-        <button
-          type="button"
-          data-testid="developer-details"
-          className="ml-auto text-xs text-muted"
-          onClick={() => demo.setDeveloperOpen(!demo.developerOpen)}
-        >
-          Developer details
-        </button>
+        <div className="relative ml-auto flex items-center gap-3">
+          <ExtensionConnect screen="jeronimo" placement="above" />
+          <button
+            type="button"
+            data-testid="developer-details"
+            className="text-xs text-muted"
+            onClick={() => demo.setDeveloperOpen(!demo.developerOpen)}
+          >
+            Developer details
+          </button>
+        </div>
         {demo.presentation ? (
           <p className="text-xs text-muted">Arrow keys move between stages.</p>
         ) : null}

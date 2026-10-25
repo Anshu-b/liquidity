@@ -23,6 +23,7 @@ import {
 } from "@/components/demo/decision/planCopy";
 import { formatScenarioDate } from "@/components/jeronimo/motion/format";
 import {
+  candidateTitle,
   plainPolicyLabel,
   plainSentence,
   plainSentences,
@@ -462,7 +463,7 @@ function toCandidate(candidate: FundingAnalysisCandidate, recommended: boolean):
   const rejection = candidate.rejectionReasons[0]?.text ?? null;
   return {
     id: candidate.id,
-    label: candidate.label,
+    label: candidateTitle(candidate),
     recommended: recommended && candidate.feasible,
     feasible: candidate.feasible,
     costCents: candidate.costs.totalCents,

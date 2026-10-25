@@ -27,9 +27,9 @@ the anchors on this page.
 `Hero` takes `HeroFigures`: checking, savings, savings floor, paycheck, paycheck label, statement.
 The card is captioned as an illustration. It is not a live ledger.
 
-`ScenarioCards` takes `ScenarioFacts`: the two Alex funding identities, the paycheck dates, Jordan's
+`ScenarioCards` takes `ScenarioFacts`: Jeronimo's invested balance and party amount, plus Jordan's
 need, horizon, and APR label. The APR string is formatted in `format.ts` from the decimal rate. Do
-not pass `9.5` when the oracle says `0.095`.
+not pass `9.5` when the oracle says `0.095`. The cards link to `/demo` and `/demo?studio=jordan`.
 
 `WorkflowStory`, `TrustSection`, `AudienceFaq`, `ClosingCta`, and `Footer` take no props. Their copy
 is the plan's product story, not a balance.

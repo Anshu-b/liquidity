@@ -30,7 +30,7 @@ export function CostChart({ chart }: CostChartProps) {
       <h3 id="explain-chart-title" className="text-sm font-medium text-ink">
         {chart.title}
       </h3>
-      <p data-testid="explain-cost-y-axis" className="mt-2 text-sm text-muted">
+      <p data-testid="explain-cost-y-axis" className="mt-2 text-sm text-ink">
         {chart.yAxis}
       </p>
       <ul className="mt-1 flex flex-col gap-2">
@@ -52,11 +52,11 @@ export function CostChart({ chart }: CostChartProps) {
           </li>
         ))}
       </ul>
-      <p data-testid="explain-cost-x-axis" className="mt-2 text-sm text-muted">
+      <p data-testid="explain-cost-x-axis" className="mt-2 text-sm text-ink">
         {chart.xAxis}
       </p>
       {chart.omittedCount > 0 ? (
-        <p className="mt-1 text-sm text-muted">
+        <p className="mt-1 text-sm text-ink">
           {chart.omittedCount === 1
             ? "One plan has no modeled cost, so it is not on this chart."
             : `${chart.omittedCount} plans have no modeled cost, so they are not on this chart.`}

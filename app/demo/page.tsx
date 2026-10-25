@@ -18,8 +18,8 @@ export const metadata: Metadata = {
 /**
  * Demo page.
  *
- * @param props.searchParams - `persona=ishayu` and `studio=ishayu` open Capital Studio. `persona=jordan` and `studio=jordan` are aliases. `present=1` starts Jeronimo's stage walk. `persona=alex` and `presenter=1` render Jeronimo.
- * @returns Jeronimo, or Capital Studio for the Ishayu and Jordan routes.
+ * @param props.searchParams - `persona=ishayu` and `studio=ishayu` open Capital Studio and pair as Ishayu. `persona=jordan` and `studio=jordan` are aliases and pair as the `jordan` seed. `present=1` starts Jeronimo's stage walk. `persona=alex` and `presenter=1` render Jeronimo.
+ * @returns Jeronimo, or Capital Studio for the Ishayu and Jordan routes. An unknown persona renders Jeronimo.
  * Side effects: none.
  */
 export default async function DemoPage({
@@ -36,9 +36,10 @@ export default async function DemoPage({
   const persona = firstParam(params.persona);
   const studio = firstParam(params.studio);
   const present = params.present === "1";
+  const ishayu = persona === "ishayu" || studio === "ishayu";
 
-  if (persona === "ishayu" || persona === "jordan" || studio === "ishayu" || studio === "jordan") {
-    return <CapitalStudioMount />;
+  if (ishayu || persona === "jordan" || studio === "jordan") {
+    return <CapitalStudioMount screen={ishayu ? "ishayu" : "jordan"} />;
   }
   return <JeronimoDemo initialPresentation={present} />;
 }

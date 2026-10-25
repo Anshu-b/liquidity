@@ -1,8 +1,8 @@
 # Liquidity Everywhere
 
 Phase 4 adds a Manifest V3 popup, a page extractor, and a pairing flow. The website remains `/`,
-`/demo`, and `/how-built`. **Connect Chrome extension** on `/demo` is a control on the existing demo
-shell, not a new route.
+`/demo`, and `/how-built`. **Connect Chrome extension** on `/demo` is `ExtensionConnect` on the
+Jeronimo footer and the Capital Studio header, not a new route. A sandbox mounts the same component.
 
 The popup is hypothetical. Copy on the popup says no money moved and no purchase was placed.
 `executionEnabled` is unchanged. A capability cannot approve a plan or post a transfer.
@@ -78,12 +78,12 @@ split `$449.00`, financing, a trade-in, a range, and a was price.
 
 The demo cookie stays on the website. The extension never sees it.
 
-| Route                               | Auth                                            | Result                                                        |
-| ----------------------------------- | ----------------------------------------------- | ------------------------------------------------------------- |
-| `POST /api/extension/pair/start`    | Demo cookie. A bearer token is 403.             | Single-use code, about 5 minutes. No token in the body.       |
-| `POST /api/extension/pair/complete` | Allowlisted `Origin`. No cookie.                | Bearer token once, about 60 minutes, scope `purchase_impact`. |
-| `POST /api/extension/disconnect`    | That bearer token and the same origin.          | Revokes the capability.                                       |
-| `POST /api/purchase-impact`         | Cookie or bearer. Bearer does not fall through. | `PurchaseImpactResult`. No workspace write.                   |
+| Route                               | Auth                                                                             | Result                                                        |
+| ----------------------------------- | -------------------------------------------------------------------------------- | ------------------------------------------------------------- |
+| `POST /api/extension/pair/start`    | Demo cookie, or `{ screen }` which opens the mapped seed. A bearer token is 403. | Single-use code, about 5 minutes. No token in the body.       |
+| `POST /api/extension/pair/complete` | Allowlisted `Origin`. No cookie.                                                 | Bearer token once, about 60 minutes, scope `purchase_impact`. |
+| `POST /api/extension/disconnect`    | That bearer token and the same origin.                                           | Revokes the capability.                                       |
+| `POST /api/purchase-impact`         | Cookie or bearer. Bearer does not fall through.                                  | `PurchaseImpactResult`. No workspace write.                   |
 
 Convex tables `extensionPairingCodes`, `extensionCapabilities`, and `extensionRateHits` are
 additive. Rows store hashes. Audit events are `extension_pairing_started`, `extension_paired`, and
