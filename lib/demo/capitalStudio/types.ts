@@ -82,6 +82,11 @@ export interface StudioStrategy {
   title: string;
   /** Plain-English difference. Built from the plan's actions and cost lines. */
   tradeoff: string;
+  /**
+   * One short card line: borrowed versus sold, or the tax on a sale.
+   * Empty when the card's borrow summary already says the whole story.
+   */
+  explanation: string;
   sources: StudioSource[];
   /** Sum of action amounts, in cents. */
   raisedCents: number;

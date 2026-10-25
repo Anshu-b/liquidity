@@ -337,7 +337,7 @@ export function CapitalStudio({
         })}
       </div>
 
-      <footer className="mt-auto flex items-center gap-4 px-6 py-2">
+      <footer className="mt-auto flex items-center gap-4 px-6 py-1">
         <Button
           variant={stressOn ? "primary" : "secondary"}
           onClick={toggleStress}

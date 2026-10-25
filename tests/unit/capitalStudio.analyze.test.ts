@@ -4,7 +4,13 @@
 import { describe, expect, it } from "vitest";
 import { composeDiagram } from "@/components/capital-studio/diagramModel";
 import { flowWidth, fundingPath } from "@/components/capital-studio/FundingDiagram";
-import { annualRate, cents, formatUsd } from "@/lib/contracts";
+import {
+  annualRate,
+  assetPolicySchema,
+  canonicalInstrumentKey,
+  cents,
+  formatUsd,
+} from "@/lib/contracts";
 import { parseQuantity, proceedsForQuantity } from "@/lib/finance/decimal";
 import {
   applyRatio,
@@ -327,6 +333,91 @@ describe("Capital Studio adapter", () => {
     expect(optimizeFunding(shocked)).toEqual(optimizeFunding(shocked));
   });
 
+  it("names the sale and the blend from the amounts the engine used", () => {
+    const sale = view.strategies.find((strategy) => strategy.specId === "cash-and-tax-lot-sale");
+    const blend = view.strategies.find((strategy) => strategy.specId === "hybrid-cash-sale-line");
+    const sold = sale?.sources.find((source) => source.kind === "security");
+    expect(sale?.explanation).toBe(
+      `Short-term capital gains tax on selling ${formatUsd(cents(sold?.amountCents ?? 0)).replace(/\.00$/, "")} of ${sold?.label}.`,
+    );
+    expect(sale?.costCents).toBe(sale?.taxCents);
+    const borrowed = blend?.sources
+      .filter((source) => source.kind === "credit")
+      .reduce((sum, source) => sum + source.amountCents, 0);
+    const blendSold = blend?.sources
+      .filter((source) => source.kind === "security" || source.kind === "crypto")
+      .reduce((sum, source) => sum + source.amountCents, 0);
+    const blendName = blend?.sources.find((source) => source.kind === "security")?.label;
+    expect(blend?.explanation).toBe(
+      `Borrows ${formatUsd(cents(borrowed ?? 0)).replace(/\.00$/, "")} and sells ${formatUsd(cents(blendSold ?? 0)).replace(/\.00$/, "")} of ${blendName}. Interest ${formatUsd(cents(blend?.interestCents ?? 0))}. Tax ${formatUsd(cents(blend?.taxCents ?? 0))}.`,
+    );
+    expect((blend?.interestCents ?? 0) + (blend?.taxCents ?? 0)).toBe(blend?.costCents);
+
+    const stressed = studio({ marketShockPct: -25 });
+    const stressedBlend = stressed.strategies.find(
+      (strategy) => strategy.specId === "hybrid-cash-sale-line",
+    );
+    const stressedBorrowed = stressedBlend?.sources
+      .filter((source) => source.kind === "credit")
+      .reduce((sum, source) => sum + source.amountCents, 0);
+    const stressedSold = stressedBlend?.sources
+      .filter((source) => source.kind === "security" || source.kind === "crypto")
+      .reduce((sum, source) => sum + source.amountCents, 0);
+    expect(stressedBlend?.explanation).toContain(
+      `Borrows ${formatUsd(cents(stressedBorrowed ?? 0)).replace(/\.00$/, "")}`,
+    );
+    expect(stressedBlend?.explanation).toContain(
+      `sells ${formatUsd(cents(stressedSold ?? 0)).replace(/\.00$/, "")}`,
+    );
+    expect(stressedBlend?.explanation).toContain(
+      `Interest ${formatUsd(cents(stressedBlend?.interestCents ?? 0))}`,
+    );
+    expect(stressedBlend?.explanation).toContain(
+      `Tax ${formatUsd(cents(stressedBlend?.taxCents ?? 0))}`,
+    );
+    expect((stressedBlend?.interestCents ?? 0) + (stressedBlend?.taxCents ?? 0)).toBe(
+      stressedBlend?.costCents,
+    );
+  });
+
+  it("returns to the securities line when the optimizer cannot sell the stressed lot", () => {
+    const holding = jordanPersona.holdings.find((row) => row.symbol === "SCN-B");
+    expect(holding).toBeDefined();
+    if (!holding) return;
+    const policy = assetPolicySchema.parse({
+      id: "capital-studio-protect-scn-b",
+      sessionId: "capital-studio",
+      scope: "all_accounts",
+      instrumentKey: canonicalInstrumentKey(holding.assetKind, holding.symbol),
+      instrumentKind: holding.assetKind,
+      rule: "never_sell",
+      collateralDisposition: "exclude",
+      enabled: true,
+      createdBy: "user",
+      confirmedAt: "2026-10-24T00:00:00.000Z",
+      createdAt: "2026-10-24T00:00:00.000Z",
+      updatedAt: "2026-10-24T00:00:00.000Z",
+      version: 1,
+    });
+    const open = optimizeFunding(toOptimizeInput(jordanPersona, { stressMarketDrop: 0.25 }));
+    const lockedEngine = optimizeFunding(
+      toOptimizeInput(jordanPersona, { stressMarketDrop: 0.25, assetPolicies: [policy] }),
+    );
+    expect(open.plan.actions.some((action) => action.sourceId === "jordan-lot-b")).toBe(true);
+    expect(lockedEngine.plan.actions.some((action) => action.kind === "existing_credit_line")).toBe(
+      true,
+    );
+    expect(lockedEngine.plan.actions.some((action) => action.sourceId === "jordan-lot-b")).toBe(
+      false,
+    );
+    expect(lockedEngine.plan.estimatedCostCents).toBe(187_397);
+    const view = studio({ marketShockPct: -25, protectedSymbols: ["SCN-B"] });
+    const winner = view.strategies.find((strategy) => strategy.recommended);
+    expect(winner?.id).toBe(lockedEngine.plan.id);
+    expect(winner?.sources.some((source) => source.kind === "credit")).toBe(true);
+    expect(winner?.sources.some((source) => source.symbol === "SCN-B")).toBe(false);
+  });
+
   it("rejects a symbol that is not in the scenario", () => {
     const result = analyzeCapitalStudio({ protectedSymbols: ["NOPE"] });
     expect(result.ok).toBe(false);
@@ -426,12 +517,30 @@ describe("Capital Studio adapter", () => {
     );
     expect(winner?.id).toBe(stressedEngine.plan.id);
     expect(winner?.costCents).toBe(stressedEngine.plan.estimatedCostCents);
-    for (const mark of stressed.stress.investments) {
-      expect(stressed.narrative).toContain(
-        `${mark.label} ${formatUsd(cents(mark.beforeCents)).replace(/\.00$/, "")} before, ${formatUsd(cents(mark.afterCents)).replace(/\.00$/, "")} after`,
-      );
-    }
-    expect(stressed.narrative).toContain("Borrowing room $60,000 before, $54,375 after");
+    const sold = winner?.sources.find(
+      (source) => source.kind === "security" || source.kind === "crypto",
+    );
+    const mark = stressed.stress.investments.find((row) => row.id === sold?.sourceId);
+    const basis = jordanPersona.holdings
+      .flatMap((holding) => holding.lots)
+      .find((lot) => lot.id === sold?.sourceId)?.remainingCostBasisCents;
+    expect(sold?.label).toBeTruthy();
+    expect(mark).toBeTruthy();
+    expect(basis).toBeDefined();
+    expect(stressed.narrative).toContain(sold?.label ?? "");
+    expect(stressed.narrative).toContain(formatUsd(cents(winner?.costCents ?? 0)));
+    expect(stressed.narrative).toContain(
+      formatUsd(cents(mark?.afterCents ?? 0)).replace(/\.00$/, ""),
+    );
+    expect(stressed.narrative).toContain(formatUsd(cents(basis ?? 0)).replace(/\.00$/, ""));
+    expect(stressed.narrative).toContain(
+      `selling ${formatUsd(cents(sold?.amountCents ?? 0)).replace(/\.00$/, "")}`,
+    );
+    expect(stressed.narrative).toMatch(/no capital-gains tax/i);
+    expect(stressed.narrative).toContain("$1,873.97");
+    expect(stressed.narrative).toContain(`Protect ${sold?.label}`);
+    expect(stressed.narrative).toMatch(/loan comes back/i);
+    expect(stressed.narrative).not.toMatch(/after Borrowing/);
     const stressedFlows = composeDiagram(stressed.diagram, winner ?? null).filter(
       (row) => row.flowCents !== null,
     );
@@ -465,6 +574,11 @@ describe("Capital Studio adapter", () => {
     expect(winner?.taxCents).toBe(211_200);
     expect(winner?.costCents).toBe(211_200);
     expect(winner?.sources.some((source) => source.kind === "credit")).toBe(false);
+    expect(
+      lockedOut.strategies.every((strategy) =>
+        strategy.sources.every((source) => source.kind !== "credit"),
+      ),
+    ).toBe(true);
     expect(lockedOut.featuredSpecIds).not.toContain("existing-line");
     expect(lockedOut.narrative).toMatch(/borrowing is off/i);
     expect(lockedOut.narrative).toContain("$2,112.00");

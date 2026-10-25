@@ -200,11 +200,20 @@ describe("Capital Studio screen", () => {
     expect(recommended?.textContent).not.toMatch(/\bCash\b/);
     const narrative =
       container.querySelector("[data-testid='studio-narrative']")?.textContent ?? "";
-    for (const mark of stressedStudio.studio.stress.investments) {
-      expect(narrative).toContain(
-        `${mark.label} ${usdWhole(mark.beforeCents)} before, ${usdWhole(mark.afterCents)} after`,
-      );
-    }
+    const sold = engineWinner?.sources.find(
+      (source) => source.kind === "security" || source.kind === "crypto",
+    );
+    expect(narrative).toContain(sold?.label ?? "");
+    expect(narrative).toContain(usd(engineWinner?.costCents ?? 0));
+    expect(narrative).toContain(`Protect ${sold?.label}`);
+    expect(narrative).not.toMatch(/after Borrowing/);
+    const blend = stressedStudio.studio.strategies.find(
+      (strategy) => strategy.specId === "hybrid-cash-sale-line",
+    );
+    const blendCard = container.querySelector(`[data-spec="${blend?.specId}"]`);
+    expect(blendCard?.textContent).toContain(blend?.explanation ?? "");
+    const sale = container.querySelector("[data-spec='cash-and-tax-lot-sale']");
+    expect(sale?.textContent).toMatch(/capital-gains tax/i);
     expectNoInstrumentCodes(container);
     expectRecommendedTitleMatchesLegs(container);
     expect(recommended?.textContent).not.toContain("Same mix");

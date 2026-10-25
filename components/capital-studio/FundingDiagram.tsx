@@ -172,7 +172,7 @@ export function FundingDiagram({
                     if (node) buttons.current.set(row.id, node);
                     else buttons.current.delete(row.id);
                   }}
-                  className={`w-full rounded-xl border px-3 py-1 text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-forest ${
+                  className={`w-full rounded-xl border px-3 py-0.5 text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-forest ${
                     flowingRow
                       ? "border-line bg-surface hover:border-forest"
                       : "border-line bg-canvas"

@@ -72,15 +72,32 @@ test("strategy selection morphs the funding diagram", async ({ page }) => {
   await expectNoRawCodes(page);
   await expectRecommendedTitleMatchesLegs(page);
   await expect(page.getByTestId("source-context")).toHaveText("Borrowed at 9.5% · room $60,000");
+  const saleCard = page.locator("[data-spec='cash-and-tax-lot-sale']");
+  await expect(saleCard).toContainText("$2,112.00");
+  await expect(saleCard.getByTestId("strategy-explanation")).toContainText(
+    "Short-term capital gains tax on selling $40,000 of Tech stock, lot B (stock).",
+  );
+  const blendCard = page.locator("[data-spec='hybrid-cash-sale-line']");
+  await expect(blendCard).toContainText("$1,992.99");
+  await expect(blendCard.getByTestId("strategy-explanation")).toContainText(
+    "Borrows $20,000 and sells $20,000 of Tech stock, lot B (stock). Interest $936.99. Tax $1,056.00.",
+  );
+  await expect(page.getByTestId("approval-note")).toContainText("needs approval");
 
-  await page.locator("[data-spec='cash-and-tax-lot-sale']").click();
+  await saleCard.click();
   await expect(page.getByTestId("funding-diagram")).toContainText("$40,000");
   await expect(page.getByTestId("funding-diagram")).not.toContainText("$40,000.00");
   await expect(page.locator("[data-flowing='true']")).toContainText("Tech stock, lot B (stock)");
+  await expect(page.locator("[data-source='jordan-sbloc'][data-flowing='true']")).toHaveCount(0);
   await expect(page.locator("[data-source='jordan-lot-btc']")).toContainText("not used");
-  await expect(
-    page.locator("[data-spec='cash-and-tax-lot-sale'] [data-testid='strategy-title']"),
-  ).toHaveText("Tech stock, lot B (stock)");
+  await expect(saleCard.locator("[data-testid='strategy-title']")).toHaveText(
+    "Tech stock, lot B (stock)",
+  );
+  await expect(saleCard).toHaveAttribute("aria-checked", "true");
+  await hideDevIndicator(page);
+  await page.screenshot({
+    path: "/opt/cursor/artifacts/screenshots/ishayu-tuition-alternative.png",
+  });
 
   await page.locator("[data-testid='source-node'][data-flowing='true']").click();
   await expect(page.getByRole("dialog")).toContainText("Proposed, not executed");
@@ -91,6 +108,26 @@ test("strategy selection morphs the funding diagram", async ({ page }) => {
   await expect(page.locator("[data-spec='existing-line']")).toHaveAttribute("aria-checked", "true");
   await expect(page.getByTestId("funding-diagram")).toContainText("Securities line");
   await expectRecommendedTitleMatchesLegs(page);
+
+  await page.getByTestId("constraint-no-borrow").click();
+  await expect(page.getByTestId("constraint-no-borrow")).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator("[data-spec='cash-and-tax-lot-sale']")).toHaveAttribute(
+    "aria-checked",
+    "true",
+  );
+  await expect(page.locator("[data-spec='cash-and-tax-lot-sale']")).toContainText("$2,112.00");
+  await expect(page.locator("[data-spec='existing-line']")).toHaveCount(0);
+  await expect(page.locator("[data-source='jordan-sbloc'][data-flowing='true']")).toHaveCount(0);
+  await expect(page.locator("[data-source='jordan-sbloc']")).toContainText("borrowing is off");
+  await expect(page.locator("[data-flowing='true']")).toContainText("Tech stock, lot B (stock)");
+  await expect(page.getByTestId("studio-narrative")).toContainText("Borrowing is off");
+  await expect(page.getByTestId("studio-narrative")).toContainText("$2,112.00");
+  await expect(page.getByTestId("approval-note")).toContainText("needs approval");
+  await expectNoRawCodes(page);
+  await hideDevIndicator(page);
+  await page.screenshot({
+    path: "/opt/cursor/artifacts/screenshots/ishayu-tuition-no-borrow.png",
+  });
 });
 
 const STUDIO_VIEWPORTS = [
@@ -345,11 +382,25 @@ test("one click applies the 25% drop and shows before and after marks", async ({
   await expect(page.getByTestId("stress-banner")).not.toContainText("Reranked");
   await expect(page.getByTestId("stress-banner")).not.toContainText("→");
   const narrative = page.getByTestId("studio-narrative");
-  await expect(narrative).toContainText("Index fund, lot A (stock) $70,000 before, $52,500 after");
-  await expect(narrative).toContainText("Tech stock, lot B (stock) $75,000 before, $56,250 after");
-  await expect(narrative).toContainText("Bitcoin (crypto) $12,000 before, $9,000 after");
-  await expect(narrative).toContainText("Ether (crypto) $6,000 before, $4,500 after");
-  await expect(narrative).toContainText("Borrowing room $60,000 before, $54,375 after");
+  await expect(narrative).toContainText("Tech stock, lot B (stock)");
+  await expect(narrative).toContainText("$56,250");
+  await expect(narrative).toContainText("$57,000");
+  await expect(narrative).toContainText("selling $40,000");
+  await expect(narrative).toContainText("no capital-gains tax");
+  await expect(narrative).toContainText("$0.00");
+  await expect(narrative).toContainText("$1,873.97");
+  await expect(narrative).toContainText(
+    "Protect Tech stock, lot B (stock) to keep it, and the loan comes back.",
+  );
+  await expect(narrative).not.toContainText("after Borrowing");
+  await expect(page.locator("[data-spec='hybrid-cash-sale-line']")).toContainText("$936.99");
+  await expect(
+    page.locator("[data-spec='hybrid-cash-sale-line'] [data-testid='strategy-explanation']"),
+  ).toContainText("Interest $936.99");
+  await expect(
+    page.locator("[data-spec='hybrid-cash-sale-line'] [data-testid='strategy-explanation']"),
+  ).toContainText("Tax $0.00");
+  await expect(page.getByTestId("approval-note")).toContainText("needs approval");
   const line = page.locator("[data-snapshot='jordan-sbloc']");
   await expect(line).toContainText("$54,375 available");
   await expect(line).toContainText("was $60,000");
@@ -386,7 +437,13 @@ test("one click applies the 25% drop and shows before and after marks", async ({
   await expect(page.locator("[data-source='jordan-lot-b'][data-flowing='true']")).toHaveCount(0);
   await expect(page.locator("[data-source='jordan-lot-b']")).toContainText("protected");
   await expect(page.getByTestId("studio-narrative")).toContainText("goes back");
+  await expect(page.getByTestId("studio-narrative")).toContainText("$1,873.97");
+  await expect(page.getByTestId("approval-note")).toContainText("needs approval");
   await expectNoRawCodes(page);
+  await hideDevIndicator(page);
+  await page.screenshot({
+    path: "/opt/cursor/artifacts/screenshots/ishayu-tuition-stress-protect.png",
+  });
   await expectRecommendedTitleMatchesLegs(page);
   const span = await page.evaluate(() => {
     const path = document.querySelector("[data-testid='funding-path']");

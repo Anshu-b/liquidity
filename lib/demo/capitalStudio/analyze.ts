@@ -310,6 +310,11 @@ function toStrategy(
   );
   const tax = plan.costBreakdown.capital_gains_tax;
   const interest = plan.costBreakdown.loan_interest;
+  const taxCents = tax === undefined ? null : tax;
+  const interestCents = interest === undefined ? null : interest;
+  const sources = plan.actions.map((action) =>
+    toSource(action, taxByLot.get(action.sourceId) ?? null, shock, collateral),
+  );
   return {
     id: plan.id,
     specId,
@@ -317,8 +322,8 @@ function toStrategy(
     funded,
     status: plan.status,
     costCents: plan.estimatedCostCents,
-    taxCents: tax === undefined ? null : tax,
-    interestCents: interest === undefined ? null : interest,
+    taxCents,
+    interestCents,
     title: fundingMixTitle(
       plan.actions.map((action) => {
         const kind = kindFor(action);
@@ -326,9 +331,8 @@ function toStrategy(
       }),
     ),
     tradeoff: tradeoff(plan, funded, plan.id === run.decision.plan.id),
-    sources: plan.actions.map((action) =>
-      toSource(action, taxByLot.get(action.sourceId) ?? null, shock, collateral),
-    ),
+    explanation: cardExplanation(sources, taxCents, interestCents),
+    sources,
     raisedCents: raised,
     shortfallCents: shortfall,
     unchangedUnderStress: shock && unchanged,
@@ -437,8 +441,6 @@ function narrativeFor(input: {
   if (!winner?.funded || winner.costCents === null) {
     return "No mix covers the $40,000 goal with these constraints.";
   }
-  const room = `Borrowing room ${wholeUsd(input.capacityBeforeCents)} before, ${wholeUsd(input.capacityAfterCents)} after.`;
-  const marks = markSentence(input.investments);
   if (
     input.shock &&
     input.symbols.length > 0 &&
@@ -447,10 +449,11 @@ function narrativeFor(input: {
     input.unlockedSpec !== "existing-line"
   ) {
     const names = input.symbols.map((symbol) => plainHoldingName(symbol)).join(", ");
-    return `Protecting ${names} blocks that sale, so the plan goes back to the securities line at ${formatUsd(cents(winner.costCents))}. ${room}`;
+    return `Protecting ${names} blocks that sale, so the plan goes back to the securities line at ${formatUsd(cents(winner.costCents))}.`;
   }
   if (input.shock) {
-    return `${marks} ${room}`;
+    const switched = dropSwitchLine(winner, input.strategies, input.investments);
+    if (switched) return switched;
   }
   if (input.excludeBorrowing) return borrowingOffLine(winner, input.symbols);
   const why = whyTheLoanWins(input.strategies, input.safeToSpendCents);
@@ -780,12 +783,100 @@ function stressNote(
  * Side effects: none.
  */
 function markSentence(marks: readonly StudioInvestmentMark[]): string {
-  return marks
+  if (marks.length === 0) return "";
+  const body = marks
     .map(
       (mark) =>
         `${mark.label} ${wholeUsd(mark.beforeCents)} before, ${wholeUsd(mark.afterCents)} after`,
     )
     .join(". ");
+  return `${body}.`;
+}
+
+/**
+ * Why the stressed run's sale beat the loan, from that plan's lots.
+ *
+ * @param winner - The engine's funded recommendation.
+ * @param strategies - This run, including the securities line when it still funds.
+ * @param investments - Calm and shocked marks for each lot, in cents.
+ * @returns The sentence, or null when the winner is not a sale the marks can explain.
+ * Side effects: none.
+ */
+function dropSwitchLine(
+  winner: StudioStrategy,
+  strategies: readonly StudioStrategy[],
+  investments: readonly StudioInvestmentMark[],
+): string | null {
+  const sold = winner.sources.filter(
+    (source) => (source.kind === "security" || source.kind === "crypto") && source.amountCents > 0,
+  );
+  const source = sold.length === 1 ? sold[0] : null;
+  if (!source || winner.taxCents === null || winner.costCents === null) return null;
+  const basis = lotBasisCents(source.sourceId);
+  const mark = investments.find((row) => row.id === source.sourceId);
+  if (basis === null || !mark) return null;
+  const worthLess = mark.afterCents < basis;
+  const worth = worthLess
+    ? `${source.label} is worth ${wholeUsd(mark.afterCents)}, less than the ${wholeUsd(basis)} cost basis`
+    : `${source.label} is worth ${wholeUsd(mark.afterCents)} against a ${wholeUsd(basis)} cost basis`;
+  const tax =
+    winner.taxCents === 0
+      ? `selling ${wholeUsd(source.amountCents)} of it has no capital-gains tax (${formatUsd(cents(0))})`
+      : `selling ${wholeUsd(source.amountCents)} of it costs ${formatUsd(cents(winner.taxCents))} in ${source.longTerm === false ? "short-term " : ""}capital-gains tax`;
+  const line = strategies.find(
+    (strategy) => strategy.specId === "existing-line" && strategy.funded,
+  );
+  const beats =
+    line?.interestCents != null && line.interestCents > winner.costCents
+      ? ` That beats the loan's ${formatUsd(cents(line.interestCents))} interest.`
+      : "";
+  const hint = line ? ` Protect ${source.label} to keep it, and the loan comes back.` : "";
+  return `After the drop, ${worth}, ${worthLess ? "so" : "and"} ${tax}.${beats}${hint}`;
+}
+
+/**
+ * @param sources - The plan's slices. Amounts are integer cents.
+ * @param taxCents - Illustrative tax for the plan. Null when it does not sell.
+ * @param interestCents - Illustrative interest. Null when it does not borrow.
+ * @returns The card line. Empty for a loan-only plan.
+ * Side effects: none.
+ */
+function cardExplanation(
+  sources: readonly StudioSource[],
+  taxCents: number | null,
+  interestCents: number | null,
+): string {
+  const sales = sources.filter(
+    (source) => (source.kind === "security" || source.kind === "crypto") && source.amountCents > 0,
+  );
+  const draws = sources.filter((source) => source.kind === "credit" && source.amountCents > 0);
+  const sold = sales.reduce((sum, source) => sum + source.amountCents, 0);
+  const borrowed = draws.reduce((sum, source) => sum + source.amountCents, 0);
+  const names = sales.map((source) => source.label).join(" and ");
+  const shortTerm = sales.length > 0 && sales.every((source) => source.longTerm === false);
+  if (borrowed > 0 && sold > 0 && interestCents !== null && taxCents !== null) {
+    return `Borrows ${wholeUsd(borrowed)} and sells ${wholeUsd(sold)} of ${names}. Interest ${formatUsd(cents(interestCents))}. Tax ${formatUsd(cents(taxCents))}.`;
+  }
+  if (sold > 0 && borrowed === 0 && taxCents !== null && taxCents > 0) {
+    return `${shortTerm ? "Short-term capital gains tax" : "Capital gains tax"} on selling ${wholeUsd(sold)} of ${names}.`;
+  }
+  if (sold > 0 && borrowed === 0 && taxCents === 0) {
+    return `Selling ${wholeUsd(sold)} of ${names}. No capital-gains tax (${formatUsd(cents(0))}).`;
+  }
+  return "";
+}
+
+/**
+ * @param lotId - Lot id from a sale action.
+ * @returns Remaining cost basis in cents, or null when the lot is not in the seed.
+ * Side effects: none.
+ */
+function lotBasisCents(lotId: string): number | null {
+  for (const holding of jordanPersona.holdings) {
+    const lot = holding.lots.find((row) => row.id === lotId);
+    if (lot) return lot.remainingCostBasisCents;
+  }
+  return null;
 }
 
 function protectionMessage(

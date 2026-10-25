@@ -64,7 +64,7 @@ export function StrategyPicker({
                 data-funded={strategy.funded ? "true" : "false"}
                 onClick={() => onSelect(strategy.specId)}
                 onKeyDown={(event) => move(event, index)}
-                className={`rounded-2xl border px-3 py-1.5 text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-forest ${
+                className={`rounded-2xl border px-3 py-1 text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-forest ${
                   selected ? "border-forest bg-surface" : "border-line bg-surface/80"
                 }`}
               >
@@ -100,9 +100,17 @@ export function StrategyPicker({
                     </span>
                   )}
                 </span>
+                {strategy.explanation ? (
+                  <span
+                    className="mt-1 block text-sm leading-tight text-ink"
+                    data-testid="strategy-explanation"
+                  >
+                    {strategy.explanation}
+                  </span>
+                ) : null}
                 {strategy.borrowing ? (
                   <span
-                    className="mt-1 block text-sm leading-snug text-ink"
+                    className="mt-1 block text-sm leading-tight text-ink"
                     data-testid="borrow-summary"
                   >
                     {strategy.borrowing.summary}
