@@ -3,6 +3,7 @@
  * Activity, the audit trail. Frame 06, with honest execution status.
  */
 import { Button } from "@/components/ui";
+import { ActivityReplay } from "@/components/demo/activity";
 import { AuditTimeline } from "@/components/demo/AuditTimeline";
 import { MoneyFigure } from "@/components/demo/MoneyFigure";
 import { eyebrowClass, panelClass } from "@/components/demo/chrome";
@@ -19,9 +20,12 @@ import type { ActivityModel } from "@/components/demo/view-model/types";
 export function ActivitySection({
   activity,
   dispatch,
+  activityFeed = false,
 }: {
   activity: ActivityModel;
   dispatch: (action: DemoAction) => void;
+  /** When true, the stored-event feed and local replay are shown. */
+  activityFeed?: boolean;
 }) {
   return (
     <div className="space-y-5">
@@ -40,6 +44,7 @@ export function ActivitySection({
           Reset profile
         </Button>
       </header>
+      {activityFeed ? <ActivityReplay /> : null}
       <div className="grid gap-3 xl:grid-cols-[minmax(0,1.4fr)_minmax(18rem,0.8fr)]">
         <AuditTimeline rows={activity.rows} />
         <div className="space-y-3">

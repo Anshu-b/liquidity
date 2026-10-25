@@ -3,6 +3,7 @@
  * The gateway is the in-memory Convex backend. No network and no deploy.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { GET as getActivity } from "@/app/api/activity/route";
 import { POST as postActions } from "@/app/api/actions/route";
 import { POST as postAssistant } from "@/app/api/assistant/route";
 import { POST as postReset } from "@/app/api/demo/reset/route";
@@ -212,6 +213,7 @@ describe("extension pairing", () => {
       expect((await readBody(response)).error?.code).toBe("FORBIDDEN");
     }
     const gets = [
+      getActivity(new Request("http://127.0.0.1:3000/api/activity", { headers: bearer() })),
       getRecovery(new Request("http://127.0.0.1:3000/api/recovery", { headers: bearer() })),
       getSession(new Request("http://127.0.0.1:3000/api/session", { headers: bearer() })),
       getWorkspaceRoute(new Request("http://127.0.0.1:3000/api/workspace", { headers: bearer() })),

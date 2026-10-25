@@ -435,3 +435,43 @@ Convex documents use `accountId` where the domain type says `id`, because `_id` 
 layer maps the column back to `id` before it returns a `FinancialAccount`. Session-scoped tables add
 `sessionId`. The domain account type does not have `sessionId`. The engine stays session-agnostic.
 The handler does not.
+
+## Strategy comparison
+
+`StrategyComparison` is additive. `FundingPlan` is unchanged, so `CONTRACT_SCHEMA_VERSION` stays
+`2026-10-24.1`. `createPlanResponseSchema.comparison` is optional. When it is present, `eligible`
+holds at most five ranked candidates and `rejected` holds the rest. `reasonCodes` are
+`blocked_by_policy`, `insufficient_liquidity`, `settlement_too_late`, `unapproved_credit`,
+`unfavorable_cost`, `portfolio_risk`, and `insufficient_data`. `costBreakdown` values are cents and
+sum to `estimatedCostCents` when that total is non-null. `facts` are deterministic sentences. A
+model may rephrase them and must not add a dollar amount. `US_EQUITY:NVDA` cannot appear on an
+eligible row. When `eligible` is empty, `headline` is `No feasible strategy under these constraints`
+and `recommendedId` is null.
+
+## Activity feed
+
+`GET /api/activity` returns `ActivityFeedResponse`: `events`, `nextCursor`, `snapshotVersion`, and
+`requestId`. Events are oldest first. `eventType` is the stored audit name. `title` is a label.
+`tone` is `recorded`, `pending`, `failed`, or `denied`. `externalReference` is present only when a
+provider run stored one. `details` is a flat record of strings, numbers, booleans, and null. It does
+not carry `result.text`, an email, or a secret. The route is read-only. An `Authorization: Bearer`
+header is `403` before the cookie is read, the same as the other non-purchase routes.
+
+## Scenario preview
+
+`lib/contracts/scenarioPreview.ts` is the dry-run wire for `POST /api/scenario-preview`.
+`CONTRACT_SCHEMA_VERSION` stays `2026-10-24.1`. Nothing stored gained a field. The function that
+fills the body is `evaluateScenarioImpact` in `@/lib/finance`. The field-by-field rules, including
+debit and credit-card purchases, are `docs/scenario-evaluator.md`.
+
+`ProposedChange` is a discriminated union: `payroll_delay`, `checking_floor`, `savings_floor`,
+`expense`, `market_stress`, `borrowing_apr`, `purchase`. Amounts are integer cents. Dates are
+`YYYY-MM-DD`. `market_stress.dropRatio` is `0`, `0.1`, `0.2`, or `0.3`. A `purchase` change carries
+a `PurchaseDraft` plus an optional `paymentMethod` of `checking` or `credit_card`.
+`toPurchaseImpactResult` in `@/lib/finance` turns that preview into `PurchaseImpactResult`. The
+purchase-impact route still returns `501` until a later phase calls it.
+
+`ScenarioImpact.lanes.optimized` is null when the hypothetical plan is infeasible. `purchase` is
+null when the changes contain no purchase. `strategy.persisted` is the literal `false`. The HTTP
+success body adds `requestId`, `clientNonce`, and `clamps`. Those three are not part of
+`scenarioHash`.

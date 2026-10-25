@@ -6,12 +6,15 @@ import { Button } from "@/components/ui";
 import { AccountGrid } from "@/components/demo/AccountGrid";
 import { AgentPanel } from "@/components/demo/AgentPanel";
 import { CashForecast } from "@/components/demo/CashForecast";
+import { ScenarioLab } from "@/components/demo/scenario-lab/ScenarioLab";
+import type { DemoPersonaId } from "@/lib/contracts";
 import { FundingStack } from "@/components/demo/FundingStack";
 import { MoneyFigure } from "@/components/demo/MoneyFigure";
 import { ApproveBurst, CountUpMoney, MorphFrame } from "@/components/motion";
 import { ObligationsPanel } from "@/components/demo/ObligationsPanel";
 import { PlanCard } from "@/components/demo/PlanCard";
 import { StrategyComparison } from "@/components/demo/StrategyComparison";
+import { StrategyExplanation } from "@/components/demo/explain";
 import { eyebrowClass, panelClass } from "@/components/demo/chrome";
 import type { DemoAction } from "@/components/demo/state/types";
 import type { AutopilotModel } from "@/components/demo/view-model/types";
@@ -27,10 +30,13 @@ export function AutopilotSection({
   autopilot,
   emergencyNote,
   dispatch,
+  scenario = null,
 }: {
   autopilot: AutopilotModel;
   emergencyNote: string | null;
   dispatch: (action: DemoAction) => void;
+  /** Live session identity. Absent on the fixture fallback, which must not preview. */
+  scenario?: { personaId: DemoPersonaId; snapshotVersion: number } | null;
 }) {
   return (
     <div className="space-y-5">
@@ -81,10 +87,20 @@ export function AutopilotSection({
         <p className="mt-2 max-w-3xl text-sm text-muted">{autopilot.lede}</p>
       </header>
       <AccountGrid accounts={autopilot.accounts} />
-      <div className="grid gap-3 xl:grid-cols-[minmax(0,1.6fr)_minmax(18rem,0.8fr)]">
-        <CashForecast forecast={autopilot.forecast} />
-        <AgentPanel autopilot={autopilot} />
-      </div>
+      {scenario ? (
+        <ScenarioLab
+          personaId={scenario.personaId}
+          snapshotVersion={scenario.snapshotVersion}
+          layout="dashboard"
+          chart={<CashForecast forecast={autopilot.forecast} />}
+          aside={<AgentPanel autopilot={autopilot} />}
+        />
+      ) : (
+        <div className="grid gap-3 xl:grid-cols-[minmax(0,1.6fr)_minmax(18rem,0.8fr)]">
+          <CashForecast forecast={autopilot.forecast} />
+          <AgentPanel autopilot={autopilot} />
+        </div>
+      )}
       <div className="grid gap-3 xl:grid-cols-[minmax(0,1.4fr)_minmax(18rem,0.8fr)]">
         <ObligationsPanel rows={autopilot.obligations} total={autopilot.obligationsTotal} />
         <div className="flex flex-col gap-3">
@@ -131,6 +147,12 @@ export function AutopilotSection({
         strategies={autopilot.strategies}
         highlightId={autopilot.creao.proposedCandidateId}
       />
+      {autopilot.explanation ? (
+        <StrategyExplanation
+          comparison={autopilot.explanation}
+          context={autopilot.explainContext}
+        />
+      ) : null}
     </div>
   );
 }

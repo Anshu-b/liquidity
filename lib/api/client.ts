@@ -20,12 +20,15 @@ import {
   confirmAssetPolicyRequestSchema,
   createAssetPolicyDraftRequestSchema,
   deleteAssetPolicyRequestSchema,
+  activityFeedResponseSchema,
   providerStatusResponseSchema,
   recoveryStatusResponseSchema,
   startRecoveryRequestSchema,
   startRecoveryResponseSchema,
   workActionRequestSchema,
   workActionResponseSchema,
+  scenarioPreviewRequestSchema,
+  scenarioPreviewResponseSchema,
   workspaceSnapshotSchema,
   type CreatePlanRequest,
   type CreatePlanResponse,
@@ -35,12 +38,15 @@ import {
   type InjectScenarioResponse,
   type AssetPolicyDraftResponse,
   type AssetPolicyMutationResponse,
+  type ActivityFeedResponse,
   type AssistantResponse,
   type CreateAssetPolicyDraftRequest,
   type ProviderStatusResponse,
   type RecoveryStatusResponse,
   type StartRecoveryRequest,
   type StartRecoveryResponse,
+  type ScenarioPreviewRequest,
+  type ScenarioPreviewResponse,
   type WorkActionRequest,
   type WorkActionResponse,
   type WorkspaceSnapshot,
@@ -299,6 +305,51 @@ export function fetchRecovery(recoveryRunId: string): Promise<RecoveryStatusResp
     `/api/recovery?${query.toString()}`,
     { method: "GET" },
     recoveryStatusResponseSchema,
+  ).then((result) => result.body);
+}
+
+/**
+ * Loads one page of stored activity.
+ *
+ * @param input.limit - Page size, 1–100. Omitted uses the server default.
+ * @param input.cursor - Cursor from the previous page. Omitted reads the oldest page.
+ * @returns Events oldest first. The call does not append an audit row.
+ * @throws ApiClientError when the cookie is missing, the cursor is unknown, or a bearer token is sent.
+ * Side effects: `GET /api/activity` with credentials.
+ */
+export function fetchActivity(
+  input: {
+    limit?: number;
+    cursor?: string;
+  } = {},
+): Promise<ActivityFeedResponse> {
+  const query = new URLSearchParams();
+  if (input.limit !== undefined) query.set("limit", String(input.limit));
+  if (input.cursor) query.set("cursor", input.cursor);
+  const suffix = query.size > 0 ? `?${query.toString()}` : "";
+  return requestJson(`/api/activity${suffix}`, { method: "GET" }, activityFeedResponseSchema).then(
+    (result) => result.body,
+  );
+}
+
+/**
+ * Dry-run a draft scenario for the cookie session.
+ *
+ * @param input - Snapshot counter, nonce, horizon, and draft changes. Amounts are cents.
+ * @param signal - Aborts the fetch when a newer edit supersedes it.
+ * @returns The preview body. It is not a stored plan.
+ * @throws ApiClientError when the session is missing, the version is stale, or the body is rejected.
+ * Side effects: `POST /api/scenario-preview`. Does not inject an event.
+ */
+export function previewScenario(
+  input: ScenarioPreviewRequest,
+  signal?: AbortSignal,
+): Promise<ScenarioPreviewResponse> {
+  const body = scenarioPreviewRequestSchema.parse(input);
+  return requestJson(
+    "/api/scenario-preview",
+    { method: "POST", body: JSON.stringify(body), signal },
+    scenarioPreviewResponseSchema,
   ).then((result) => result.body);
 }
 

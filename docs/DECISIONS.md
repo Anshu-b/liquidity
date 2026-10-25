@@ -686,25 +686,178 @@ arithmetic is in `lib/finance/README.md`. No contract type was added.
       `Date.toISOString().slice(0, 10)`. It is not the laptop's local zone. The field stays a
       `YYYY-MM-DD` scenario date.
 
-102.  **Funding sales stay gross. The sale comparison stays net of illustrative tax.** `fillSales`
-      in `lib/finance/schedule.ts` sizes a lot with `quantityForProceeds` against gross proceeds and
-      subtracts those proceeds from the remaining cash gap. Illustrative federal tax is a
-      `capital_gains_tax` cost line inside `estimatedCostCents`. It is not subtracted from the gap.
-      Sizing the funding plan to after-tax proceeds would change Jordan's published costs, including
-      the chosen plan's $170. This change does not alter `optimizeFunding`. Alex's $1,519 and $3,709
-      identities do not sell. `rankLiquidationCandidates` already grows quantity until after-tax net
-      covers the need when tax is known, and that search stays separate from the funding plan.
-      `POST /api/portfolio` reports `optimizerFundsNetOfTax: false` and
-      `saleComparisonFundsNetOfTax: true`. The UI says the funding option credits gross proceeds and
-      that tax is already inside the modeled cash cost.
+## Scenario preview (X1a)
 
-103.  **Portfolio breakdown and illustrative tax are an additive surface.**
-      `lib/finance/portfolioTax.ts` summarizes a sale and builds the investable book. It does not
-      add a field to `FundingPlan` or change `CONTRACT_SCHEMA_VERSION` (`2026-10-24.1`).
-      `POST /api/portfolio` recomputes with the studio knobs and does not store a plan.
-      `POST /api/liquidation` attaches `taxSummary` on each candidate. The FAQ and `/how-built` read
-      `longTermCapitalGainsRate`, `shortTermCapitalGainsRate`, and `longTermHoldingDays` from
-      `DEFAULT_COST_ASSUMPTIONS` at render. Losses offset gains only inside one holding-period
-      bucket. A net loss is not a refund. The copy says the estimate ignores state tax, wash sales,
-      and the person's bracket. Property equity stays out of the allocation. A `public_market_data`
-      observation is the only live Alpaca value label. Sale marks remain the scenario seed.
+102. **The experience addendum is stored verbatim.** `docs/ADDENDUM_EXPERIENCE_EXTENSION.md` is the
+     owner's second addendum, prettier-ignored like the plan. `docs/experience-gap-map.md` is the
+     preflight against this repo, not against the spec's hoped-for file names. Explainability and
+     activity replay remain other agents. This scenario-preview work does not add `reasonCode`,
+     `components/demo/explain`, `components/demo/activity`, or `app/api/activity`. The extension
+     folder and the 501 purchase-impact route are the extension phase (decisions 88–101) and are
+     left as that phase wrote them.
+
+103. **`evaluateScenarioImpact` is the shared dry-run, exported from `@/lib/finance`.** It wraps
+     `optimizeFunding`, `projectDailyBalances`, and `evaluateFeasibility`. It does not mutate its
+     arguments, read the clock, or write a plan. Plan `createdAt` is `{asOfDate}T00:00:00.000Z`. The
+     same inputs return the same JSON. `scenarioHash` covers the inputs and the two forecast hashes.
+     HTTP request ids are outside it. The wire types live in `lib/contracts/scenarioPreview.ts`.
+     `CONTRACT_SCHEMA_VERSION` stays `2026-10-24.1` because no stored document changed. The precise
+     rules are `docs/scenario-evaluator.md`.
+
+104. **A 7- or 30-day chart slices a 60-day engine run.** `HorizonDays` stays `60 | 180`. Adding `7`
+     and `30` to that enum would be a stored-horizon change. `previewHorizonDays` only filters
+     returned rows. The inclusive slice of 30 days is 31 rows.
+
+105. **A credit-card purchase is not added to an issued statement, and it is not also a debit.**
+     Cash does not leave on the purchase date. The new repayment is one later
+     `credit_card_statement` obligation. When the close is already behind the purchase, or a
+     statement obligation already exists, the payable date is the card's `dueDate` plus 30 calendar
+     days, verification `estimated`, assumption `estimated-card-cycle-30-days`. A missing due date
+     does not get an invented one. A purchase on or before a known close, with no issued statement,
+     uses that statement's due date. Debit spend is one checking outflow on the purchase date (a
+     future `expense` transaction, or an as-of obligation because an as-of transaction is already
+     inside the opening balance). It does not change the card.
+
+106. **Known available credit is a field, not a guess.** Use `availableCreditCents` when present. If
+     it is absent and both limit and current balance exist, available credit is limit minus current
+     balance. Otherwise capacity is `unknown`, affordability is `insufficient_data`, and no limit is
+     invented. A purchase above known available credit is not applied, and the lanes match the
+     no-purchase preview. `borrowing_apr` changes only an account that already has an APR. No
+     hypothetical facility is created. `0.25` remains the recorded demo stress, not a lab slider
+     value.
+
+107. **`POST /api/scenario-preview` is read-only and session scoped.** It requires the demo cookie,
+     checks `expectedSnapshotVersion`, echoes `clientNonce`, and does not call `storePlan` or
+     `injectScenario`. Recorded scenario events are applied before the evaluator, so a lab delay
+     stacks on a delay the session already stored. On a fresh Alex session, eight days still matches
+     the delayed oracle. `alex_lab` clamps the checking floor to $500–$3,000 and an expense or
+     purchase to $6,000 and reports the clamp. Stale versions are `409`. Invalid dates and negative
+     amounts are `400`. Thirty previews per session per 10 seconds is `429`.
+
+108. **The optimized lane is omitted when the hypothetical plan is infeasible.** A conditional plan
+     is still returned and has to be described as conditional. There is no repaired lane without a
+     feasible plan. Baseline for an untouched Alex snapshot is the canonical `optimizeFunding`
+     forecast, including the $1,519 savings transfer. The $3,709 figure is that same engine after an
+     eight-day payroll move. Neither number is a constant in the evaluator.
+
+109. **Chart account switching reads server fields only.** `selectForecastAccount` chooses
+     `checkingClosingCents` or `savingsClosingCents` and the matching floor. It does not project.
+     `shouldApplyPreviewResponse` discards a response whose nonce or snapshot version is stale. Both
+     helpers are presentation. They do not import the engine into a second money type.
+
+110. **A purchase change carries `PurchaseDraft`, and `toPurchaseImpactResult` fills
+     `PurchaseImpactResult`.** The change is
+     `{ type: "purchase", purchase: PurchaseDraft, paymentMethod?, cardAccountId? }`.
+     `paymentMethod: "checking"` is the debit path. `credit_card` is the card path. An omitted
+     method does not move cash and sets affordability `insufficient_data` with rejection
+     `payment_method_required`. Draft fields that are not money (amount kind, tax and shipping,
+     confidence) become assumptions or warning codes. They do not change the cents.
+     `toPurchaseImpactResult(impact, requestId)` echoes the draft, copies the evaluator's cents, and
+     parses `purchaseImpactResultSchema`. Forecast rows above 120 are dropped from that payload with
+     warning `forecast_truncated`. `requestId` is not hashed. The function does not write and does
+     not read the clock. `POST /api/purchase-impact` stays `501` (decision 93) until a later phase
+     calls these two functions. This change does not edit `extension/` or `app/api/purchase-impact`.
+
+111. **The scenario lab is a draft and the timeline plots preview rows only.** Controls live in
+     `components/demo/scenario-lab`. The chart lives in `components/demo/timeline`. Both mount from
+     Autopilot and Capital Studio on the live session. The fixture fallback does not call
+     `POST /api/scenario-preview`. The panel starts collapsed, so the nine presenter steps and the
+     stress-test menu are unchanged. Opening it requests a preview. Until that response arrives,
+     Autopilot keeps `CashForecast`. The three-lane chart then replaces that cell. Pixel positions
+     are layout. A payroll delay changes `scenario-funding` (`hypotheticalRaisedCents`) and leaves
+     the stored recommendation on `funding-total`. Reset requests the untouched snapshot again.
+     Activity and Ask do not mount the lab. There is no save control and no purchase slider. The
+     purchase change carries `PurchaseDraft` for the extension agent.
+
+## Explainable strategies and activity replay (X3)
+
+112. **Strategy reason codes are additive, and the plan schema version stays.** `StrategyComparison`
+     and `StrategyCandidateEvaluation` live in `lib/contracts/explainability.ts`. `reasonCodes` is
+     the set `blocked_by_policy`, `insufficient_liquidity`, `settlement_too_late`,
+     `unapproved_credit`, `unfavorable_cost`, `portfolio_risk`, `insufficient_data`. `FundingPlan`
+     is not given a new required field, so `CONTRACT_SCHEMA_VERSION` stays `2026-10-24.1`.
+     `createPlanResponseSchema.comparison` is optional. Existing clients that ignore it still parse.
+     The comparison is not written onto the Convex plan row. The liquidation analysis may include
+     the same object. A comparison that puts `US_EQUITY:NVDA` on an eligible row fails the schema.
+
+113. **Reason codes come from checks the engine already ran.** `compareStrategyCandidates` calls
+     `evaluateFeasibility`, which calls `validateSaleLegs` when the snapshot has asset policies.
+     Liquidation rows map hard violations and soft `POLICY_AVOID_SELLING` warnings. `portfolio_risk`
+     also copies engine risk flags. `unfavorable_cost` is added only when the candidate is feasible
+     and its `estimatedCostCents` is strictly greater than the recommended server total.
+     `portfolio_risk` and `unfavorable_cost` do not by themselves reject a candidate.
+     `settlement_too_late` is kept only when the candidate is already infeasible. A feasible plan
+     drops that code so a passing candidate is not labeled late. `US_EQUITY:NVDA` is forced to
+     `blocked_by_policy` and is never eligible, including when a caller adds a holding the Jordan
+     seed does not have. Cost lines are copied from the server breakdown when they sum to
+     `estimatedCostCents`. Otherwise the line is `{ modeled_cash_cost: estimatedCostCents }`. A null
+     total has an empty breakdown. The screen does not recompute the total.
+
+114. **The eligible list is a window on the existing order, not a new optimizer.** Eligible
+     candidates stay in `optimizeFunding` order, chosen plan first, capped at five.
+     `omittedFeasibleCount` records the feasible rows the cap hid. Those rows are not dumped into
+     `rejected`. Alex's $1,519 and $3,709 identities, Jordan's $170 chosen cost, and the HELOC
+     exclusion are unchanged because `optimizeFunding` is unchanged. When every candidate fails,
+     `headline` is exactly `No feasible strategy under these constraints` and `recommendedId` is
+     null. The preference note states the current tradeoff. It does not claim a universal optimum
+     while risk weights are undefined.
+
+115. **The activity feed reads stored rows and keeps their event names.** `GET /api/activity` pages
+     `listActivitySources`, a read-only Convex query over `auditEvents`, `providerRuns`, slim work
+     items, and slim plan headers. `eventType` stays the stored name (`scenario_injected`,
+     `plans_invalidated`, `plan_stored`, `work_transition`, `work_transition_denied`,
+     `provider_run_started`, `provider_run_finished`, and the other names already written). Titles
+     are labels. "CREAO run completed" is used only when the stored run status is `completed`.
+     "Nessie transfer confirmed" is used only when the provider is Nessie, the operation contains
+     `transfer`, and the status is `completed`. A pending start stays pending. A failed finish stays
+     failed. Delta keys that look like text, email, prompt, secret, token, result, or body are
+     dropped, and string values that look like an email or a secret are dropped. `result.text` is
+     not stored and is not returned. An unknown cursor is `400 INVALID_INPUT`. The default page is
+     40 and the maximum is 100. Events are oldest first, with audit id as the tie break. An
+     `Authorization: Bearer` header is `403` before the cookie is read, using
+     `rejectScopedExtensionBearer` the same way the other non-purchase routes do (decision 91).
+
+116. **Replay is a client-side prefix of a page that was already fetched.**
+     `components/demo/activity/replay.ts` advances a local index. Play, pause, and restart do not
+     call the network. Live mode polls `GET /api/activity` every 8 seconds and stops polling while
+     replay is on. `prefers-reduced-motion` snaps to the last recorded event. The activity query
+     does not write, so opening the feed cannot create the events it displays. The site stays three
+     pages. Presenter mode stays the nine steps in `components/demo/presenter/script.ts`. The
+     explanation and replay panels sit under the existing Autopilot, Capital Studio, and Activity
+     sections. The scenario lab and timeline from decision 111 stay mounted there as well. Neither
+     addition is a presenter click.
+
+117. **Claude may rephrase facts and may not replace the figures.** The strategy panel's rephrase
+     button calls the existing assistant route with the deterministic facts and an instruction not
+     to add a dollar amount, a tax, a ranking, or a reason that is not already in those facts.
+     `MoneyFigure` values stay the server cents. The button is absent when there is no funding plan
+     id. It is not part of activity replay. A stale plan approval still records
+     `work_transition_denied` with `reasonCode` `STALE_VERSION` and `allowed: false`. The stored
+     actor is the user who sent the approve. The feed title is "Gateway denied a stale plan" and the
+     tone is `denied`. An explicit reject records `work_transition` with command `reject`. Reading
+     the feed does not append another audit row.
+
+118. **Funding sales stay gross. The sale comparison stays net of illustrative tax.** `fillSales`
+     in `lib/finance/schedule.ts` sizes a lot with `quantityForProceeds` against gross proceeds and
+     subtracts those proceeds from the remaining cash gap. Illustrative federal tax is a
+     `capital_gains_tax` cost line inside `estimatedCostCents`. It is not subtracted from the gap.
+     Sizing the funding plan to after-tax proceeds would change Jordan's published costs, including
+     the chosen plan's $170. This change does not alter `optimizeFunding`. Alex's $1,519 and $3,709
+     identities do not sell. `rankLiquidationCandidates` already grows quantity until after-tax net
+     covers the need when tax is known, and that search stays separate from the funding plan.
+     `POST /api/portfolio` reports `optimizerFundsNetOfTax: false` and
+     `saleComparisonFundsNetOfTax: true`. The UI says the funding option credits gross proceeds and
+     that tax is already inside the modeled cash cost.
+
+119. **Portfolio breakdown and illustrative tax are an additive surface.**
+     `lib/finance/portfolioTax.ts` summarizes a sale and builds the investable book. It does not
+     add a field to `FundingPlan`, `StrategyComparison`, or `CONTRACT_SCHEMA_VERSION`
+     (`2026-10-24.1`). `POST /api/portfolio` recomputes with the studio knobs and does not store a
+     plan. `POST /api/liquidation` attaches `taxSummary` on each candidate. The strategy explanation
+     renders `TaxSummary` under a cost line only when that server summary's tax equals the line.
+     The FAQ and `/how-built` read `longTermCapitalGainsRate`, `shortTermCapitalGainsRate`, and
+     `longTermHoldingDays` from `DEFAULT_COST_ASSUMPTIONS` at render. Losses offset gains only
+     inside one holding-period bucket. A net loss is not a refund. The copy says the estimate
+     ignores state tax, wash sales, and the person's bracket. Property equity stays out of the
+     allocation. A `public_market_data` observation is the only live Alpaca value label. Sale marks
+     remain the scenario seed.

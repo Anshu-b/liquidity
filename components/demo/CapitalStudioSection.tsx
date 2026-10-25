@@ -10,7 +10,9 @@ import { MoneyFigure } from "@/components/demo/MoneyFigure";
 import { CountUpMoney } from "@/components/motion";
 import { PortfolioBreakdownPanel } from "@/components/demo/portfolio/PortfolioBreakdownPanel";
 import { StrategyComparison } from "@/components/demo/StrategyComparison";
+import { StrategyExplanation } from "@/components/demo/explain";
 import { ValuationBadge } from "@/components/demo/ValuationBadge";
+import { ScenarioLab } from "@/components/demo/scenario-lab/ScenarioLab";
 import { eyebrowClass, panelClass } from "@/components/demo/chrome";
 import type { DemoAction } from "@/components/demo/state/types";
 import type { CapitalModel } from "@/components/demo/view-model/types";
@@ -27,8 +29,10 @@ export function CapitalStudioSection({
   capital,
   dispatch,
   liquidation,
+  scenario = null,
 }: {
   capital: CapitalModel;
+  scenario?: { personaId: DemoPersonaId; snapshotVersion: number } | null;
   dispatch: (action: DemoAction) => void;
   /** Session fields for the modeled sale panel. Omitted only when the screen has no persona. */
   liquidation?: {
@@ -37,7 +41,7 @@ export function CapitalStudioSection({
     netCashNeedCents: number;
   };
 }) {
-  return (
+  const studio = (
     <div className="grid gap-5 lg:grid-cols-[minmax(16rem,0.72fr)_minmax(0,1.4fr)]">
       <AssetPanel assets={capital.assets} />
       <div className="space-y-5">
@@ -135,6 +139,9 @@ export function CapitalStudioSection({
           />
         ) : null}
         <StrategyComparison strategies={capital.strategies} heading="Ways to fund the need" />
+        {capital.explanation ? (
+          <StrategyExplanation comparison={capital.explanation} context={capital.explainContext} />
+        ) : null}
         {capital.guardrails ? (
           <PortfolioGuardrails guardrails={capital.guardrails} dispatch={dispatch} />
         ) : null}
@@ -279,6 +286,17 @@ export function CapitalStudioSection({
           </Button>
         </div>
       </div>
+    </div>
+  );
+  if (!scenario) return studio;
+  return (
+    <div className="space-y-5">
+      <ScenarioLab
+        personaId={scenario.personaId}
+        snapshotVersion={scenario.snapshotVersion}
+        layout="panel"
+      />
+      {studio}
     </div>
   );
 }

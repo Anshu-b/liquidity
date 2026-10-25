@@ -29,6 +29,9 @@ export {
   previousBusinessDay,
 } from "@/lib/finance/dates";
 export { projectDailyBalances } from "@/lib/finance/project";
+export { evaluateScenarioImpact } from "@/lib/finance/scenarioImpact";
+export type { ScenarioSnapshot } from "@/lib/finance/scenarioImpact";
+export { toPurchaseImpactResult } from "@/lib/finance/purchaseImpact";
 export type { ProjectionInput } from "@/lib/finance/project";
 export { evaluateFeasibility } from "@/lib/finance/feasibility";
 export type { FeasibilityResult } from "@/lib/finance/feasibility";
@@ -106,6 +109,11 @@ export { estimatePropertyValue } from "@/lib/finance/valuation";
 export type { Valuation } from "@/lib/finance/valuation";
 export { explanationFacts } from "@/lib/finance/explain";
 export type { ExplanationContext } from "@/lib/finance/explain";
+export {
+  compareStrategyCandidates,
+  explainBlockedSales,
+  explainLiquidationRanking,
+} from "@/lib/finance/strategyComparison";
 export { buildBaseline } from "@/lib/finance/baselines";
 export { assessSafeToSpend } from "@/lib/finance/safeSpend";
 export type { SafeToSpendAssessment } from "@/lib/finance/safeSpend";

@@ -21,6 +21,8 @@ import {
   applyDailyCloseHistory,
   businessDaysBefore,
   getEffectiveAssetRestrictions,
+  explainBlockedSales,
+  explainLiquidationRanking,
   rankLiquidationCandidates,
   summarizeModeledSale,
   type LiquidationMarketObservation,
@@ -135,6 +137,13 @@ export async function POST(request: Request): Promise<Response> {
         warnings: [
           "sales_not_allowed: This persona's policy does not allow investment sales. No sale was modeled.",
         ],
+        comparison: explainBlockedSales(
+          snapshot.holdings.map((holding) => ({
+            instrumentKey: instrumentKeyForHolding(holding),
+            holdingId: holding.id,
+            reasonCode: "SALES_NOT_ALLOWED",
+          })),
+        ),
         holdings: [],
         concentration: null,
         marketHistory: fixtureMarketHistory(
@@ -211,6 +220,7 @@ export async function POST(request: Request): Promise<Response> {
       holdings: ranking.holdings,
       concentration: ranking.concentration,
       marketHistory: marketHistory.view,
+      comparison: explainLiquidationRanking(ranking),
     });
   } catch (error) {
     if (error instanceof FinanceError) {
