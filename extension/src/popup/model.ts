@@ -23,31 +23,37 @@ export interface PopupReview {
   pendingAnalyze: boolean;
 }
 
+/** Retired demo names. Popup copy must not show either word. */
+const RETIRED_PERSONA = /\balex\b|\bjordan\b/i;
+
+const PAIRING_LABELS: Record<string, string> = {
+  alex: "Jeronimo's sample workspace",
+  jeronimo: "Jeronimo's sample workspace",
+  jordan: "Ishayu",
+  ishayu: "Ishayu",
+  custom: "Your situation",
+  judge: "Your situation",
+};
+
 /**
  * Name shown for the paired workspace.
  *
- * @param personaId - Server persona id, such as `alex` or `jeronimo`. Not a dollar amount.
- * @param displayName - Name from the pair response when the server sends one. Null falls back to the id.
- * @returns The display name. A custom id is title-cased. Does not throw.
+ * @param personaId - Server persona id. `alex` and `jordan` stay the seeded ids. Not a dollar amount.
+ * @param displayName - Name from the pair response when the server sends one. A label that says Alex or Jordan is ignored.
+ * @returns Jeronimo's sample workspace, Ishayu, Your situation, or another label that does not use the retired names. Does not throw.
  * Side effects: none.
  */
 export function personaName(personaId: string, displayName?: string | null): string {
   const named = displayName?.trim();
-  if (named) return named;
-  const known: Record<string, string> = {
-    alex: "Alex",
-    jordan: "Ishayu",
-    jeronimo: "Jeronimo",
-    ishayu: "Ishayu",
-    judge: "Judge",
-  };
-  const key = personaId.trim().toLowerCase();
-  const mapped = known[key];
+  if (named && !RETIRED_PERSONA.test(named)) return named;
+  const mapped = PAIRING_LABELS[personaId.trim().toLowerCase()];
   if (mapped) return mapped;
-  return personaId
+  const titled = personaId
     .trim()
     .replace(/[_-]+/g, " ")
     .replace(/\b[a-z]/g, (letter) => letter.toUpperCase());
+  if (!titled || RETIRED_PERSONA.test(titled)) return "Your situation";
+  return titled;
 }
 
 /**
