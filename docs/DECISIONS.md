@@ -1161,7 +1161,7 @@ arithmetic is in `lib/finance/README.md`. No contract type was added.
      header beside Details and Reset. The header switch on the custom sandbox stays. Reset to
      defaults clears the saved edit and plans the preset again, including the name Judge and
      checking of $8,500. The landing illustration shows whole dollars, and its caption says it uses
-     fictional sample numbers. `app/favicon.ico` answers `/favicon.ico`.
+     fictional sample numbers. The tab icon is the text file `app/icon.svg`. See decision 143.
 
 141. **Ishayu's stressed balance chips use the optimizer's sale marks.** `Simulate 25% market drop`
      sends the same `stressMarketDrop: 0.25` the ranking already uses. The Stocks and Crypto chips
@@ -1194,3 +1194,10 @@ arithmetic is in `lib/finance/README.md`. No contract type was added.
      message. Open, the panel is a right-side drawer over a dimmed backdrop. The closed button sits
      above the footer and does not cover Connect, a footer, or a card. Each demo shows one persona
      switch. `devIndicators` is false so the Next.js badge does not cover the demo.
+
+143. **The tab icon is an SVG, and the homepage names three ways in.** `app/icon.svg` is the
+     Liquidity mark: the same chevron as the wordmark, mint on ink. Next emits one
+     `<link rel="icon">` for that file. `app/favicon.ico` is not in the app directory, so the
+     document does not point at `/favicon.ico`. The homepage eyebrow says Try it. The two cards
+     stay. Under them, "Or test your own numbers in the judge sandbox" links to
+     `/demo?studio=custom`.
