@@ -11,13 +11,13 @@ import type {
   FundingAnalysis,
   FundingAnalysisCandidate,
   FundingAnalysisNode,
-  FundingNodeKind,
 } from "@/lib/contracts/fundingAnalysis";
 import {
   formatCents,
   formatScenarioDate,
   publishedCostLines,
 } from "@/components/jeronimo/motion/format";
+import { candidateCostLabel, candidateTitle } from "@/components/jeronimo/state/plainCopy";
 
 /** Visible status of one published candidate. */
 export type ExplainStatus = "chosen" | "costlier" | "feasible" | "rejected";
@@ -101,7 +101,9 @@ const RAW_CODE =
  * Side effects: none.
  */
 export function explainChoice(analysis: FundingAnalysis): ExplainModel {
-  const names = compositionNames(analysis);
+  const names = new Map(
+    analysis.candidates.map((candidate) => [candidate.id, candidateTitle(candidate)]),
+  );
   const chosen = recommended(analysis);
   const alternatives = displayOrder(analysis).map((candidate) =>
     toAlternative(candidate, analysis, names, chosen),
@@ -166,7 +168,7 @@ function toAlternative(
     id: candidate.id,
     name: names.get(candidate.id) ?? "Plan",
     costCents: candidate.costs.totalCents,
-    costLabel: dollarLabel(candidate.costs.totalCents),
+    costLabel: candidateCostLabel(candidate.costs.totalCents, candidate.feasible),
     status,
     statusLabel: STATUS_LABEL[status],
     reason: reasonFor(candidate, analysis, status, chosen),
@@ -493,75 +495,6 @@ function rankedPlans(
   return { id: "ranked", title: "Ranked them", summary, details };
 }
 
-function compositionNames(analysis: FundingAnalysis): Map<string, string> {
-  const base = analysis.candidates.map((candidate) => ({
-    id: candidate.id,
-    name: compositionName(candidate, analysis.nodes),
-  }));
-  const counts = new Map<string, number>();
-  for (const row of base) counts.set(row.name, (counts.get(row.name) ?? 0) + 1);
-  const seen = new Map<string, number>();
-  const names = new Map<string, string>();
-  for (const row of base) {
-    if ((counts.get(row.name) ?? 0) < 2) {
-      names.set(row.id, row.name);
-      continue;
-    }
-    const index = (seen.get(row.name) ?? 0) + 1;
-    seen.set(row.name, index);
-    const candidate = analysis.candidates.find((item) => item.id === row.id);
-    const extra = candidate ? nameSuffix(candidate) : null;
-    names.set(row.id, extra ? `${row.name} (${extra})` : row.name);
-  }
-  return names;
-}
-
-function compositionName(
-  candidate: FundingAnalysisCandidate,
-  nodes: readonly FundingAnalysisNode[],
-): string {
-  const byId = new Map(nodes.map((node) => [node.id, node]));
-  const sources: { label: string; kind: FundingNodeKind }[] = [];
-  const add = (nodeId: string) => {
-    const node = byId.get(nodeId);
-    if (!node) return;
-    if (
-      node.kind === "card" ||
-      node.kind === "purchase" ||
-      node.kind === "statement" ||
-      node.kind === "bill" ||
-      node.kind === "paycheck"
-    ) {
-      return;
-    }
-    const label = speakLabel(node.label);
-    if (sources.some((source) => source.label === label)) return;
-    sources.push({ label, kind: node.kind });
-  };
-  for (const flow of candidate.flows) {
-    if (flow.phase === "later") add(flow.fromNode);
-  }
-  for (const flow of candidate.flows) {
-    if (flow.phase === "checkout") add(flow.fromNode);
-  }
-  if (sources.length === 0) {
-    if (candidate.checkoutMethod === "debit") return "Pay from checking at the register";
-    if (candidate.kind === "cash") return "Checking and savings";
-    return "No funding movement";
-  }
-  const labels = sources.map((source) => source.label);
-  if (sources.every((source) => source.kind === "holding")) {
-    return `Sell ${joinLabels(labels)}`;
-  }
-  return joinLabels(labels);
-}
-
-function nameSuffix(candidate: FundingAnalysisCandidate): string | null {
-  const dates = candidate.flows.map((flow) => flow.date).sort();
-  const date = dates[0];
-  return date ? formatScenarioDate(date) : null;
-}
-
 function protectedSaleNames(
   candidate: FundingAnalysisCandidate,
   analysis: FundingAnalysis,
@@ -658,11 +591,6 @@ function sanitizeSentence(text: string): string | null {
   const first = sentence.split(/(?<=\.)\s/)[0]?.trim() ?? "";
   if (!first || RAW_CODE.test(first)) return null;
   return first;
-}
-
-function dollarLabel(amountCents: number | null): string {
-  if (amountCents === null) return "Not computed";
-  return formatCents(amountCents);
 }
 
 function speakLabel(label: string): string {

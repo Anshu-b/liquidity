@@ -11,6 +11,9 @@ test("explain ranks the engine's plans without raw codes or overlap", async ({ p
   await page.goto("/demo");
   await page.getByTestId("find-plan").click();
   await expect(page.getByTestId("capital-flow")).toBeVisible();
+  await expect(page.getByTestId("reveal-stage")).toContainText("Sell DROP + ORCH");
+  await page.getByTestId("why-not").locator("summary").click();
+  await expect(page.getByTestId("why-not")).toContainText("Sell PEAK");
   await page.getByTestId("stage-explain").click();
   await expect(page.getByTestId("jeronimo-stage")).toHaveAttribute("data-stage", "explain");
 
@@ -34,7 +37,28 @@ test("explain ranks the engine's plans without raw codes or overlap", async ({ p
   const collapsed = await page.getByTestId("explain-stage").innerText();
   expect(collapsed).not.toMatch(RAW);
   expect(collapsed).toContain("NVIDIA");
+  expect(collapsed).toContain("Sell DROP + ORCH");
+  expect(collapsed).toContain("No complete plan");
+  expect(collapsed).not.toContain("Not computed");
   expect(collapsed).toContain("short of your safety cushion");
+
+  const placement = await page.evaluate(() => {
+    const stage = document.querySelector("[data-testid=explain-stage]");
+    const kicker = document.querySelector("[data-testid=explain-kicker]");
+    if (!(stage instanceof HTMLElement) || !(kicker instanceof HTMLElement)) return null;
+    return kicker.getBoundingClientRect().top - stage.getBoundingClientRect().top;
+  });
+  expect(placement).not.toBeNull();
+  expect(placement ?? 99).toBeLessThan(16);
+
+  await page.evaluate(() =>
+    Promise.all(
+      document.getAnimations().map((animation) => animation.finished.catch(() => undefined)),
+    ),
+  );
+  const contrast = await page.evaluate(settledContrast);
+  expect(contrast.failures).toEqual([]);
+  expect(contrast.checked).toBeGreaterThan(8);
 
   const barWidths = await page
     .getByTestId("explain-cost-bar")
@@ -80,6 +104,128 @@ test("explain bars are already drawn when motion is reduced", async ({ page }) =
   expect(painted.animation).toBe("none");
   expect(painted.width).toBeGreaterThan(8);
 });
+
+/**
+ * Contrast of settled Explain text. Alpha is composited over the painted background.
+ * A failure is text below WCAG AA for its size, or an ancestor still fading.
+ * Helpers stay inside this function because Playwright sends only this body to the page.
+ */
+function settledContrast() {
+  function parseColor(value: string): [number, number, number, number] | null {
+    const match = value.match(/rgba?\(([^)]+)\)/);
+    if (match?.[1]) {
+      const parts = match[1]
+        .split(/[,\s/]+/)
+        .filter(Boolean)
+        .map(Number);
+      const [red, green, blue, alpha] = parts;
+      if (red === undefined || green === undefined || blue === undefined) return null;
+      return [red, green, blue, alpha ?? 1];
+    }
+    const modern = value.match(
+      /color\(\s*srgb\s+([0-9.]+)\s+([0-9.]+)\s+([0-9.]+)(?:\s*\/\s*([0-9.]+))?/,
+    );
+    if (!modern) return null;
+    const scale = (channel: string) => {
+      const amount = Number(channel);
+      return amount <= 1 ? Math.round(amount * 255) : Math.round(amount);
+    };
+    return [
+      scale(modern[1] ?? "0"),
+      scale(modern[2] ?? "0"),
+      scale(modern[3] ?? "0"),
+      Number(modern[4] ?? 1),
+    ];
+  }
+
+  function composite(
+    color: [number, number, number, number] | null,
+    background: [number, number, number],
+  ): [number, number, number] {
+    if (!color) return background;
+    const alpha = color[3];
+    return [
+      color[0] * alpha + background[0] * (1 - alpha),
+      color[1] * alpha + background[1] * (1 - alpha),
+      color[2] * alpha + background[2] * (1 - alpha),
+    ];
+  }
+
+  function backgroundOf(element: HTMLElement): [number, number, number] {
+    const layers: [number, number, number, number][] = [];
+    let node: HTMLElement | null = element;
+    while (node) {
+      const parsed = parseColor(getComputedStyle(node).backgroundColor);
+      if (parsed && parsed[3] > 0) layers.push(parsed);
+      if (parsed && parsed[3] > 0.99) break;
+      node = node.parentElement;
+    }
+    let painted: [number, number, number] = [246, 247, 242];
+    for (let index = layers.length - 1; index >= 0; index -= 1) {
+      const layer = layers[index];
+      if (!layer) continue;
+      painted = composite(layer, painted);
+    }
+    return painted;
+  }
+
+  function contrast(
+    foreground: [number, number, number],
+    background: [number, number, number],
+  ): number {
+    const light = (channel: number) => {
+      const value = channel / 255;
+      return value <= 0.03928 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
+    };
+    const luminance = (rgb: [number, number, number]) =>
+      0.2126 * light(rgb[0]) + 0.7152 * light(rgb[1]) + 0.0722 * light(rgb[2]);
+    const a = luminance(foreground);
+    const b = luminance(background);
+    const [high, low] = a > b ? [a, b] : [b, a];
+    return (high + 0.05) / (low + 0.05);
+  }
+
+  const root = document.querySelector("[data-testid=explain-stage]");
+  if (!(root instanceof HTMLElement)) return { checked: 0, failures: ["missing explain stage"] };
+  const failures: string[] = [];
+  let checked = 0;
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_ELEMENT);
+  let current = walker.nextNode();
+  while (current) {
+    const element = current as HTMLElement;
+    current = walker.nextNode();
+    if (!(element instanceof HTMLElement)) continue;
+    if (element.closest(".sr-only")) continue;
+    const text = (element.innerText ?? "").trim();
+    if (!text) continue;
+    const childWithText = [...element.children].some(
+      (child) => child instanceof HTMLElement && (child.innerText ?? "").trim().length > 0,
+    );
+    if (childWithText) continue;
+    checked += 1;
+    let opacity = 1;
+    let node: HTMLElement | null = element;
+    while (node) {
+      opacity *= Number(getComputedStyle(node).opacity);
+      node = node.parentElement;
+    }
+    if (opacity < 0.99) {
+      failures.push(`${text.slice(0, 40)} opacity ${opacity.toFixed(2)}`);
+      continue;
+    }
+    const style = getComputedStyle(element);
+    const bg = backgroundOf(element);
+    const fg = composite(parseColor(style.color), bg);
+    const ratio = contrast(fg, bg);
+    const size = Number.parseFloat(style.fontSize);
+    const bold = Number.parseInt(style.fontWeight, 10) >= 700;
+    const minimum = size >= 24 || (bold && size >= 18.66) ? 3 : 4.5;
+    if (ratio < minimum) {
+      failures.push(`${text.slice(0, 48)} ${ratio.toFixed(2)} ${style.color}`);
+    }
+  }
+  return { checked, failures: failures.slice(0, 8) };
+}
 
 /**
  * Bounding boxes of visible text inside the Jeronimo shell.

@@ -14,6 +14,7 @@ import { WorkflowStory } from "@/components/landing/WorkflowStory";
 import { formatAnnualRate, formatShortDate } from "@/components/landing/format";
 import { illustrativeTaxFacts, taxAdviceAnswer } from "@/app/illustrativeTaxCopy";
 import { alexOracle, alexPersona, jordanOracle } from "@/lib/demo";
+import { JERONIMO_PURCHASE_CENTS, jeronimoPersona } from "@/lib/demo/jeronimo/fixture";
 
 export const metadata: Metadata = {
   title: "The smartest money is the money you don't have to move",
@@ -31,8 +32,12 @@ export default function HomePage() {
   const checking = alexPersona.accounts.find((account) => account.id === "alex-checking");
   const savings = alexPersona.accounts.find((account) => account.id === "alex-savings");
   const card = alexPersona.obligations.find((item) => item.id === "alex-card-statement");
+  const invested = jeronimoPersona.accounts.find((account) => account.id === "jeronimo-brokerage");
   if (!checking?.balanceCents || !savings?.balanceCents || !card) {
     throw new Error("Alex fixture is missing the balances the landing illustration quotes.");
+  }
+  if (!invested?.marketValueCents) {
+    throw new Error("Jeronimo fixture is missing the invested balance the landing card quotes.");
   }
 
   return (
@@ -50,10 +55,8 @@ export default function HomePage() {
       <WorkflowStory />
       <ScenarioCards
         facts={{
-          onTimeCents: alexOracle.onTimePayroll.netSavingsContributionCents,
-          delayedCents: alexOracle.delayedPayroll.netSavingsContributionCents,
-          paycheckFrom: formatShortDate(alexOracle.onTimePayroll.paycheckDate),
-          paycheckTo: formatShortDate(alexOracle.delayedPayroll.shiftedExpectedOn),
+          portfolioCents: invested.marketValueCents,
+          purchaseCents: JERONIMO_PURCHASE_CENTS,
           needCents: jordanOracle.needCents,
           horizonDays: jordanOracle.horizonDays,
           aprLabel: formatAnnualRate(jordanOracle.sbloc.apr),

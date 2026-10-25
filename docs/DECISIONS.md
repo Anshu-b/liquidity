@@ -1057,15 +1057,30 @@ arithmetic is in `lib/finance/README.md`. No contract type was added.
      `/demo?persona=jordan` and `/demo?studio=jordan` stay Capital Studio. `/demo?present=1` still
      walks Jeronimo's stages with the arrow keys. `/demo?persona=alex` and `/demo?presenter=1`
      render that same Jeronimo screen. They do not 404. The Jeronimo header no longer links to Alex
-     or a Presentation control. The Capital Studio link remains; decision 136 renames its label. The
+     or a Presentation control. The Capital Studio link remains; decision 137 renames its label. The
      Alex and Jordan seeds and the $1,519 / $3,709 identities stay. The Capital Studio modeled cost
-     is retuned in decision 136. `/how-built`, the landing illustration, the extension, pairing, and
+     is retuned in decision 137. `/how-built`, the landing illustration, the extension, pairing, and
      the CREAO recovery routes stay. The screen that painted Autopilot, the presenter rail, and the
      fixture fallback for that shell is gone. Capital Studio still imports the scenario lab and the
      portfolio-guardrail modules, so those files stay. The standalone studio route does not pass
      them today.
 
-136. **Ishayu's tuition seed makes the securities line the cheapest funded plan.** The display name
+136. **Extension pairing stays a code shown on the demo.** The popup says to choose **Connect Chrome
+     extension** on the Liquidity demo. That control is `ExtensionConnect`. Jeronimo's footer mounts
+     it with `screen="jeronimo"`. Capital Studio's header mounts it with `screen="jordan"`, and the
+     same prop accepts `ishayu`. A sandbox can mount it with `screen="custom"`. The click posts
+     `{ screen }` to `POST /api/extension/pair/start`. The server opens the mapped seed and sets the
+     demo cookie. `alex` and `jordan` use their own seeds. Jeronimo has no session seed. The closest
+     seeded session is Alex: checking, savings, a card, and a brokerage, rather than Jordan's
+     $40,000 studio. Ishayu has no seed, so the code is Jordan's Capital Studio workspace. The
+     custom sandbox has no seed yet, so the code is Alex's purchase-preview workspace. The popover
+     shows the code, the expiry, Copy code, and names the screen when it differs from the workspace.
+     The extension still exchanges the code at `POST /api/extension/pair/complete`. The site never
+     receives the bearer token. A body with no `screen` still requires the demo cookie. The homepage
+     Jeronimo card links to `/demo`. The Capital Studio card links to `/demo?studio=jordan`. Neither
+     card says Autopilot. `/how-built` had no link to the retired routes, so its copy is unchanged.
+
+137. **Ishayu's tuition seed makes the securities line the cheapest funded plan.** The display name
      is Ishayu. The seed id stays `jordan`. `?persona=ishayu` and `?studio=ishayu` open Capital
      Studio. `?persona=jordan` and `?studio=jordan` are aliases and render the same screen. Checking
      and savings floors equal the balances, so spendable cash above reserves is $0. Savings APY is
@@ -1083,4 +1098,5 @@ arithmetic is in `lib/finance/README.md`. No contract type was added.
      recommendation to the line, because lot A's stressed tax is $3,520.00. The plan status stays
      `needs_approval`. Nothing in this decision calls the tuition paid or the line safe.
      `costOracle` stays null. No contract field was added. The Jeronimo header link reads Ishayu and
-     points at `?persona=ishayu`.
+     points at `?persona=ishayu`. `/how-built` names Ishayu on the Capital Studio route. The deleted
+     architecture diagram, boundaries, formula card, and sponsor matrix stay deleted.

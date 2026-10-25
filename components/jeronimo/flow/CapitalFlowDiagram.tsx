@@ -21,6 +21,7 @@ import {
 } from "@/components/jeronimo/flow/layout";
 import type { FlowSelection, PlacedFlow, PlacedNode } from "@/components/jeronimo/flow/layout";
 import { formatCents, formatScenarioDate, phaseLabel } from "@/components/jeronimo/motion/format";
+import { candidateTitle } from "@/components/jeronimo/state/plainCopy";
 import { DURATION, motionSeconds } from "@/components/jeronimo/motion/tokens";
 import { diagramMessage, resolveCandidate } from "@/components/jeronimo/motion/truth";
 import { usePrefersReducedMotion } from "@/components/jeronimo/motion/usePrefersReducedMotion";
@@ -177,7 +178,7 @@ export function CapitalFlowDiagram({
         <h2 id={headingId} className="mt-1 text-lg font-semibold tracking-tight">
           Where the money moves
         </h2>
-        {candidate?.label ? <p className="mt-1 text-sm text-ink">{candidate.label}</p> : null}
+        {candidate ? <p className="mt-1 text-sm text-ink">{candidateTitle(candidate)}</p> : null}
         <p className="mt-1 text-sm text-muted">{diagramMessage(layout.tone)}</p>
         {layout.tone === "infeasible"
           ? (candidate

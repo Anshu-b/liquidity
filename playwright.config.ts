@@ -26,6 +26,7 @@ export default defineConfig({
       ...process.env,
       LIQUIDITY_CONVEX_DRIVER: "memory",
       LIQUIDITY_PROVIDER_MODE: "fixture",
+      LIQUIDITY_EXTENSION_ORIGINS: "chrome-extension://dbiapegagmglnolinhecelcjklpobnkj",
     },
   },
   projects: [

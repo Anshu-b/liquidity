@@ -1,7 +1,14 @@
 /**
  * Jordan's Capital Studio at laptop size. No provider is contacted.
  */
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
+
+/** The Next.js dev indicator is not part of the demo. */
+async function hideDevIndicator(page: Page): Promise<void> {
+  await page.addStyleTag({
+    content: "nextjs-portal { display: none !important; }",
+  });
+}
 
 test("strategy selection morphs the funding diagram", async ({ page }) => {
   test.setTimeout(60_000);
@@ -177,6 +184,7 @@ test("one click applies the 25% drop and shows the reranked mix", async ({ page 
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/demo?studio=jordan");
   await expect(page.getByText("$1,873.97").first()).toBeVisible({ timeout: 30_000 });
+  await hideDevIndicator(page);
   await page.screenshot({
     path: "/opt/cursor/artifacts/screenshots/ishayu-tuition-default.png",
   });
@@ -192,6 +200,7 @@ test("one click applies the 25% drop and shows the reranked mix", async ({ page 
   await expect(page.getByRole("radio", { name: /Cash and a stock lot/ })).toBeChecked();
   await expect(page.getByRole("radio", { name: /Cash and a stock lot/ })).toContainText("$0.00");
   await expect(page.getByTestId("funding-diagram")).toHaveAttribute("data-funded", "true");
+  await hideDevIndicator(page);
   await page.screenshot({
     path: "/opt/cursor/artifacts/screenshots/ishayu-tuition-stress.png",
   });
