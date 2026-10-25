@@ -7,6 +7,7 @@
  * excluded. Property equity is excluded. A source listing is not yet a plan.
  */
 import type { ExcludedInstrument } from "@/lib/contracts";
+import { getEffectiveAssetRestrictions } from "@/lib/finance/assetPolicyRules";
 import { ASSUMPTION_IDS } from "@/lib/finance/assumptions";
 import { listDrawableLines, listSellableLots } from "@/lib/finance/positions";
 import {
@@ -155,6 +156,18 @@ export function enumerateFundingSources(snapshot: ProjectionInput): FundingSourc
     }
   }
 
+  if (normalized.assetPolicies.length > 0) {
+    const restrictions = getEffectiveAssetRestrictions(normalized, normalized.assetPolicies);
+    for (const row of restrictions.holdings) {
+      if (!row.excludeFromNewCollateral) continue;
+      excluded.push({
+        id: row.holdingId,
+        reason: row.alreadyPledged
+          ? `${row.instrumentKey} is protected from sale. It is already pledged, so a lender may still liquidate it. It is not offered as new collateral.`
+          : `${row.instrumentKey} is protected and is excluded from new collateral proposals.`,
+      });
+    }
+  }
   for (const facility of normalized.hypotheticalFacilities) {
     excluded.push({
       id: facility.id,

@@ -21,26 +21,24 @@ No other planner reads these modules. `optimizeFunding` does not call them.
 
 ## Restriction input
 
-Until asset-policy types are exported, the ranker takes `restrictions` instead of `policies`. Swap
-the parameter for that export later. Map these fields and drop the rest:
+`restrictions` is the plain `EffectiveAssetRestrictions` object from
+`getEffectiveAssetRestrictions(snapshot, policies)`. The ranker does not merge policies and does not
+re-rank `ASSET_RULE_PRECEDENCE`. `applyHoldingCaps` shrinks lots to `groupMaxUnitsSellable`.
+`validateSaleLegs` then checks the chosen quantities against the same `policies` array. An empty
+policy list accepts every leg.
 
-| Field           | Role                                                                      |
-| --------------- | ------------------------------------------------------------------------- |
-| `instrumentKey` | Canonical id. `US_EQUITY:SYMBOL`, `US_BOND:SYMBOL`, or `CRYPTO:BASE/USD`. |
-| `symbol`        | Used only when `instrumentKey` is omitted. Match is case-insensitive.     |
-| `holdingId`     | Optional scope.                                                           |
-| `accountId`     | Optional scope.                                                           |
-| `rule`          | `never_sell`, `min_units_held`, `approval_required`, or `avoid_selling`.  |
-| `minUnitsHeld`  | Decimal string. Required for `min_units_held`.                            |
-| `enabled`       | Omitted means on.                                                         |
+`canonicalInstrumentKey` builds `US_EQUITY:SYMBOL`, `US_BOND:SYMBOL`, or `CRYPTO:BASE/USD`. A crypto
+symbol without a slash becomes `BASE/USD`.
 
-There is no `sessionId`. The HTTP route does not store the row. A row with neither key nor symbol
-matches nothing. `never_sell` blocks every matched holding. Otherwise the largest `min_units_held`
-is reserved. `avoid_selling` and `approval_required` are warnings. Bundles that trip `avoid_selling`
-sort after bundles that do not. Disabled rows are ignored.
+`policies` is required next to `restrictions` so the leg check sees the same rows that produced the
+caps. `LIQUIDITY_ENABLE_ASSET_POLICIES=false` drops saved policies before that call. The comparison
+screen can still send a request-only filter. The route turns that filter into an `AssetPolicy` for
+the analysis and does not store it. That filter still applies when the flag is off.
 
-`instrumentKeyForHolding` builds the canonical key from a holding. Crypto symbols without a slash
-become `CRYPTO:SYMBOL/USD`.
+`avoid_selling` and `approval_required` are warnings (`POLICY_AVOID_SELLING`,
+`POLICY_APPROVAL_REQUIRED`). Bundles that carry `POLICY_AVOID_SELLING` sort after bundles that do
+not. `never_sell` and a breached floor are hard (`POLICY_ASSET_PROTECTED`, `POLICY_MIN_HOLDING`). A
+null cap is not sold.
 
 ## Inputs and outputs
 
@@ -52,7 +50,7 @@ Rates are decimals (`0.15` is 15%).
 
 Required input:
 
-- `snapshotVersion`, `holdings`, `restrictions`, `marketObservations`
+- `snapshotVersion`, `holdings`, `restrictions`, `policies`, `marketObservations`
 - `netCashNeedCents` (positive integer)
 - `cashNeededOn`, `asOfDate`
 - `taxAssumptions.federalLongTermRate`, `federalShortTermRate`, `stateRate`
@@ -80,8 +78,8 @@ hard violation, tax and net are known, and net proceeds cover the need.
 `marketEvidenceStatus` is `scenario_only`, `partial`, or `unavailable`. It is never `verified`.
 
 Throws `FinanceError` for a bad amount, date, price, quantity, duplicate lot, inconsistent lot
-totals, overlapping pledge, bad restriction, or bad ratio. An infeasible book returns candidates or
-an empty list. It does not throw.
+totals, overlapping pledge, or bad ratio. An infeasible book returns candidates or an empty list. It
+does not throw.
 
 ## Pipeline
 
@@ -89,8 +87,9 @@ an empty list. It does not throw.
    duplicate lot id, lot quantities that do not sum to the holding, and a pledge larger than the
    holding. A stored market value that differs from units times the unit price by more than one cent
    is a warning. The unit price is the one that is used.
-2. **Restrictions.** Apply the rules above. Retained and pledged units are taken from lots in
-   `acquiredOn` order, then lot id.
+2. **Caps.** Reserve a known pledge from the oldest lots. Pass the remainder through
+   `applyHoldingCaps` in newest-lot-first order, so a floor stays on the older lots. Then run
+   `validateSaleLegs` on each bundle.
 3. **Price.** Use the latest fixture observation for the key. A stale row can take
    `staleHaircutRatio`. If no observation is usable, use the holding's unit price and mark the
    source `holding_mark`. Still fixture. Never invent a vendor quote.
@@ -228,8 +227,10 @@ keeps the due date.
 
 - `collateralPledged: true` with no pledge row, or a pledge row that omits `pledgedUnits`, excludes
   the holding. Reason `PLEDGED_NO_BREAKDOWN`. No lot from that holding appears in a bundle.
-- A numeric `pledgedUnits` is reserved even when those units sit on the oldest lots. The sale cannot
-  exceed what remains. `min_units_held` is reserved the same way, after the pledge.
+- A numeric `pledgedUnits` is reserved from the oldest lots before `applyHoldingCaps`. A pledged
+  holding with no confirmed policy would otherwise have a zero unencumbered cap. That blanket zero
+  is replaced with the unpledged remainder. A confirmed `never_sell` or `min_units_held` cap is not
+  lifted. `min_units_held` is applied by `applyHoldingCaps`, not by a second precedence sort.
 - After the sale, each collateral line sums the remaining marks of its listed holdings. Crypto is
   skipped. A `marketDrop` of `0.25` multiplies that sum by `0.75` with `applyRatioFloor`. Capacity
   is `floor(maxLtv × stressed collateral)`. Outstanding balance above capacity adds
@@ -257,7 +258,9 @@ Request:
 
 `401` when the cookie is missing. `400` for a bad body or an engine validation error. `409` when
 `expectedSnapshotVersion` is stale. The handler does not answer `502` for this offline analysis,
-because it does not call a provider.
+because it does not call a provider. Saved policies are included only when
+`LIQUIDITY_ENABLE_ASSET_POLICIES` is not `false`. The `restrictions` array in the body is an
+analysis filter, not a saved policy.
 
 The response includes `simulated: true`, `priceProvenance: "fixture"`, `marketDataStatus`, the
 candidates, exclusions, warnings, holding summaries, the funding deadline, and the assumptions that

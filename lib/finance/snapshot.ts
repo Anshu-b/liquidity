@@ -102,6 +102,7 @@ export function normalizeSnapshot(
     policy,
     transactions: input.transactions,
     holdings: input.holdings ?? [],
+    assetPolicies: input.assetPolicies ?? [],
     properties: input.properties ?? [],
     hypotheticalFacilities: input.hypotheticalFacilities ?? [],
     obligationIds: [...selected],

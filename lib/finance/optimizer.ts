@@ -127,6 +127,12 @@ function compareDrafts(left: DraftedPlan, right: DraftedPlan): number {
   if (coverage !== 0) {
     return coverage;
   }
+  const preference =
+    Number(left.plan.riskFlags.includes("asset_policy_avoided")) -
+    Number(right.plan.riskFlags.includes("asset_policy_avoided"));
+  if (preference !== 0) {
+    return preference;
+  }
   const leftCost = left.plan.estimatedCostCents;
   const rightCost = right.plan.estimatedCostCents;
   if (leftCost === null && rightCost !== null) {

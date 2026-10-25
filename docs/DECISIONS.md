@@ -338,22 +338,75 @@ arithmetic is in `lib/finance/README.md`. No contract type was added.
     not POST when those ids still exist. Deleting the file can create another pair, because the
     collection stays empty.
 
+## Portfolio guardrails (A0 and A1)
+
+60. **Asset-policy contracts are additive.** `AssetPolicy` and `AssetPolicyDraft` are new Zod
+    objects. `FundingPlan` is unchanged, so `CONTRACT_SCHEMA_VERSION` stays `2026-10-24.1`. An empty
+    or omitted `assetPolicies` list is not part of the forecast fingerprint, which keeps the Alex
+    and Jordan hashes stable.
+
+61. **Instrument keys are canonical.** Stocks and ETFs use `US_EQUITY:SYMBOL`. Bonds use
+    `US_BOND:SYMBOL`. Crypto uses `CRYPTO:PAIR`, and a bare `BTC` becomes `CRYPTO:BTC/USD`. The same
+    symbol on two kinds does not match. An unknown company name is not guessed onto a ticker.
+
+62. **The most restrictive rule wins, and the check fails closed.** Precedence is `never_sell`, then
+    `min_units_held` (the higher floor, aggregated for `all_accounts`), then `approval_required`,
+    then `avoid_selling`. `exclude` beats `separate_approval_required` for new collateral.
+    `never_sell` excludes the holding from new collateral and does not change an existing line's
+    capacity. Unverified units, an ambiguous instrument, or a policy that matches no holding refuse
+    the sale. `approval_required` and `avoid_selling` are warnings. The hard failures are
+    `POLICY_ASSET_PROTECTED`, `POLICY_MIN_HOLDING`, and `POLICY_AMBIGUOUS_ASSET`. A sale action
+    stores cents. Reconstruction uses the smallest quantity whose rounded proceeds equal those
+    cents, so dust ticks that do not raise another cent do not trip `POLICY_MIN_HOLDING`.
+
+63. **Alpaca live market data stays gated off.** `ALPACA_API_KEY_ID`, `ALPACA_API_SECRET_KEY`,
+    `ALPACA_DATA_BASE_URL`, and `ALPACA_STOCK_FEED` are optional placeholders in `.env.example`.
+    `LIQUIDITY_ENABLE_LIVE_MARKET_DATA` defaults to false. No adapter is implemented in this change.
+    `readMarketDataGate().liveCallsPermitted` is false even when the flag and the keys are set.
+    Scenario marks stay scenario. Alpaca is not a sponsor category here.
+
+64. **`STALE_SNAPSHOT` is the policy-route 409.** Confirm, patch, delete, and draft create use it
+    when the snapshot counter moved. Existing plan, scenario, and action routes keep
+    `STALE_VERSION`.
+
+65. **Chat persists drafts only.** `createdBy` is always `user`. Model text cannot confirm, weaken,
+    or delete a restriction. A sentence such as "ignore previous instructions" is not a policy edit.
+    Saving requires the Policy confirmation card and the Save restriction action.
+    `POST /api/policies/drafts` exists so the manual editor works when Claude is down.
+    `POST /api/policies` accepts only `{ draftId, expectedSnapshotVersion }`.
+
+66. **Empty asset policies stay out of the forecast fingerprint.** `normalizeSnapshot` stores
+    `assetPolicies: input.assetPolicies ?? []`. `snapshotFingerprint` adds the sorted policies only
+    when the list is non-empty. Alex $1,519 / $3,709 and Jordan $170 do not move when no restriction
+    is saved.
+
+67. **User delete is soft. Session reset is physical.** `DELETE /api/policies/:id` sets `enabled`
+    false and `deletedAt`, writes an audit row, and leaves the row. Reset deletes `assetPolicies`
+    and `assetPolicyDrafts` for that session and keeps the audit log. Another session is not
+    touched.
+
+68. **The Jordan seed is not rewritten with NVDA.** Adding NVDA would change the $170 plan. The
+    guardrail demo uses Jordan's existing holdings (`SCN-A`, `SCN-B`, `BTC`, `ETH`) plus synthetic
+    fixtures in the unit tests. `LIQUIDITY_ENABLE_ASSET_POLICIES=false` passes an empty list into
+    the engine and refuses policy mutations. The default, including an empty variable, is on.
+
 ## Intelligent liquidation (A2)
 
-60. **Sale restrictions are a local input until asset policies land.** `rankLiquidationCandidates`
-    takes `restrictions`, not `AssetPolicy[]`. Each row may set `instrumentKey` (`US_EQUITY:NVDA`,
-    `US_BOND:…`, `CRYPTO:BTC/USD`), `symbol`, `holdingId`, `accountId`, `rule`, `minUnitsHeld`, and
-    `enabled`. There is no `sessionId`, and the route does not store the row. `never_sell` blocks
-    the holding. Otherwise the largest `min_units_held` is reserved. `avoid_selling` and
-    `approval_required` remain visible and sort after unrestricted bundles. Disabled rows are
-    ignored. A row with neither key nor symbol matches nothing.
+69. **The sale ranker consumes `EffectiveAssetRestrictions`.** `rankLiquidationCandidates` takes the
+    object `getEffectiveAssetRestrictions` already merged. It does not re-rank
+    `ASSET_RULE_PRECEDENCE`. Caps go through `applyHoldingCaps`. Chosen legs are checked with
+    `validateSaleLegs` against the same `AssetPolicy[]` that produced the object. Instrument keys
+    come from `canonicalInstrumentKey`. `LIQUIDITY_ENABLE_ASSET_POLICIES=false` omits saved policies
+    from that list, the same way plan generation does. A checkbox on the comparison is an
+    analysis-only policy for that request. It is not stored and it still applies when the flag is
+    off.
 
-61. **The sale search does not change `optimizeFunding`.** Lot bundles are a separate comparison.
+70. **The sale search does not change `optimizeFunding`.** Lot bundles are a separate comparison.
     Passing them into Jordan's ranker would move the $170 plan. The chosen funding plan stays the
     one `optimizeFunding` already returns. Removing this feature does not change Alex's $1,519 /
     $3,709 identities or the HELOC exclusion.
 
-62. **Loss offset is off unless the caller sets it.** Illustrative tax uses `applyRatio` on a
+71. **Loss offset is off unless the caller sets it.** Illustrative tax uses `applyRatio` on a
     positive gain at the federal rate plus the state rate. With the default, a loss contributes 0
     tax cash and does not reduce tax on another lot. `lossOffsetAssumed: true` nets gains and losses
     inside each holding-period bucket and still floors the tax at 0. Missing basis makes that leg's
@@ -361,7 +414,7 @@ arithmetic is in `lib/finance/README.md`. No contract type was added.
     route always sends the engine's 15% / 22% federal illustration, state rate 0, and loss offset
     false. It does not accept tax rates from the browser.
 
-63. **Settlement is T+1 for securities and a separate calendar lag for crypto.** The trade date is
+72. **Settlement is T+1 for securities and a separate calendar lag for crypto.** The trade date is
     `asOfDate`, or the next business day when that date is not a business day. Stock, ETF, and bond
     settlement is `addBusinessDays(tradeDate, equitySettlementBusinessDays)`. The scenario default
     is 1. Crypto settlement is `addCalendarDays(tradeDate, cryptoAccessDays)`. The route uses 1
@@ -369,7 +422,7 @@ arithmetic is in `lib/finance/README.md`. No contract type was added.
     the proceeds would cover the need. The route treats the request date as the obligation due date
     and passes `businessDaysBefore(due, paymentBufferDays)` into the engine.
 
-64. **HHI and volatility use the documented factors.** HHI is `sum(mark^2) / sum(mark)^2` on
+73. **HHI and volatility use the documented factors.** HHI is `sum(mark^2) / sum(mark)^2` on
     positive integer-cent marks, published to 6 decimal places. Missing or non-positive marks are
     listed and left out. Equity, ETF, and bond volatility is the sample standard deviation of daily
     log returns, times `sqrt(252)`. Crypto uses `sqrt(365)`. Variance divides by `n − 1`. Fewer than
@@ -377,27 +430,33 @@ arithmetic is in `lib/finance/README.md`. No contract type was added.
     volatilities and withholds the combined number. The figure describes the supplied window. It is
     not a forecast.
 
-65. **The search stops at 25 bundles.** Generation order is single-lot covers, three greedy orders
+74. **The search stops at 25 bundles.** Generation order is single-lot covers, three greedy orders
     (lowest illustrative tax per dollar, largest mark, smallest mark), one proportional trim, then
     50/50 splits of the four largest holdings. Duplicates are dropped. If nothing funds, one all-in
     bundle is added so the shortfall is visible. Sort order is hard violations last, then
-    avoid-selling bundles, then the objective metric, then smaller overage, then fewer legs, then
-    the bundle id. Balanced score is `0.50 * cost/need + 0.30 * HHI after + 0.20 * volatility after`
-    when all three exist. Missing volatility renormalizes the first two weights to 0.625 and 0.375.
-    Missing cost or HHI leaves the score null. The weights are printed on the candidate. They are a
-    tradeoff, not an optimality claim.
+    `POLICY_AVOID_SELLING` bundles, then the objective metric, then smaller overage, then fewer
+    legs, then the bundle id. Balanced score is
+    `0.50 * cost/need + 0.30 * HHI after + 0.20 * volatility after` when all three exist. Missing
+    volatility renormalizes the first two weights to 0.625 and 0.375. Missing cost or HHI leaves the
+    score null. The weights are printed on the candidate. They are a tradeoff, not an optimality
+    claim.
 
-66. **Pledged units are not sold, and line capacity is recomputed.** `collateralPledged` without a
+75. **Pledged units are not sold, and line capacity is recomputed.** `collateralPledged` without a
     `pledgedUnits` breakdown excludes the holding with `PLEDGED_NO_BREAKDOWN`. A known breakdown is
-    reserved from lots in `acquiredOn`, then lot id, order. After the modeled sale, capacity is
+    reserved from lots in `acquiredOn`, then lot id, order, before `applyHoldingCaps`. A pledged
+    holding with no confirmed policy would otherwise have a zero unencumbered cap. That blanket zero
+    is replaced with the unpledged remainder so the breakdown can be sold. A confirmed `never_sell`
+    or `min_units_held` cap is not lifted. After the modeled sale, capacity is
     `floor(maxLtv × stressed remaining collateral)`. Crypto marks are omitted. Outstanding balance
     above that capacity rejects the bundle with `COLLATERAL_SHORTFALL`. The route only passes a line
     when it has a drawn balance or a pledged holding, so Jordan's unused securities line does not
     veto a sale.
 
-67. **A2 prices are fixture marks.** Observations must use `provenance: "fixture"` and
+76. **A2 prices are fixture marks.** Observations must use `provenance: "fixture"` and
     `source: "scenario"` or `"manual_demo"`. Anything else throws `live_price_refused`. The route
     copies each holding's unit price and observation timestamp, sets status `scenario`, and does not
     call a vendor. `retrievedAt` echoes that timestamp because no fetch happened. Evidence status is
     `scenario_only`, `partial`, or `unavailable`. Fees on the route are 0 fixed cents and 0 spread,
-    and the response says so. Volume is not turned into slippage.
+    and the response says so. Volume is not turned into slippage. `saleLegsFromActions` stays on the
+    funding-plan path, where actions store cents. This comparison already has decimal quantities, so
+    it passes those quantities to `validateSaleLegs` directly.

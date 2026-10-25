@@ -33,6 +33,20 @@ const VARIABLES: { name: string; sponsor: boolean; purpose: string }[] = [
   { name: "APP_BASE_URL", sponsor: false, purpose: "Public app origin" },
   { name: "DEMO_SESSION_SECRET", sponsor: true, purpose: "Demo cookie signing secret" },
   { name: "MARKET_DATA_API_KEY", sponsor: false, purpose: "Optional market data key" },
+  { name: "ALPACA_API_KEY_ID", sponsor: false, purpose: "Alpaca market data key id" },
+  { name: "ALPACA_API_SECRET_KEY", sponsor: false, purpose: "Alpaca market data secret" },
+  { name: "ALPACA_DATA_BASE_URL", sponsor: false, purpose: "Alpaca data API origin" },
+  { name: "ALPACA_STOCK_FEED", sponsor: false, purpose: "Alpaca stock feed name" },
+  {
+    name: "LIQUIDITY_ENABLE_LIVE_MARKET_DATA",
+    sponsor: false,
+    purpose: "Live market data flag, default off",
+  },
+  {
+    name: "LIQUIDITY_ENABLE_ASSET_POLICIES",
+    sponsor: false,
+    purpose: "Asset policy flag, empty means on",
+  },
   { name: "VERCEL_ORG_ID", sponsor: false, purpose: "Vercel org id, deploy plan only" },
   { name: "VERCEL_PROJECT_ID", sponsor: false, purpose: "Vercel project id, deploy plan only" },
 ];

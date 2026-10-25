@@ -7,12 +7,21 @@
  */
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { cents, isoDate, type Holding, type HoldingKind } from "@/lib/contracts";
+import {
+  assetPolicySchema,
+  cents,
+  isoDate,
+  type AssetPolicy,
+  type Holding,
+  type HoldingKind,
+} from "@/lib/contracts";
 import { parseQuantity, proceedsForQuantity } from "@/lib/finance/decimal";
 import {
+  ASSET_RULE_PRECEDENCE,
   MAX_LIQUIDATION_CANDIDATES,
   MIN_LOG_RETURNS,
   annualizedVolatilityFromCloses,
+  getEffectiveAssetRestrictions,
   herfindahlIndex,
   rankLiquidationCandidates,
   type LiquidationMarketObservation,
@@ -127,13 +136,35 @@ function toHolding(row: CompactHolding): Holding {
   };
 }
 
+function policy(
+  overrides: Partial<AssetPolicy> &
+    Pick<AssetPolicy, "id" | "instrumentKey" | "instrumentKind" | "rule">,
+): AssetPolicy {
+  return assetPolicySchema.parse({
+    sessionId: "sess-liq",
+    scope: "holding",
+    collateralDisposition:
+      overrides.rule === "never_sell" ? "exclude" : "separate_approval_required",
+    enabled: true,
+    createdBy: "user",
+    confirmedAt: "2026-10-24T00:00:00.000Z",
+    createdAt: "2026-10-24T00:00:00.000Z",
+    updatedAt: "2026-10-24T00:00:00.000Z",
+    version: 1,
+    ...overrides,
+  });
+}
+
 function input(
   overrides: Partial<RankLiquidationInput> &
     Pick<RankLiquidationInput, "holdings" | "netCashNeedCents">,
 ): RankLiquidationInput {
+  const policies = overrides.policies ?? [];
+  const restrictions =
+    overrides.restrictions ??
+    getEffectiveAssetRestrictions({ holdings: overrides.holdings }, policies);
   return {
     snapshotVersion: 1,
-    restrictions: [],
     marketObservations: [],
     cashNeededOn: "2026-12-21",
     asOfDate: "2026-10-24",
@@ -150,6 +181,8 @@ function input(
     },
     objective: "lowest_modeled_cost",
     ...overrides,
+    policies,
+    restrictions,
   };
 }
 
@@ -551,22 +584,31 @@ describe("rankLiquidationCandidates", () => {
   it("keeps the search deterministic, capped, and inside unencumbered units", () => {
     const scenario = fixtures.cases.P11;
     const holdings = scenario.holdings.map(toHolding);
+    const policies = [
+      policy({
+        id: "pol-gain",
+        holdingId: "gain",
+        instrumentKey: "US_EQUITY:GAIN",
+        instrumentKind: "stock",
+        rule: "never_sell",
+      }),
+    ];
     const first = rankLiquidationCandidates(
       input({
         holdings,
         netCashNeedCents: scenario.netCashNeedCents,
-        restrictions: [{ symbol: "GAIN", rule: "never_sell" }],
+        policies,
       }),
     );
     const second = rankLiquidationCandidates(
       input({
         holdings,
         netCashNeedCents: scenario.netCashNeedCents,
-        restrictions: [{ symbol: "GAIN", rule: "never_sell" }],
+        policies,
       }),
     );
     expect(JSON.stringify(first)).toBe(JSON.stringify(second));
-    expect(first.excluded.map((row) => row.reasonCode)).toContain("NEVER_SELL");
+    expect(first.excluded.map((row) => row.reasonCode)).toContain("POLICY_ASSET_PROTECTED");
     expect(
       first.candidates.every((candidate) => candidate.legs.every((leg) => leg.symbol !== "GAIN")),
     ).toBe(true);
@@ -596,6 +638,106 @@ describe("rankLiquidationCandidates", () => {
     const capped = rankLiquidationCandidates(input({ holdings: many, netCashNeedCents: 50_000 }));
     expect(capped.candidates.length).toBeLessThanOrEqual(MAX_LIQUIDATION_CANDIDATES);
     expect(capped.candidates.length).toBe(MAX_LIQUIDATION_CANDIDATES);
+  });
+
+  it("uses merged caps and still checks the chosen legs", () => {
+    expect([...ASSET_RULE_PRECEDENCE]).toEqual([
+      "never_sell",
+      "min_units_held",
+      "approval_required",
+      "avoid_selling",
+    ]);
+    const floor = toHolding({
+      id: "floor",
+      symbol: "FLOOR",
+      assetKind: "stock",
+      units: "100",
+      unitPriceCents: 10000,
+      basisCents: 1_000_000,
+      acquiredOn: "2020-01-15",
+    });
+    const capped = rankLiquidationCandidates(
+      input({
+        holdings: [floor],
+        netCashNeedCents: 200_000,
+        policies: [
+          policy({
+            id: "pol-floor",
+            holdingId: "floor",
+            instrumentKey: "US_EQUITY:FLOOR",
+            instrumentKind: "stock",
+            rule: "min_units_held",
+            minUnitsHeld: "90",
+          }),
+        ],
+      }),
+    );
+    expect(capped.candidates.length).toBeGreaterThan(0);
+    for (const candidate of capped.candidates) {
+      const sold = candidate.legs.reduce((sum, leg) => sum + parseQuantity(leg.unitsToSell), 0n);
+      expect(sold <= parseQuantity("10")).toBe(true);
+    }
+
+    const free = toHolding({
+      id: "free",
+      symbol: "FREE",
+      assetKind: "stock",
+      units: "20",
+      unitPriceCents: 10000,
+      basisCents: 200_000,
+      acquiredOn: "2020-01-15",
+    });
+    const shy = toHolding({
+      id: "shy",
+      symbol: "SHY",
+      assetKind: "stock",
+      units: "20",
+      unitPriceCents: 10000,
+      basisCents: 200_000,
+      acquiredOn: "2020-01-15",
+      accountId: "other",
+    });
+    const preferred = rankLiquidationCandidates(
+      input({
+        holdings: [free, shy],
+        netCashNeedCents: 50_000,
+        policies: [
+          policy({
+            id: "pol-shy",
+            holdingId: "shy",
+            instrumentKey: "US_EQUITY:SHY",
+            instrumentKind: "stock",
+            rule: "avoid_selling",
+          }),
+        ],
+      }),
+    );
+    expect(feasible(preferred)?.legs[0]?.symbol).toBe("FREE");
+    expect(
+      preferred.candidates.some((candidate) =>
+        candidate.softPolicyWarnings.includes("POLICY_AVOID_SELLING"),
+      ),
+    ).toBe(true);
+
+    const open = getEffectiveAssetRestrictions({ holdings: [floor] }, []);
+    const refused = rankLiquidationCandidates(
+      input({
+        holdings: [floor],
+        netCashNeedCents: 50_000,
+        restrictions: open,
+        policies: [
+          policy({
+            id: "pol-floor-block",
+            holdingId: "floor",
+            instrumentKey: "US_EQUITY:FLOOR",
+            instrumentKind: "stock",
+            rule: "never_sell",
+          }),
+        ],
+      }),
+    );
+    expect(refused.candidates[0]?.hardConstraintViolations).toContain("POLICY_ASSET_PROTECTED");
+    expect(refused.candidates.every((candidate) => candidate.feasible === false)).toBe(true);
   });
 
   it("publishes HHI on positive marks only", () => {

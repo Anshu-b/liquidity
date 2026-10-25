@@ -6,12 +6,25 @@
  * It does not submit orders, and it does not change `optimizeFunding`.
  * Prices come from the caller. A fixture price stays a fixture price.
  *
- * Restrictions are a local stand-in for the asset-policy type another change
- * will export. Swap `LiquidationRestriction` for that export when it lands;
- * the fields below are the subset this search reads.
+ * Caps come from `EffectiveAssetRestrictions`. This module does not merge
+ * policies and does not re-rank `ASSET_RULE_PRECEDENCE`. `applyHoldingCaps`
+ * shrinks lots. `validateSaleLegs` checks the quantities that were chosen.
  */
-import type { Holding, HoldingKind, IsoDate, TaxLot } from "@/lib/contracts";
-import { cents, isoDate } from "@/lib/contracts";
+import type {
+  AssetPolicy,
+  EffectiveAssetRestrictions,
+  Holding,
+  HoldingKind,
+  HoldingSaleRestriction,
+  IsoDate,
+  TaxLot,
+} from "@/lib/contracts";
+import { canonicalInstrumentKey, cents, isoDate } from "@/lib/contracts";
+import {
+  applyHoldingCaps,
+  validateSaleLegs,
+  type CappableLot,
+} from "@/lib/finance/assetPolicyRules";
 import { FinanceError } from "@/lib/finance/errors";
 import { formatQuantity, parseQuantity, proceedsForQuantity } from "@/lib/finance/decimal";
 import {
@@ -36,29 +49,6 @@ export const MAX_LIQUIDATION_CANDIDATES = 25;
 
 /** A lot is long-term when the trade date is more than this many calendar days after `acquiredOn`. */
 export const LONG_TERM_HOLDING_DAYS = 365;
-
-/**
- * Sale rule applied before search.
- * `never_sell` and `min_units_held` are hard. `avoid_selling` and
- * `approval_required` stay visible and are ranked after unrestricted bundles.
- * This is the local stand-in for an `AssetPolicy` row. It has no `sessionId`
- * and it is not stored.
- */
-export interface LiquidationRestriction {
-  /** Canonical key such as `US_EQUITY:NVDA` or `CRYPTO:BTC/USD`. */
-  instrumentKey?: string;
-  /** Fixture symbol, matched without case sensitivity when `instrumentKey` is omitted. */
-  symbol?: string;
-  /** Limits the rule to one holding. */
-  holdingId?: string;
-  /** Limits the rule to one account. */
-  accountId?: string;
-  rule: "never_sell" | "avoid_selling" | "approval_required" | "min_units_held";
-  /** Decimal units. Required when `rule` is `min_units_held`. */
-  minUnitsHeld?: string;
-  /** Omitted means the rule is on. */
-  enabled?: boolean;
-}
 
 /**
  * Fixture price window. `provenance` is always `fixture` in this phase.
@@ -216,11 +206,16 @@ export interface RankLiquidationInput {
   snapshotVersion: number;
   holdings: readonly Holding[];
   /**
-   * Local restrictions. This is not `AssetPolicy[]`. Replace the parameter
-   * type with the exported policy type when that module exists, and map
-   * `instrumentKey` / `rule` / `minUnitsHeld` / `holdingId` / `accountId`.
+   * Merged caps from `getEffectiveAssetRestrictions`. Precedence is already
+   * decided. This function passes the object to `applyHoldingCaps`.
    */
-  restrictions: readonly LiquidationRestriction[];
+  restrictions: EffectiveAssetRestrictions;
+  /**
+   * Policies that produced `restrictions`. `validateSaleLegs` reads this list.
+   * Pass `[]` when the session has no confirmed restriction. An empty list
+   * accepts every leg.
+   */
+  policies: readonly AssetPolicy[];
   marketObservations: readonly LiquidationMarketObservation[];
   /** Positive integer cents of cash that must remain after fees and illustrative tax. */
   netCashNeedCents: number;
@@ -319,39 +314,19 @@ interface LegDraft {
 }
 
 /**
- * Canonical instrument key.
- * Stock and ETF symbols use `US_EQUITY:`. Bonds use `US_BOND:`.
- * Crypto uses `CRYPTO:BASE/USD` when the symbol does not already contain a slash.
- *
- * @param holding - Kind and symbol. The symbol is trimmed and uppercased.
- * @returns The key a restriction's `instrumentKey` should match.
- * Side effects: none.
- */
-export function instrumentKeyForHolding(holding: Pick<Holding, "assetKind" | "symbol">): string {
-  const symbol = holding.symbol.trim().toUpperCase();
-  if (holding.assetKind === "crypto") {
-    const pair = symbol.includes("/") ? symbol : `${symbol}/USD`;
-    return `CRYPTO:${pair}`;
-  }
-  if (holding.assetKind === "bond") return `US_BOND:${symbol}`;
-  return `US_EQUITY:${symbol}`;
-}
-
-/**
  * Ranks modeled sale bundles for one objective.
  * The search builds at most 25 distinct lot combinations: single-lot covers,
  * three greedy orders, a proportional trim, and 50/50 splits of the largest
  * holdings. Hard violations sort after bundles that can fund. Loss offset is
  * off unless `taxAssumptions.lossOffsetAssumed` is exactly true.
  *
- * @param input - Holdings, local restrictions, fixture observations, the net need, and assumptions.
+ * @param input - Holdings, merged restrictions, the policies behind them, fixture observations, the net need, and assumptions.
  * @returns Candidates sorted for `input.objective`, exclusions, and warnings. The list length is at most 25.
  * @throws FinanceError `bad_amount` when the cash need is not a positive integer.
  * @throws FinanceError `bad_date` when a scenario date is not a real `YYYY-MM-DD`.
  * @throws FinanceError `bad_price` when a price, fee, or close is not a safe non-negative integer, or a fixture observation is not tagged `fixture`.
  * @throws FinanceError `bad_quantity` when units, pledges, or lot totals are inconsistent.
  * @throws FinanceError `duplicate_lot` when a lot id repeats.
- * @throws FinanceError `bad_restriction` when a minimum-units rule omits `minUnitsHeld`.
  * @throws FinanceError `bad_ratio` when a tax rate, haircut, or LTV is outside its range.
  * Side effects: none. The input arrays are not mutated.
  */
@@ -582,12 +557,22 @@ function buildBook(context: PricingContext): BuiltBook {
   const holdings: BookHolding[] = [];
   const excluded: BuiltBook["excluded"] = [];
   const warnings: string[] = [];
+  const pending: PendingLot[] = [];
+  const breakdownHoldings = new Set<string>();
+  const restrictionByHolding = new Map(
+    input.restrictions.holdings.map((row) => [row.holdingId, row]),
+  );
   let sawStale = false;
   let sawMissing = false;
   let sawPriced = false;
+  if (input.restrictions.status === "failed_closed") {
+    warnings.push(
+      "restrictions_failed_closed: At least one instrument could not be resolved. Holdings with an unverified cap are not sold.",
+    );
+  }
 
   for (const holding of input.holdings) {
-    const instrumentKey = instrumentKeyForHolding(holding);
+    const instrumentKey = canonicalInstrumentKey(holding.assetKind, holding.symbol);
     if (!Number.isSafeInteger(holding.unitPriceCents) || holding.unitPriceCents < 0) {
       throw new FinanceError(
         "bad_price",
@@ -635,31 +620,29 @@ function buildBook(context: PricingContext): BuiltBook {
         `mark_differs_from_units: Holding ${holding.id} estimated market value differs from units times the fixture price. The unit price is used.`,
       );
     }
-    const rule = effectiveRule(input.restrictions, holding, instrumentKey);
+    const row = restrictionByHolding.get(holding.id);
     const pledge = pledges.get(holding.id);
     const pledgedTicks = reservedPledgeTicks(holding, pledge);
-    const retainTicks = rule.minUnitsTicks;
-    if (pledgedTicks + retainTicks > totalTicks) {
+    if (pledgedTicks > totalTicks) {
       throw new FinanceError(
         "overlapping_pledge",
-        `Holding ${holding.id} pledges and retains more units than it holds.`,
+        `Holding ${holding.id} pledges more units than it holds.`,
       );
     }
-    let excludedReason: string | null = null;
+    let excludedReason = policyBlockReason(row, instrumentKey);
     const pledgedWithoutBreakdown =
       (holding.collateralPledged && !pledge) || pledge?.blocked === true;
-    if (rule.neverSell) excludedReason = "NEVER_SELL";
-    else if (resolved.priceCents === null) excludedReason = "NO_USABLE_PRICE";
-    else if (pledgedWithoutBreakdown) excludedReason = "PLEDGED_NO_BREAKDOWN";
-    else if (totalTicks - pledgedTicks - retainTicks <= 0n) excludedReason = "MIN_UNITS_RETAINED";
-
+    const knownBreakdown = pledge !== undefined && !pledge.blocked;
+    if (excludedReason === null && resolved.priceCents === null) {
+      excludedReason = "NO_USABLE_PRICE";
+    } else if (excludedReason === null && pledgedWithoutBreakdown) {
+      excludedReason = "PLEDGED_NO_BREAKDOWN";
+    }
+    if (knownBreakdown) breakdownHoldings.add(holding.id);
     if (excludedReason) {
       excluded.push({ instrumentKey, holdingId: holding.id, reasonCode: excludedReason });
-    }
-    const bookLots: PricedLot[] = [];
-    if (!excludedReason && resolved.priceCents !== null) {
+    } else if (resolved.priceCents !== null) {
       let pledgeLeft = pledgedTicks;
-      let retainLeft = retainTicks;
       const ordered = [...holding.lots].sort((left, right) =>
         left.acquiredOn === right.acquiredOn
           ? left.id < right.id
@@ -673,31 +656,29 @@ function buildBook(context: PricingContext): BuiltBook {
         const have = parseQuantity(lot.quantity);
         const pledgedHere = pledgeLeft < have ? pledgeLeft : have;
         pledgeLeft -= pledgedHere;
-        const afterPledge = have - pledgedHere;
-        const retainedHere = retainLeft < afterPledge ? retainLeft : afterPledge;
-        retainLeft -= retainedHere;
-        const available = afterPledge - retainedHere;
+        const available = have - pledgedHere;
         if (available <= 0n) continue;
         const acquired = parseDay(lot.acquiredOn, `lot ${lot.id} acquiredOn`);
         const longTerm = calendarDaysBetween(acquired, tradeDate) > LONG_TERM_HOLDING_DAYS;
-        bookLots.push({
+        pending.push({
           holdingId: holding.id,
+          quantity: formatQuantity(available),
+          basisCents: Number(lot.remainingCostBasisCents),
+          unitPriceCents: resolved.priceCents,
+          marketValueCents: proceedsForQuantity(available, resolved.priceCents),
+          lotId: lot.id,
           accountId: holding.accountId,
           instrumentKey,
           symbol: holding.symbol,
           assetKind: holding.assetKind,
-          lotId: lot.id,
           acquiredOn: acquired,
-          availableTicks: available,
           taxLot: lot,
-          unitPriceCents: resolved.priceCents,
           basisKnown: !unavailableBasis.has(lot.id),
           longTerm,
           spreadBps: spreadFor(input, instrumentKey, holding.symbol),
           fixedFeeCents: input.executionAssumptions.fixedFeeCents,
           taxRate: longTerm ? context.longRate : context.shortRate,
           priceSource: resolved.source,
-          soft: rule.soft,
         });
       }
     }
@@ -715,9 +696,11 @@ function buildBook(context: PricingContext): BuiltBook {
       excludedReason,
       seriesCloses: resolved.closes,
       seriesDates: resolved.dates,
-      lots: bookLots,
+      lots: [],
     });
   }
+
+  attachPolicyCaps(holdings, pending, input.restrictions, breakdownHoldings, excluded);
 
   const marks = holdings
     .filter((row) => row.markCents !== null)
@@ -917,67 +900,158 @@ function reservedPledgeTicks(holding: Holding, pledge: PledgeUse | undefined): b
   return ticks;
 }
 
-interface EffectiveRule {
-  neverSell: boolean;
-  minUnitsTicks: bigint;
-  soft: string[];
+/** A lot after the pledge reservation and before `applyHoldingCaps`. */
+interface PendingLot extends CappableLot {
+  lotId: string;
+  accountId: string;
+  instrumentKey: string;
+  symbol: string;
+  assetKind: HoldingKind;
+  acquiredOn: IsoDate;
+  taxLot: TaxLot;
+  basisKnown: boolean;
+  longTerm: boolean;
+  spreadBps: number;
+  fixedFeeCents: number;
+  taxRate: number;
+  priceSource: "scenario" | "manual_demo" | "holding_mark";
 }
 
 /**
- * Most restrictive matching rule.
- * `never_sell` blocks the holding. Otherwise the highest `min_units_held`
- * is reserved. Soft rules are collected and do not block.
+ * Hard block already present on a merged restriction row.
+ * A pledged holding with no confirmed policy is not blocked here. The pledge
+ * breakdown handles that case, and `applyHoldingCaps` still applies a real rule.
  *
- * @param restrictions - Local rules. Disabled rows are ignored.
- * @param holding - Position being tested.
- * @param instrumentKey - Canonical key.
- * @returns The hard block, the retained quantity, and soft warning codes.
- * @throws FinanceError `bad_restriction` when a minimum-units rule has no quantity.
+ * @param row - Merged row. Missing means the caller did not cover this holding.
+ * @param instrumentKey - Canonical key for the holding.
+ * @returns A reason code, or null when the holding may still be capped.
  * Side effects: none.
  */
-function effectiveRule(
-  restrictions: readonly LiquidationRestriction[],
-  holding: Holding,
+function policyBlockReason(
+  row: HoldingSaleRestriction | undefined,
   instrumentKey: string,
-): EffectiveRule {
-  let neverSell = false;
-  let minUnits = 0n;
-  const soft = new Set<string>();
-  for (const rule of restrictions) {
-    if (rule.enabled === false) continue;
-    if (!matchesRestriction(rule, holding, instrumentKey)) continue;
-    if (rule.rule === "never_sell") neverSell = true;
-    if (rule.rule === "min_units_held") {
-      if (rule.minUnitsHeld === undefined) {
-        throw new FinanceError("bad_restriction", "min_units_held requires minUnitsHeld.");
-      }
-      const ticks = parseQuantity(rule.minUnitsHeld);
-      if (ticks > minUnits) minUnits = ticks;
-    }
-    if (rule.rule === "avoid_selling") soft.add("avoid_selling");
-    if (rule.rule === "approval_required") soft.add("approval_required");
+): string | null {
+  if (!row || row.instrumentKey !== instrumentKey) return "POLICY_AMBIGUOUS_ASSET";
+  if (row.reasonCodes.includes("POLICY_AMBIGUOUS_ASSET")) return "POLICY_AMBIGUOUS_ASSET";
+  if (row.maxUnitsSellable === null || row.groupMaxUnitsSellable === null) {
+    return row.reasonCodes[0] ?? "POLICY_ASSET_PROTECTED";
   }
-  if (neverSell) soft.clear();
-  return { neverSell, minUnitsTicks: neverSell ? 0n : minUnits, soft: [...soft].sort() };
+  if (row.rule === "never_sell") return "POLICY_ASSET_PROTECTED";
+  if (row.maxUnitsSellable === "0" && row.policyIds.length > 0) {
+    return row.rule === "min_units_held" ? "POLICY_MIN_HOLDING" : "POLICY_ASSET_PROTECTED";
+  }
+  return null;
 }
 
 /**
- * @param rule - One restriction.
- * @param holding - Position.
- * @param instrumentKey - Canonical key.
- * @returns True when the rule names this holding.
+ * Shrinks pledge-adjusted lots with `applyHoldingCaps` and writes them back.
+ * A known pledge on a holding that has no confirmed policy would otherwise be
+ * a zero unencumbered cap. That cap is replaced with the unpledged remainder.
+ * A confirmed rule is left as merged.
+ *
+ * @param holdings - Book rows. `lots` is filled in. `excludedReason` may be set.
+ * @param pending - Lots that survived the pledge reservation.
+ * @param restrictions - Caller-supplied merged caps.
+ * @param breakdownHoldings - Holdings with a numeric `pledgedUnits`.
+ * @param excluded - Exclusion list. New rows are appended.
+ * Side effects: none. Mutates the `holdings` and `excluded` arrays that this function owns.
+ */
+function attachPolicyCaps(
+  holdings: BookHolding[],
+  pending: readonly PendingLot[],
+  restrictions: EffectiveAssetRestrictions,
+  breakdownHoldings: ReadonlySet<string>,
+  excluded: BuiltBook["excluded"],
+): void {
+  const unpledged = new Map<string, bigint>();
+  for (const lot of pending) {
+    unpledged.set(
+      lot.holdingId,
+      (unpledged.get(lot.holdingId) ?? 0n) + parseQuantity(lot.quantity),
+    );
+  }
+  const adjusted: EffectiveAssetRestrictions = {
+    ...restrictions,
+    holdings: restrictions.holdings.map((row) => {
+      if (
+        !breakdownHoldings.has(row.holdingId) ||
+        !row.alreadyPledged ||
+        row.rule !== "none" ||
+        row.policyIds.length > 0
+      ) {
+        return row;
+      }
+      const text = formatQuantity(unpledged.get(row.holdingId) ?? 0n);
+      return { ...row, unitsHeld: text, maxUnitsSellable: text, groupMaxUnitsSellable: text };
+    }),
+  };
+  const newestFirst = [...pending].sort((left, right) => {
+    if (left.acquiredOn !== right.acquiredOn) return left.acquiredOn < right.acquiredOn ? 1 : -1;
+    return left.lotId < right.lotId ? 1 : left.lotId > right.lotId ? -1 : 0;
+  });
+  const capped = applyHoldingCaps(newestFirst, adjusted);
+  const byHolding = new Map<string, typeof capped>();
+  for (const lot of capped) {
+    const list = byHolding.get(lot.holdingId) ?? [];
+    list.push(lot);
+    byHolding.set(lot.holdingId, list);
+  }
+  const byId = new Map(adjusted.holdings.map((row) => [row.holdingId, row]));
+  for (const holding of holdings) {
+    if (holding.excludedReason) continue;
+    const row = byId.get(holding.holdingId);
+    const lots = byHolding.get(holding.holdingId) ?? [];
+    if (lots.length === 0) {
+      const reason =
+        row?.rule === "min_units_held"
+          ? "POLICY_MIN_HOLDING"
+          : row?.rule === "never_sell"
+            ? "POLICY_ASSET_PROTECTED"
+            : unpledged.has(holding.holdingId)
+              ? "POLICY_MIN_HOLDING"
+              : "PLEDGED_UNITS_RESERVED";
+      holding.excludedReason = reason;
+      excluded.push({
+        instrumentKey: holding.instrumentKey,
+        holdingId: holding.holdingId,
+        reasonCode: reason,
+      });
+      continue;
+    }
+    const soft = policySoft(row);
+    holding.lots = lots.map((lot) => ({
+      holdingId: lot.holdingId,
+      accountId: lot.accountId,
+      instrumentKey: lot.instrumentKey,
+      symbol: lot.symbol,
+      assetKind: lot.assetKind,
+      lotId: lot.lotId,
+      acquiredOn: lot.acquiredOn,
+      availableTicks: parseQuantity(lot.quantity),
+      taxLot: lot.taxLot,
+      unitPriceCents: lot.unitPriceCents,
+      basisKnown: lot.basisKnown,
+      longTerm: lot.longTerm,
+      spreadBps: lot.spreadBps,
+      fixedFeeCents: lot.fixedFeeCents,
+      taxRate: lot.taxRate,
+      priceSource: lot.priceSource,
+      soft,
+    }));
+  }
+}
+
+/**
+ * @param row - Merged restriction. Soft flags do not block a sale.
+ * @returns Warning codes copied onto every lot of the holding.
  * Side effects: none.
  */
-function matchesRestriction(
-  rule: LiquidationRestriction,
-  holding: Holding,
-  instrumentKey: string,
-): boolean {
-  if (rule.holdingId && rule.holdingId !== holding.id) return false;
-  if (rule.accountId && rule.accountId !== holding.accountId) return false;
-  if (rule.instrumentKey) return rule.instrumentKey.toUpperCase() === instrumentKey;
-  if (rule.symbol) return rule.symbol.trim().toUpperCase() === holding.symbol.trim().toUpperCase();
-  return false;
+function policySoft(row: HoldingSaleRestriction | undefined): string[] {
+  if (!row) return [];
+  const soft: string[] = [];
+  if (row.avoidSelling) soft.push("POLICY_AVOID_SELLING");
+  if (row.approvalRequired) soft.push("POLICY_APPROVAL_REQUIRED");
+  return soft;
 }
 
 /**
@@ -1336,7 +1410,7 @@ function realize(
   if (legs.some((leg) => leg.settleOn > context.deadline)) hard.push("SETTLEMENT_AFTER_DEADLINE");
   const collateralChecks = collateralAfterSale(context, book, soldTicks);
   if (collateralChecks.some((check) => check.shortfall)) hard.push("COLLATERAL_SHORTFALL");
-  const soft = [...new Set(drafts.flatMap((draft) => draft.soft))].sort();
+  const soft = [...new Set(drafts.flatMap((draft) => draft.soft))];
   for (const draft of drafts) {
     if (draft.gain !== null && draft.gain < 0 && draft.leg.instrumentKey.startsWith("CRYPTO:")) {
       soft.push("crypto_tax_treatment_unverified");
@@ -1344,6 +1418,20 @@ function realize(
       soft.push("wash_sale_review");
     }
   }
+  const validation = validateSaleLegs(
+    legs.map((leg) => ({
+      holdingId: leg.holdingId,
+      instrumentKey: leg.instrumentKey,
+      lotId: leg.lotId,
+      unitsToSell: leg.unitsToSell,
+    })),
+    context.input.holdings,
+    context.input.policies,
+  );
+  for (const violation of validation.violations) {
+    if (!hard.includes(violation.code)) hard.push(violation.code);
+  }
+  for (const warning of validation.warnings) soft.push(warning.code);
   const softUnique = [...new Set(soft)].sort();
   const concentrationDelta =
     before.hhi === null || after.hhi === null ? null : round6(after.hhi - before.hhi);
@@ -1679,7 +1767,7 @@ function feasibilityClass(
  * Side effects: none.
  */
 function softPenalty(candidate: LiquidationCandidate): number {
-  return candidate.softPolicyWarnings.includes("avoid_selling") ? 1 : 0;
+  return candidate.softPolicyWarnings.includes("POLICY_AVOID_SELLING") ? 1 : 0;
 }
 
 /**
@@ -1802,6 +1890,9 @@ function explain(
       "Rejected: after this modeled sale the collateral line would not cover its outstanding balance.",
     );
   }
+  if (facts.hard.some((code) => code.startsWith("POLICY_"))) {
+    lines.push("Rejected: these lots do not satisfy the confirmed asset restrictions.");
+  }
   if (facts.fundingShortfallCents > 0) {
     lines.push(
       `Net proceeds do not fund the need. Shortfall is ${facts.fundingShortfallCents} cents. This bundle is not treated as funded.`,
@@ -1812,13 +1903,13 @@ function explain(
       `The smallest modeled quantity still raises ${facts.extraCashCents} cents more than the need.`,
     );
   }
-  if (facts.soft.includes("avoid_selling")) {
+  if (facts.soft.includes("POLICY_AVOID_SELLING")) {
     lines.push(
-      "This bundle uses a holding marked avoid_selling. The preference was not satisfied.",
+      "This bundle uses a holding marked avoid selling. The preference was not satisfied.",
     );
   }
-  if (facts.soft.includes("approval_required")) {
-    lines.push("A holding is marked approval_required. This comparison is not an approval.");
+  if (facts.soft.includes("POLICY_APPROVAL_REQUIRED")) {
+    lines.push("A holding still needs approval. This comparison is not an approval.");
   }
   if (facts.soft.includes("wash_sale_review")) {
     lines.push("A security loss may raise wash-sale questions. This is not a tax determination.");

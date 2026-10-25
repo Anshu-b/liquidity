@@ -7,19 +7,25 @@
  * the session's fixture marks. A fixture is never labeled live.
  */
 import { z } from "zod";
-import { isoDate } from "@/lib/contracts";
+import {
+  assetPolicySchema,
+  instrumentKeyForHolding,
+  isoDate,
+  type AssetPolicy,
+  type Holding,
+} from "@/lib/contracts";
 import {
   DEFAULT_COST_ASSUMPTIONS,
   FinanceError,
   businessDaysBefore,
-  instrumentKeyForHolding,
+  getEffectiveAssetRestrictions,
   rankLiquidationCandidates,
   type LiquidationMarketObservation,
-  type LiquidationRestriction,
 } from "@/lib/finance";
 import { getGateway } from "@/app/api/_lib/gateway";
 import { jsonError, jsonOk, newRequestId, RouteFailure } from "@/app/api/_lib/http";
 import { requireSession } from "@/app/api/_lib/session";
+import { assetPoliciesEnabled } from "@/lib/policies/feature";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -89,7 +95,6 @@ export async function POST(request: Request): Promise<Response> {
     }
     const buffer = snapshot.policies.paymentBufferDays;
     const fundingDeadline = buffer > 0 ? businessDaysBefore(due, buffer) : due;
-    const restrictions: LiquidationRestriction[] = parsed.data.restrictions ?? [];
     const assumptions = {
       ...ROUTE_TAX,
       equitySettlementBusinessDays: DEFAULT_COST_ASSUMPTIONS.equitySettlementBusinessDays,
@@ -133,10 +138,20 @@ export async function POST(request: Request): Promise<Response> {
       priceCents: holding.unitPriceCents,
       status: holding.unitPriceCents > 0 ? "scenario" : "unavailable",
     }));
+    const policies = [
+      ...(assetPoliciesEnabled() ? (snapshot.assetPolicies ?? []) : []),
+      ...analysisPolicies(
+        parsed.data.restrictions ?? [],
+        snapshot.holdings,
+        opened.scope.sessionId,
+        snapshot.persona.asOfDate,
+      ),
+    ];
     const ranking = rankLiquidationCandidates({
       snapshotVersion: snapshot.snapshotVersion,
       holdings: snapshot.holdings,
-      restrictions,
+      restrictions: getEffectiveAssetRestrictions({ holdings: snapshot.holdings }, policies),
+      policies,
       marketObservations: observations,
       netCashNeedCents: parsed.data.netCashNeedCents,
       cashNeededOn: fundingDeadline,
@@ -171,6 +186,94 @@ export async function POST(request: Request): Promise<Response> {
     }
     return jsonError(error, requestId);
   }
+}
+
+type AnalysisFilter = z.infer<typeof restrictionSchema>;
+
+/**
+ * Turns request-only filters into policies for this analysis.
+ * The rows are not written. Saved policies are a separate list.
+ *
+ * @param filters - Checkbox and request filters. They are not a stored policy.
+ * @param holdings - Session holdings the filter must name.
+ * @param sessionId - Active session. Required by the policy schema and not persisted.
+ * @param asOfDate - Scenario date used as the confirmation timestamp.
+ * @returns One policy per filter.
+ * @throws RouteFailure `INVALID_INPUT` when a filter matches nothing or is not a valid policy.
+ * Side effects: none.
+ */
+function analysisPolicies(
+  filters: readonly AnalysisFilter[],
+  holdings: readonly Holding[],
+  sessionId: string,
+  asOfDate: string,
+): AssetPolicy[] {
+  const stamp = `${asOfDate}T00:00:00.000Z`;
+  return filters.map((filter, index) => {
+    const matched = holdings.filter((holding) => filterMatches(filter, holding));
+    const holding = matched[0];
+    if (!holding) {
+      throw new RouteFailure(
+        "INVALID_INPUT",
+        "A sale filter does not match a holding in this session.",
+      );
+    }
+    const instrumentKey = instrumentKeyForHolding(holding);
+    const sameInstrument = matched.every(
+      (row) =>
+        row.assetKind === holding.assetKind && instrumentKeyForHolding(row) === instrumentKey,
+    );
+    if (!sameInstrument) {
+      throw new RouteFailure("INVALID_INPUT", "A sale filter matches more than one instrument.");
+    }
+    const scope =
+      filter.holdingId || (!filter.accountId && matched.length === 1)
+        ? "holding"
+        : filter.accountId
+          ? "account"
+          : "all_accounts";
+    try {
+      return assetPolicySchema.parse({
+        id: `analysis-filter-${index}`,
+        sessionId,
+        scope,
+        ...(scope === "holding" ? { holdingId: filter.holdingId ?? holding.id } : {}),
+        ...(scope === "account" ? { accountId: filter.accountId } : {}),
+        instrumentKey,
+        instrumentKind: holding.assetKind,
+        rule: filter.rule,
+        ...(filter.rule === "min_units_held" ? { minUnitsHeld: filter.minUnitsHeld } : {}),
+        collateralDisposition:
+          filter.rule === "never_sell" ? "exclude" : "separate_approval_required",
+        enabled: filter.enabled ?? true,
+        createdBy: "user",
+        confirmedAt: stamp,
+        createdAt: stamp,
+        updatedAt: stamp,
+        version: 1,
+      });
+    } catch {
+      throw new RouteFailure("INVALID_INPUT", "A sale filter is not a valid asset policy.");
+    }
+  });
+}
+
+/**
+ * @param filter - One request filter.
+ * @param holding - Session holding.
+ * @returns True when every supplied field matches.
+ * Side effects: none.
+ */
+function filterMatches(filter: AnalysisFilter, holding: Holding): boolean {
+  if (filter.holdingId && filter.holdingId !== holding.id) return false;
+  if (filter.accountId && filter.accountId !== holding.accountId) return false;
+  if (filter.instrumentKey && filter.instrumentKey !== instrumentKeyForHolding(holding)) {
+    return false;
+  }
+  if (filter.symbol && filter.symbol.trim().toUpperCase() !== holding.symbol.trim().toUpperCase()) {
+    return false;
+  }
+  return Boolean(filter.holdingId || filter.accountId || filter.instrumentKey || filter.symbol);
 }
 
 /**

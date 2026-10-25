@@ -18,27 +18,29 @@ UI must not.
 
 ## Public API
 
-| Function                    | Signature                                                                                          | Returns                                                                                                                   |
-| --------------------------- | -------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
-| `optimizeFunding`           | `(input: OptimizeInput) => FundingDecision`                                                        | Ranked plan, every candidate, the forecast, and exclusions.                                                               |
-| `projectDailyBalances`      | `(input: ProjectionInput) => DailyForecast[]`                                                      | One row per day from `asOfDate` through `asOfDate + horizonDays`, inclusive. A 60-day horizon is 61 rows.                 |
-| `evaluateFeasibility`       | `(plan, snapshot, policy) => FeasibilityResult`                                                    | `feasible`, `protectedFeasible`, reasons, and `uncoveredCents`.                                                           |
-| `enumerateFundingSources`   | `(input: ProjectionInput) => FundingSourceSet`                                                     | Usable sources and the instruments that were refused, with a sentence each.                                               |
-| `estimateCashCost`          | `(actions, horizonDays, context?) => CostBreakdown`                                                | Forgone yield, loan interest, illustrative tax, and card interest. `totalCents` is null when `context.infeasible` is set. |
-| `planSpecificLotSale`       | `(lot, quantity, unitPriceCents) => LotSale`                                                       | Proceeds, allocated basis, and gain. Throws `insufficient_lot` instead of clamping.                                       |
-| `rankLiquidationCandidates` | `(input) => LiquidationRanking`                                                                    | At most 25 modeled sale bundles for one objective. Does not place an order. See `docs/liquidation.md`.                    |
-| `quantityForProceeds`       | `(unitPriceCents, targetProceedsCents, maxQuantity) => string`                                     | Largest quantity whose proceeds do not exceed the target.                                                                 |
-| `quoteExistingDraw`         | `(facility, principal, rate, days, marketDrop, collateral?, marksAlreadyStressed?) => BorrowQuote` | Interest and stressed capacity. Throws `over_limit` instead of clamping.                                                  |
-| `estimatePropertyValue`     | `(property) => Valuation`                                                                          | Estimate and equity. A missing scenario estimate stays null. The purchase price is not substituted.                       |
-| `explanationFacts`          | `(decision, context?) => string[]`                                                                 | Sentences and machine tokens (`net_savings_contribution_cents=151900`).                                                   |
-| `buildBaseline`             | `(baseline, snapshot, obligationIds) => FundingPlan`                                               | `checking_only`, `checking_then_savings`, or `fixed_due_date`.                                                            |
-| `assessSafeToSpend`         | `(input: OptimizeInput) => SafeToSpendAssessment`                                                  | Largest immediate checking spend that still clears confirmed bills from confirmed cash.                                   |
-| `allocateCents`             | `(total, weights) => Cents[]`                                                                      | Largest-remainder split. Parts sum to `total`.                                                                            |
-| `simpleInterestCents`       | `(principal, annualRate, days) => Cents`                                                           | `principal × rate × days / 365`, half away from zero.                                                                     |
-| `forgoneYieldCents`         | `(principal, apy, days) => Cents`                                                                  | `principal × ((1+apy)^(days/365) − 1)`, one float round, pre-tax.                                                         |
-| `isBusinessDay`             | `(date) => boolean`                                                                                | Weekends and observed US federal bank holidays are false.                                                                 |
-| `businessDaysBefore`        | `(date, count) => IsoDate`                                                                         | Walks backward. `businessDaysBefore(2026-11-02, 2)` is `2026-10-29`.                                                      |
-| `addBusinessDays`           | `(date, count) => IsoDate`                                                                         | Walks forward.                                                                                                            |
+| Function                        | Signature                                                                                          | Returns                                                                                                                   |
+| ------------------------------- | -------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| `optimizeFunding`               | `(input: OptimizeInput) => FundingDecision`                                                        | Ranked plan, every candidate, the forecast, and exclusions.                                                               |
+| `projectDailyBalances`          | `(input: ProjectionInput) => DailyForecast[]`                                                      | One row per day from `asOfDate` through `asOfDate + horizonDays`, inclusive. A 60-day horizon is 61 rows.                 |
+| `evaluateFeasibility`           | `(plan, snapshot, policy) => FeasibilityResult`                                                    | `feasible`, `protectedFeasible`, reasons, and `uncoveredCents`.                                                           |
+| `enumerateFundingSources`       | `(input: ProjectionInput) => FundingSourceSet`                                                     | Usable sources and the instruments that were refused, with a sentence each.                                               |
+| `estimateCashCost`              | `(actions, horizonDays, context?) => CostBreakdown`                                                | Forgone yield, loan interest, illustrative tax, and card interest. `totalCents` is null when `context.infeasible` is set. |
+| `planSpecificLotSale`           | `(lot, quantity, unitPriceCents) => LotSale`                                                       | Proceeds, allocated basis, and gain. Throws `insufficient_lot` instead of clamping.                                       |
+| `rankLiquidationCandidates`     | `(input) => LiquidationRanking`                                                                    | At most 25 modeled sale bundles for one objective. Does not place an order. See `docs/liquidation.md`.                    |
+| `quantityForProceeds`           | `(unitPriceCents, targetProceedsCents, maxQuantity) => string`                                     | Largest quantity whose proceeds do not exceed the target.                                                                 |
+| `quoteExistingDraw`             | `(facility, principal, rate, days, marketDrop, collateral?, marksAlreadyStressed?) => BorrowQuote` | Interest and stressed capacity. Throws `over_limit` instead of clamping.                                                  |
+| `estimatePropertyValue`         | `(property) => Valuation`                                                                          | Estimate and equity. A missing scenario estimate stays null. The purchase price is not substituted.                       |
+| `explanationFacts`              | `(decision, context?) => string[]`                                                                 | Sentences and machine tokens (`net_savings_contribution_cents=151900`).                                                   |
+| `buildBaseline`                 | `(baseline, snapshot, obligationIds) => FundingPlan`                                               | `checking_only`, `checking_then_savings`, or `fixed_due_date`.                                                            |
+| `assessSafeToSpend`             | `(input: OptimizeInput) => SafeToSpendAssessment`                                                  | Largest immediate checking spend that still clears confirmed bills from confirmed cash.                                   |
+| `getEffectiveAssetRestrictions` | `(snapshot, policies) => EffectiveAssetRestrictions`                                               | Merged cap per holding. Most restrictive rule wins. Empty policies leave every holding unrestricted.                      |
+| `validateSaleLegs`              | `(legs, holdings, policies) => SaleLegValidation`                                                  | Hard failures use `POLICY_ASSET_PROTECTED`, `POLICY_MIN_HOLDING`, or `POLICY_AMBIGUOUS_ASSET`. Empty input is `ok`.       |
+| `allocateCents`                 | `(total, weights) => Cents[]`                                                                      | Largest-remainder split. Parts sum to `total`.                                                                            |
+| `simpleInterestCents`           | `(principal, annualRate, days) => Cents`                                                           | `principal × rate × days / 365`, half away from zero.                                                                     |
+| `forgoneYieldCents`             | `(principal, apy, days) => Cents`                                                                  | `principal × ((1+apy)^(days/365) − 1)`, one float round, pre-tax.                                                         |
+| `isBusinessDay`                 | `(date) => boolean`                                                                                | Weekends and observed US federal bank holidays are false.                                                                 |
+| `businessDaysBefore`            | `(date, count) => IsoDate`                                                                         | Walks backward. `businessDaysBefore(2026-11-02, 2)` is `2026-10-29`.                                                      |
+| `addBusinessDays`               | `(date, count) => IsoDate`                                                                         | Walks forward.                                                                                                            |
 
 `OptimizeInput` extends `ProjectionInput` with `obligationIds`, an optional purchase or floor
 `override`, optional `stressMarketDrop`, and optional `createdAt`. `ProjectionInput` carries the
@@ -217,9 +219,11 @@ checking is missing, stale, or unavailable, `amountCents` is null.
 ## Liquidation comparison
 
 `rankLiquidationCandidates` builds at most 25 modeled sale bundles for one objective: lowest
-immediate cash cost, lower post-sale HHI, or the documented balanced weights. It does not place an
-order and it does not change `optimizeFunding`. The design, formulas, settlement rule, pledge rule,
-and removal steps are in `docs/liquidation.md`.
+immediate cash cost, lower post-sale HHI, or the documented balanced weights. It takes the
+`EffectiveAssetRestrictions` object from `getEffectiveAssetRestrictions` and does not merge policies
+itself. Caps go through `applyHoldingCaps`. Chosen legs go through `validateSaleLegs`. It does not
+place an order and it does not change `optimizeFunding`. The design, formulas, settlement rule,
+pledge rule, and removal steps are in `docs/liquidation.md`.
 
 Prices are caller-supplied. This phase accepts fixture provenance only. Loss offset defaults off: a
 modeled loss adds no tax credit. Equity settlement is T+1 business days. Crypto uses its own
@@ -266,6 +270,7 @@ volatility.
 | `feasibility.ts`                           | Hard failures and uncovered cents.            |
 | `costs.ts`                                 | Yield, interest, tax, card interest.          |
 | `positions.ts`                             | Sellable lots and drawable lines.             |
+| `assetPolicyRules.ts`                      | Effective caps and sale-leg checks.           |
 | `strategies.ts`                            | Source list and exclusion sentences.          |
 | `taxLots.ts`, `borrow.ts`, `valuation.ts`  | Lot sales, line quotes, property values.      |
 | `liquidation.ts`                           | Lot bundles, settlement, three objectives.    |
