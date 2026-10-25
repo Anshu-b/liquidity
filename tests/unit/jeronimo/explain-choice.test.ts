@@ -5,6 +5,8 @@
 import { describe, expect, it } from "vitest";
 import { formatCents } from "@/components/jeronimo/motion/format";
 import { explainChoice, visibleCopy } from "@/components/jeronimo/explain/model";
+import { candidateTitle } from "@/components/jeronimo/state/plainCopy";
+import { parseRecommendation } from "@/components/jeronimo/state/model";
 import { jeronimoNvdaPolicy, jeronimoPersona, jeronimoPurchase } from "@/lib/demo/jeronimo/fixture";
 import { analyzeFunding } from "@/lib/finance";
 import type { ScenarioSnapshot } from "@/lib/finance";
@@ -92,11 +94,19 @@ describe("explainChoice on the Jeronimo card analysis", () => {
     expect(model.verdict.endsWith(".")).toBe(true);
     const winner = model.alternatives.find((row) => row.status === "chosen");
     expect(winner?.costLabel).toBe(formatCents(cost));
-    expect(winner?.name).toContain("DROP");
-    expect(winner?.name).toContain("ORCH");
-    expect(winner?.name).not.toContain("PEAK");
+    expect(winner?.name).toBe("Sell DROP + ORCH");
+    expect(winner?.name).toBe(chosen ? candidateTitle(chosen) : "");
     const costlier = model.alternatives.find((row) => row.status === "costlier");
-    expect(costlier?.name).toContain("PEAK");
+    expect(costlier?.name).toBe("Sell PEAK");
+    const view = parseRecommendation(analysis, "req-explain");
+    expect(view?.candidates.map((row) => row.label)).toEqual(
+      expect.arrayContaining(["Sell DROP + ORCH", "Sell PEAK"]),
+    );
+    for (const row of view?.candidates ?? []) {
+      const source = analysis.candidates.find((candidate) => candidate.id === row.id);
+      expect(source).toBeTruthy();
+      if (source) expect(row.label).toBe(candidateTitle(source));
+    }
     expect(costlier?.reason).toBe(
       `Costs ${formatCents((costlier?.costCents ?? 0) - cost)} more than the plan we chose.`,
     );
@@ -106,7 +116,12 @@ describe("explainChoice on the Jeronimo card analysis", () => {
     const gap = shortfallCents(analysis);
     expect(gap).not.toBeNull();
     const rejected = model.alternatives.find((row) => row.status === "rejected");
-    expect(rejected?.costLabel).toBe("Not computed");
+    expect(rejected?.costLabel).toBe("No complete plan");
+    for (const row of model.alternatives) {
+      const source = analysis.candidates.find((candidate) => candidate.id === row.id);
+      expect(source).toBeTruthy();
+      if (source) expect(row.name).toBe(candidateTitle(source));
+    }
     expect(rejected?.reason).toBe(
       `Leaves you ${formatCents(gap ?? 0)} short of your safety cushion.`,
     );

@@ -15,11 +15,11 @@ export interface AlternativesTableProps {
   onSelect: (candidateId: string) => void;
 }
 
-const TONE: Record<ExplainStatus, "positive" | "neutral" | "risk"> = {
+const TONE: Record<ExplainStatus, "positive" | "neutral" | "danger"> = {
   chosen: "positive",
   costlier: "neutral",
   feasible: "neutral",
-  rejected: "risk",
+  rejected: "danger",
 };
 
 /**
@@ -36,7 +36,7 @@ export function AlternativesTable({ rows, onSelect }: AlternativesTableProps) {
         Plans we compared
       </h3>
       {rows.length === 0 ? (
-        <p className="mt-2 text-sm text-muted">No plans were in this response.</p>
+        <p className="mt-2 text-sm text-ink">No plans were in this response.</p>
       ) : (
         <ul className="mt-2 flex flex-col gap-2">
           {rows.map((row) => (
@@ -57,7 +57,7 @@ export function AlternativesTable({ rows, onSelect }: AlternativesTableProps) {
                   </span>
                 </span>
                 <span className="mt-1 flex items-start justify-between gap-3">
-                  <span className="min-w-0 flex-1 text-sm text-muted">{row.reason}</span>
+                  <span className="min-w-0 flex-1 text-sm text-ink">{row.reason}</span>
                   <span className="shrink-0">
                     <Badge tone={TONE[row.status]}>{row.statusLabel}</Badge>
                   </span>
