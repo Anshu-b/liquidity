@@ -410,7 +410,7 @@ test("stress test unlocks NVIDIA and keeps the diagram with the plan", async ({ 
   await page.goto("/demo");
   await page.getByTestId("find-plan").click();
   await expect(page.getByTestId("modeled-cost")).toContainText("$59.15");
-  await expect(page.getByTestId("capital-flow")).toContainText("BJ's Restaurant & Brewhouse");
+  await expect(page.getByTestId("capital-flow")).toContainText("BJ's Brewhouse");
   await expect(page.getByTestId("plan-change")).toHaveCount(0);
   await expect(page.getByTestId("reveal-stage")).toContainText("Funding needed");
   await expect(page.getByTestId("reveal-stage")).toContainText("Oct 24");
