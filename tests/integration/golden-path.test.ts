@@ -4,8 +4,6 @@ import { createMemoryGateway } from "@/app/api/_lib/memoryGateway";
 import { recomputePlan } from "@/app/api/_lib/planning";
 import { GatewayCallError, type ConvexGateway, type GatewaySession } from "@/lib/api/gateway";
 import type { FundingPlan } from "@/lib/contracts";
-import { buildLiveScreenModel } from "@/components/demo/view-model/fromEngine";
-import type { LiveChrome } from "@/components/demo/state/types";
 
 function savings(plan: FundingPlan): number {
   return plan.actions
@@ -62,46 +60,6 @@ describe("engine golden path through the memory gateway", () => {
     const work = afterPlan.snapshot.workItems.find((item) => item.planId === delayed.plan.id);
     expect(work?.state).toBe("PROPOSED");
     if (!work) return;
-
-    const chrome: LiveChrome = {
-      personaId: "alex",
-      section: "autopilot",
-      stressMenuOpen: false,
-      helpOpen: false,
-      approvalOpen: true,
-      replanPulse: false,
-      payrollDelayed: true,
-      replanning: false,
-      statusNote: null,
-      emergency: false,
-      decision: "pending",
-      askPromptId: null,
-      marketDropRecorded: false,
-      assistant: null,
-      jordan: {
-        marketDrop: false,
-        amountCents: 4_000_000,
-        horizonDays: 60,
-        repaymentMonths: 6,
-        keepFloors: true,
-        inputsDirty: false,
-      },
-    };
-    const screen = buildLiveScreenModel({
-      alex: {
-        snapshot: { ...afterPlan.snapshot, requestId: "req_screen_01" },
-        plan: { ...delayed, requestId: "req_plan_01" },
-      },
-      jordan: null,
-      chrome,
-      providers: [],
-      auditEvents: afterPlan.snapshot.auditEvents,
-      previousNetCents: 151_900,
-      superseded: onTime.plan.actions.filter((action) => action.kind !== "checking_cash"),
-    });
-    expect(screen.autopilot.net.amountCents).toBe(370_900);
-    expect(screen.autopilot.safeToSpend.amount.amountCents).toBe(29_100);
-    expect(screen.approval.title).toBe("Approve plan v2");
 
     await expect(
       performWorkAction(gateway, session, {

@@ -1,7 +1,7 @@
 /**
  * @module
  * Fixed single-screen shell for the Jeronimo story.
- * Alex and Jordan stay one link away. The marketing footer stays underneath.
+ * Jordan's Capital Studio stays one link away. The marketing footer stays underneath.
  */
 "use client";
 
@@ -78,21 +78,9 @@ export function JeronimoShell({ demo }: { demo: JeronimoController }) {
           <StageRail stage={demo.stage} onSelect={demo.goTo} />
         </div>
         <div className="flex shrink-0 items-center gap-3 text-sm">
-          <Link href="/demo?persona=alex" className="text-muted">
-            Alex
-          </Link>
           <Link href="/demo?persona=jordan" className="text-muted">
             Jordan
           </Link>
-          <button
-            type="button"
-            aria-pressed={demo.presentation}
-            data-testid="presentation-toggle"
-            className="text-muted"
-            onClick={() => demo.setPresentation(!demo.presentation)}
-          >
-            Presentation
-          </button>
           <Button variant="secondary" data-testid="reset-demo" onClick={demo.reset}>
             Reset demo
           </Button>
