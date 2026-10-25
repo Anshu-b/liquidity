@@ -83,8 +83,8 @@ CVV, or passwords. It does not send the page to a model.
 
 ## Using the popup
 
-1. On the Liquidity demo, open `/demo`, open **Developer details**, and choose **Connect
-   extension**.
+1. On the Liquidity demo, open `/demo` and choose **Connect Chrome extension**. The control sits in
+   the page footer, beside Developer details.
 2. Type that code into the popup within about five minutes. Production uses
    `https://liquidity-app.biz`, or the earlier Vercel address if that host does not answer. **This
    computer** uses `http://127.0.0.1:3000`.
