@@ -147,7 +147,13 @@ export function useJeronimoDemo(initialPresentation: boolean): JeronimoControlle
       if (next === "analyze" && (phaseRef.current === "idle" || phaseRef.current === "error")) {
         void run(twistRef.current);
       }
-      if (stressTurnsOffNvdaProtection(next, twistRef.current.protectNvda, fundingRef.current !== null)) {
+      if (
+        stressTurnsOffNvdaProtection(
+          next,
+          twistRef.current.protectNvda,
+          fundingRef.current !== null,
+        )
+      ) {
         const unlocked = { ...twistRef.current, protectNvda: false };
         twistRef.current = unlocked;
         setTwist(unlocked);

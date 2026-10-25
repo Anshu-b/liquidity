@@ -43,9 +43,7 @@ export function FlowInspector({
     <div
       data-testid="flow-inspector"
       aria-live="polite"
-      className={
-        selection === null ? "sr-only" : "border-t border-line px-4 py-1 sm:px-5"
-      }
+      className={selection === null ? "sr-only" : "border-t border-line px-4 py-1 sm:px-5"}
     >
       {selection === null ? (
         <p>Select a source, a destination, or a path for the amount, date, and cost.</p>
