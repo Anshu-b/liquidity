@@ -93,6 +93,19 @@ export {
   deleteAssetPolicyRequestSchema,
 } from "@/lib/contracts/assetPolicies";
 export {
+  previewHorizonDaysSchema,
+  proposedChangeSchema,
+  scenarioAssumptionSchema,
+  scenarioMarkerSchema,
+  purchaseEffectSchema,
+  scenarioReservesSchema,
+  scenarioComparisonSchema,
+  scenarioImpactSchema,
+  scenarioClampSchema,
+  scenarioPreviewRequestSchema,
+  scenarioPreviewResponseSchema,
+} from "@/lib/contracts/scenarioPreview";
+export {
   personaSummarySchema,
   createSessionRequestSchema,
   createSessionResponseSchema,
