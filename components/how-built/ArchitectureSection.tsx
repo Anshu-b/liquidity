@@ -8,7 +8,7 @@ const STEPS = [
   {
     kicker: "Surfaces",
     title: "Web app and extension",
-    body: "Three pages. The Chrome extension pairs with a one-time code, then asks what a purchase would do.",
+    body: "Three pages. /demo is the party story, and Jordan opens Capital Studio. The extension pairs with a one-time code, then asks what a purchase would do.",
   },
   {
     kicker: "Server",
@@ -23,21 +23,18 @@ const STEPS = [
   {
     kicker: "Record",
     title: "Convex",
-    body: "The Alex session stores the plan, the audit, and pairing hashes. Without a deployment URL, those functions run in memory.",
+    body: "Sessions, stored plans, the audit, and pairing hashes. The party story does not write them. Without a deployment URL, the same functions run in memory.",
   },
 ] as const;
 
 const ROUTES = [
-  ["POST /api/plan", "Alex. Runs the engine, then storePlan on the session."],
+  ["POST /api/jeronimo/analyze", "The /demo party story. Read-only, on the server fixture."],
   [
     "POST /api/capital-studio",
-    "Jordan. Runs the engine and returns the picture. It does not store a plan.",
+    "Jordan, at /demo?persona=jordan. Returns the picture. It does not store a plan.",
   ],
-  [
-    "POST /api/jeronimo/analyze",
-    "The party story. Same optimizer, read-only, on the server fixture.",
-  ],
-  ["POST /api/purchase-impact", "The extension. Same optimizer, read-only, after pairing."],
+  ["POST /api/purchase-impact", "The extension, after a pairing code. Read-only."],
+  ["POST /api/plan", "Still runs the engine and storePlan for a session. /demo does not call it."],
 ] as const;
 
 const ENGINE = [
@@ -84,10 +81,10 @@ export function ArchitectureSection() {
           How a decision is made
         </h2>
         <p data-check-overlap="" className="mt-4 max-w-3xl text-base leading-relaxed text-muted">
-          The browser never prices a plan. A route loads the snapshot, calls{" "}
-          <code className="font-mono text-[0.95em] text-ink">optimizeFunding</code>, and, for Alex,
-          stores the result. Agents run after that. They can explain or propose. They cannot
-          approve, and they cannot invent a cent.
+          The browser never prices a plan. Jeronimo and Capital Studio call{" "}
+          <code className="font-mono text-[0.95em] text-ink">optimizeFunding</code> and render what
+          comes back. They do not store a plan. Claude and CREAO are separate routes. They can
+          explain or propose. They cannot approve, and they cannot invent a cent.
         </p>
       </Reveal>
 
@@ -97,7 +94,7 @@ export function ArchitectureSection() {
             data-check-overlap=""
             className="font-mono text-xs uppercase tracking-[0.16em] text-forest"
           >
-            From a click to a stored plan
+            From a click to a plan
           </figcaption>
           <ol className="mt-4 flex flex-col gap-3 xl:flex-row xl:items-stretch">
             {STEPS.map((step, index) => (
