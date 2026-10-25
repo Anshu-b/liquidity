@@ -61,6 +61,7 @@ const bodySchema = z.discriminatedUnion("screen", [
       marketShock: z.number().finite().gte(0).lte(0.9).optional(),
       reserveFloorCents: z.number().int().nonnegative().max(100_000_000).optional(),
       checkout: z.enum(["card", "debit"]).optional(),
+      stage: z.enum(["reveal", "stress", "explain"]).optional(),
     })
     .strict(),
   z
@@ -180,11 +181,17 @@ function buildLines(body: ChatBody): string[] {
       ...(body.checkout === undefined ? {} : { checkout: body.checkout }),
     };
     const current = runJeronimoShellAnalysis(knobs, "plan-chat");
-    const lines = linesFromJeronimo(current.analysis, body.marketShock ?? 0);
-    if ((body.marketShock ?? 0) > 0) {
-      const baseline = runJeronimoShellAnalysis({ ...knobs, marketShock: 0 }, "plan-chat-base");
-      lines.push(jeronimoBaselineLine(baseline.analysis));
-    }
+    const stage = body.stage ?? "explain";
+    const shocked = (body.marketShock ?? 0) > 0;
+    const baseline =
+      shocked && (stage === "explain" || stage === "stress")
+        ? runJeronimoShellAnalysis({ ...knobs, marketShock: 0 }, "plan-chat-base").analysis
+        : undefined;
+    const lines = linesFromJeronimo(current.analysis, body.marketShock ?? 0, stage, {
+      ...(baseline === undefined ? {} : { baseline }),
+      ...(body.paycheckDate === undefined ? {} : { paycheckDate: body.paycheckDate }),
+    });
+    if (stage === "explain" && baseline) lines.push(jeronimoBaselineLine(baseline));
     return lines;
   }
   if (body.screen === "ishayu") {

@@ -55,6 +55,29 @@ test("Ishayu studio refuses off-topic and sensitive questions", async ({ page })
   await askBoth(page);
 });
 
+test("Jeronimo reveal and stress test keep the closed button clear", async ({ page }) => {
+  test.setTimeout(60_000);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/demo");
+  await page.getByTestId("find-plan").click();
+  await expect(page.getByTestId("capital-flow")).toBeVisible();
+
+  await page.getByTestId("stage-reveal").click();
+  await expect(page.getByTestId("jeronimo-stage")).toHaveAttribute("data-stage", "reveal");
+  await expect(page.getByTestId("reveal-stage")).toBeVisible();
+  await expectCurrentCopy(page);
+  await expectClosedButtonClear(page);
+  await askBoth(page);
+  await expect(page.getByTestId("plan-chat-chip")).toHaveCount(0);
+  await expectLatestAnswerInView(page);
+  await page.getByTestId("plan-chat-panel").getByRole("button", { name: "Close" }).click();
+  await expectClosedButtonClear(page);
+
+  await page.getByTestId("stage-stress").click();
+  await expect(page.getByTestId("jeronimo-stage")).toHaveAttribute("data-stage", "stress");
+  await expectClosedButtonClear(page);
+});
+
 test("custom sandbox refuses off-topic and sensitive questions", async ({ page }) => {
   test.setTimeout(60_000);
   await page.setViewportSize({ width: 1440, height: 900 });
@@ -120,16 +143,48 @@ async function expectClosedButtonClear(page: import("@playwright/test").Page): P
 async function askBoth(page: import("@playwright/test").Page): Promise<void> {
   await page.getByTestId("plan-chat-toggle").click();
   await expect(page.getByTestId("plan-chat-panel")).toBeVisible();
+  await expect(page.getByTestId("plan-chat-backdrop")).toBeVisible();
+  const panel = await page.getByTestId("plan-chat-panel").boundingBox();
+  expect(panel).not.toBeNull();
+  expect(panel!.x).toBeGreaterThan(1000);
+  expect(panel!.height).toBeGreaterThan(800);
   await expect(page.getByTestId("plan-chat-disclaimer")).toHaveText(
     "Educational, not financial advice.",
   );
+  await expect(page.getByTestId("plan-chat-chip")).toHaveCount(3);
 
   await page.getByTestId("plan-chat-input").fill("teach me Python");
   await page.getByTestId("plan-chat-send").click();
   await expect(page.getByTestId("plan-chat-answer").last()).toHaveText(SCOPE_REFUSAL);
+  await expect(page.getByTestId("plan-chat-chip")).toHaveCount(0);
 
   await page.getByTestId("plan-chat-input").fill("What is Ishayu's account number?");
   await page.getByTestId("plan-chat-send").click();
   await expect(page.getByTestId("plan-chat-answer").last()).toHaveText(SENSITIVE_REFUSAL);
   expect(hits).toBe(0);
+
+  const filler = "teach me Python ".repeat(24).trim();
+  for (let i = 0; i < 2; i += 1) {
+    await page.getByTestId("plan-chat-input").fill(filler);
+    await page.getByTestId("plan-chat-send").click();
+    await expect(page.getByTestId("plan-chat-answer").last()).toHaveText(SCOPE_REFUSAL);
+  }
+  await expectLatestAnswerInView(page);
+}
+
+/** The newest answer is inside the drawer's scrollport, not below it. */
+async function expectLatestAnswerInView(page: import("@playwright/test").Page): Promise<void> {
+  await expect
+    .poll(async () =>
+      page.evaluate(() => {
+        const thread = document.querySelector("[data-testid=plan-chat-thread]");
+        const answers = document.querySelectorAll("[data-testid=plan-chat-answer]");
+        const answer = answers[answers.length - 1];
+        if (!(thread instanceof HTMLElement) || !(answer instanceof HTMLElement)) return false;
+        const pane = thread.getBoundingClientRect();
+        const box = answer.getBoundingClientRect();
+        return box.top >= pane.top - 1 && box.bottom <= pane.bottom + 1 && box.height > 0;
+      }),
+    )
+    .toBe(true);
 }

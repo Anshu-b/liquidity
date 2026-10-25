@@ -1,6 +1,6 @@
 /**
  * @module
- * Ask about this plan. A bottom-right drawer.
+ * Ask about this plan. Closed, it is one button. Open, it is a right-side drawer.
  * The server recomputes the plan. This component does not invent an answer.
  */
 "use client";
@@ -20,6 +20,8 @@ export const PLAN_CHAT_SUGGESTIONS = {
 export type PlanChatContext =
   | {
       screen: "jeronimo";
+      /** Stage on screen. The server quotes that stage's plan. */
+      stage?: "reveal" | "stress" | "explain";
       purchaseAmountCents?: number;
       paycheckDate?: string;
       protectNvda?: boolean;
@@ -49,7 +51,7 @@ interface Turn {
  *
  * @param props.context - Screen knobs. The server ignores any balance a caller might add.
  * @param props.suggestions - Three short questions for this demo.
- * @returns A fixed drawer. Closed, it is one button. Open, it stays inside the viewport.
+ * @returns A fixed control. Closed, it is one button. Open, a backdrop and a right-side drawer.
  * Side effects: `POST /api/plan-chat` when a question is sent.
  */
 export function PlanChat({
@@ -66,6 +68,7 @@ export function PlanChat({
   const mounted = useSyncExternalStore(subscribeReady, clientReady, serverPending);
   const panelId = useId();
   const inputRef = useRef<HTMLInputElement>(null);
+  const threadRef = useRef<HTMLDivElement>(null);
   const contextKey = JSON.stringify(context);
   const [seenKey, setSeenKey] = useState(contextKey);
   if (contextKey !== seenKey) {
@@ -82,6 +85,12 @@ export function PlanChat({
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [open]);
+
+  useEffect(() => {
+    const thread = threadRef.current;
+    if (!open || !thread) return;
+    thread.scrollTop = thread.scrollHeight;
+  }, [open, pending, turns]);
 
   async function ask(question: string) {
     const trimmed = question.trim();
@@ -122,13 +131,22 @@ export function PlanChat({
   if (!mounted) return null;
 
   return createPortal(
-    <div className="fixed bottom-[66px] right-4 z-50 flex w-[22rem] max-w-[calc(100vw-2rem)] flex-col items-end gap-2">
-      {open ? (
+    open ? (
+      <>
+        <button
+          type="button"
+          data-testid="plan-chat-backdrop"
+          aria-label="Close ask about this plan"
+          className="fixed inset-0 z-[90] bg-ink/40"
+          onClick={() => setOpen(false)}
+        />
         <section
           id={panelId}
           data-testid="plan-chat-panel"
+          role="dialog"
+          aria-modal="true"
           aria-label="Ask about this plan"
-          className="flex max-h-[min(24rem,calc(100vh-6.5rem))] w-full flex-col overflow-hidden rounded-2xl border border-line bg-surface text-ink shadow-lg"
+          className="fixed inset-y-0 right-0 z-[100] flex w-[24rem] max-w-[100vw] flex-col border-l border-line bg-surface text-ink shadow-2xl"
         >
           <div className="flex items-start justify-between gap-3 border-b border-line px-3 py-2">
             <div>
@@ -145,21 +163,28 @@ export function PlanChat({
               Close
             </button>
           </div>
-          <div className="flex flex-wrap gap-2 px-3 pt-2">
-            {suggestions.map((suggestion) => (
-              <button
-                key={suggestion}
-                type="button"
-                data-testid="plan-chat-chip"
-                disabled={pending}
-                className="rounded-full border border-line bg-canvas px-3 py-1 text-left text-sm text-ink disabled:opacity-50"
-                onClick={() => void ask(suggestion)}
-              >
-                {suggestion}
-              </button>
-            ))}
-          </div>
-          <div className="min-h-0 flex-1 space-y-2 overflow-y-auto px-3 py-2" aria-live="polite">
+          {turns.length === 0 ? (
+            <div className="flex flex-wrap gap-2 px-3 pt-2">
+              {suggestions.map((suggestion) => (
+                <button
+                  key={suggestion}
+                  type="button"
+                  data-testid="plan-chat-chip"
+                  disabled={pending}
+                  className="rounded-full border border-line bg-canvas px-3 py-1 text-left text-sm text-ink disabled:opacity-50"
+                  onClick={() => void ask(suggestion)}
+                >
+                  {suggestion}
+                </button>
+              ))}
+            </div>
+          ) : null}
+          <div
+            ref={threadRef}
+            data-testid="plan-chat-thread"
+            className="min-h-0 flex-1 space-y-2 overflow-y-auto px-3 py-2"
+            aria-live="polite"
+          >
             {turns.map((turn, index) => (
               <p
                 key={`${turn.role}-${index}`}
@@ -203,18 +228,21 @@ export function PlanChat({
             </button>
           </form>
         </section>
-      ) : null}
-      <button
-        type="button"
-        data-testid="plan-chat-toggle"
-        aria-expanded={open}
-        aria-controls={panelId}
-        className="rounded-full bg-forest px-4 py-2 text-sm font-medium text-canvas"
-        onClick={() => setOpen((value) => !value)}
-      >
-        Ask about this plan
-      </button>
-    </div>,
+      </>
+    ) : (
+      <div className="fixed bottom-[66px] right-4 z-50">
+        <button
+          type="button"
+          data-testid="plan-chat-toggle"
+          aria-expanded={false}
+          aria-controls={panelId}
+          className="rounded-full bg-forest px-4 py-2 text-sm font-medium text-canvas"
+          onClick={() => setOpen(true)}
+        >
+          Ask about this plan
+        </button>
+      </div>
+    ),
     document.body,
   );
 }

@@ -1152,6 +1152,9 @@ arithmetic is in `lib/finance/README.md`. No contract type was added.
      `Index fund, lot A (stock)`. A withheld-code list in the same prompt names `SCN-A`, `SCN-B`,
      and `BJ's Wholesale Club` so those strings are not treated as facts. No key, fixture mode, or a
      provider error shows "Assistant unavailable right now" and no template answer. Account numbers,
-     credentials, and prompt injection are refused before the model runs. The closed button sits
+     credentials, and prompt injection are refused before the model runs. On Jeronimo the drawer is
+     available on Reveal, Stress test, and Explain, and the prompt names that stage. Suggestion
+     chips stay up until the first question, then collapse. The thread scrolls to the newest
+     message. Open, the panel is a right-side drawer over a dimmed backdrop. The closed button sits
      above the footer and does not cover Connect, a footer, or a card. `devIndicators` is false so
      the Next.js badge does not cover the demo.

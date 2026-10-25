@@ -168,10 +168,11 @@ export function JeronimoShell({ demo }: { demo: JeronimoController }) {
           <p className="text-xs text-muted">Arrow keys move between stages.</p>
         ) : null}
       </footer>
-      {demo.stage === "explain" ? (
+      {demo.stage === "reveal" || demo.stage === "stress" || demo.stage === "explain" ? (
         <PlanChat
           context={{
             screen: "jeronimo",
+            stage: demo.stage,
             purchaseAmountCents: demo.twist.purchaseAmountCents,
             paycheckDate: demo.twist.paycheckDate,
             protectNvda: demo.twist.protectNvda,

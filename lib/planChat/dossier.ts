@@ -9,6 +9,21 @@ import { cents, formatUsd } from "@/lib/contracts";
 import type { FundingAnalysis } from "@/lib/contracts/fundingAnalysis";
 import type { StudioStrategy, StudioView } from "@/lib/demo/capitalStudio/types";
 import { explainChoice } from "@/components/jeronimo/explain/model";
+import { formatScenarioDate, publishedCostLines } from "@/components/jeronimo/motion/format";
+import { candidateCostLabel, holdingWithKind } from "@/components/jeronimo/state/plainCopy";
+import { parseRecommendation, statusLabel } from "@/components/jeronimo/state/model";
+import { describeTwist } from "@/components/jeronimo/twist/compare";
+
+/** Which Jeronimo stage the question is about. */
+export type JeronimoPlanStage = "reveal" | "stress" | "explain";
+
+/** Facts the Stress test controls show, already validated by the route. */
+export interface JeronimoStageFacts {
+  /** Unmarked run. Present when this run applied a price drop. */
+  baseline?: FundingAnalysis;
+  /** Paycheck date from the control, `YYYY-MM-DD`. */
+  paycheckDate?: string;
+}
 
 /** Fields the custom results panel already shows. Amounts are integer cents. */
 export interface CustomPlanFacts {
@@ -37,17 +52,28 @@ export interface CustomPlanFacts {
 }
 
 /**
- * Writes the Jeronimo plan the Explain stage is showing.
+ * Writes the Jeronimo plan the named stage is showing.
  *
  * @param analysis - Engine analysis. Amounts are integer cents.
  * @param shockDecimal - Decline the server applied. `0.2` is 20%. `0` leaves marks alone.
+ * @param stage - `reveal` and `stress` quote the recommendation on that stage. `explain` quotes the choice.
+ * @param facts - Stress-test control values the server already accepted. Omitted fields are left out.
  * @returns Lines a model may quote. Dollar figures use `formatUsd`.
  * Side effects: none.
  */
-export function linesFromJeronimo(analysis: FundingAnalysis, shockDecimal: number): string[] {
+export function linesFromJeronimo(
+  analysis: FundingAnalysis,
+  shockDecimal: number,
+  stage: JeronimoPlanStage = "explain",
+  facts?: JeronimoStageFacts,
+): string[] {
+  if (stage === "reveal" || stage === "stress") {
+    return linesForRecommendation(analysis, shockDecimal, stage, facts);
+  }
   const model = explainChoice(analysis);
   const names = new Map(model.alternatives.map((row) => [row.id, row.name]));
   const lines = [
+    "Stage: Explain.",
     "Persona: Jeronimo. Fictional group dinner. This is a model. Nothing is approved, funded, or executed.",
     `Purchase: ${money(analysis.purchaseAmountCents)} at ${analysis.merchant}.`,
     model.verdict,
@@ -56,9 +82,8 @@ export function linesFromJeronimo(analysis: FundingAnalysis, shockDecimal: numbe
     if (node.kind === "checking" || node.kind === "savings") {
       lines.push(`${node.label} shown: ${money(node.balanceCents)}.`);
     } else if (node.kind === "holding") {
-      const name = node.label === "NVDA" ? "NVIDIA" : node.label;
       const locked = node.locked ? " Protected, so it is not sold." : "";
-      lines.push(`${name} shown: ${money(node.balanceCents)}.${locked}`);
+      lines.push(`${holdingWithKind(node.label)} shown: ${money(node.balanceCents)}.${locked}`);
     } else if (node.kind === "card") {
       lines.push(`Credit card room shown: ${money(node.balanceCents)}.`);
     }
@@ -107,6 +132,113 @@ export function jeronimoBaselineLine(analysis: FundingAnalysis): string {
       `Without the price drop, the screen would say: ${explainChoice(analysis).verdict}`,
     ])[0] ?? ""
   );
+}
+
+/**
+ * Writes the recommendation Reveal and Stress test show.
+ *
+ * @param analysis - Engine analysis for the knobs on that stage. Amounts are integer cents.
+ * @param shockDecimal - Decline the server applied. `0.2` is 20%.
+ * @param stage - `reveal` or `stress`.
+ * @param facts - Control values. The unmarked comparison is included only for Stress test.
+ * @returns Lines a model may quote. An unreadable analysis returns no lines.
+ * Side effects: none.
+ */
+function linesForRecommendation(
+  analysis: FundingAnalysis,
+  shockDecimal: number,
+  stage: "reveal" | "stress",
+  facts?: JeronimoStageFacts,
+): string[] {
+  const view = parseRecommendation(analysis, "plan-chat");
+  if (!view) return [];
+  const lines = [
+    stage === "stress" ? "Stage: Stress test." : "Stage: Reveal.",
+    "Persona: Jeronimo. Fictional group dinner. This is a model. Nothing is approved, funded, or executed.",
+    `Purchase: ${money(analysis.purchaseAmountCents)} at ${analysis.merchant}.`,
+    `Recommendation: ${statusLabel(view)}`,
+  ];
+  if (view.infeasible) {
+    lines.push(view.reason ?? "The engine did not add a separate reason.");
+    lines.push("Next, change the purchase, the reserve, or the paycheck date, then ask again.");
+  } else {
+    lines.push(`Checkout: ${view.checkoutMethod ?? "Not stated"}.`);
+    if (view.checkoutDetail) lines.push(view.checkoutDetail);
+    lines.push(`Eventual source: ${view.fundingSource ?? "Not stated"}.`);
+    lines.push(`${view.fundingWhenLabel}: ${view.fundingWhen ?? "Not stated"}.`);
+    lines.push(
+      `Modeled cost: ${view.costCents === null ? "Not computed" : money(view.costCents)}.`,
+    );
+    lines.push(...transactionLines(analysis));
+    lines.push(`Reserve: ${view.risk ?? "No reserve breach was reported."}`);
+    lines.push(`Approval: ${approvalLine(view.approvalRequired)}`);
+    if (view.why) lines.push(view.why);
+  }
+  for (const row of view.candidates) {
+    const badge = row.recommended ? "Recommendation" : row.feasible ? "Feasible" : "Not feasible";
+    const summary = row.summary ? ` ${row.summary}` : "";
+    lines.push(
+      `${row.label}: ${candidateCostLabel(row.costCents, row.feasible)}. ${badge}.${summary}`,
+    );
+  }
+  lines.push(...shownBalances(analysis));
+  const percent = Math.round(shockDecimal * 100);
+  lines.push(
+    percent > 0
+      ? `Prices in this run are marked down by ${percent}%.`
+      : "Prices in this run are the scenario marks. No market drop is applied.",
+  );
+  if (stage === "stress") {
+    const nvidia = analysis.nodes.find((node) => node.kind === "holding" && node.label === "NVDA");
+    lines.push(
+      nvidia?.locked
+        ? "Protect NVIDIA: locked out of a sale."
+        : "Protect NVIDIA: a sale is allowed.",
+    );
+    lines.push(`Checking reserve on the control: ${money(analysis.timeline.checkingFloorCents)}.`);
+    if (facts?.paycheckDate) {
+      lines.push(`Paycheck date: ${formatScenarioDate(facts.paycheckDate)}.`);
+    }
+    lines.push(`Market shock on the control: ${percent}%.`);
+    if (facts?.baseline && percent > 0) {
+      const compared = describeTwist(facts.baseline, analysis).sentences.join(" ");
+      if (compared) lines.push(`Compared with prices unmarked: ${compared}`);
+    }
+  }
+  return finish(lines);
+}
+
+function approvalLine(required: boolean | null): string {
+  if (required === true) return "Approval needed before anything moves.";
+  if (required === false) return "No approval is required for this proposal. Nothing has moved.";
+  return "Not stated";
+}
+
+function transactionLines(analysis: FundingAnalysis): string[] {
+  const candidate = analysis.candidates.find((item) => item.id === analysis.recommendedCandidateId);
+  if (!candidate) return [];
+  const costs = publishedCostLines(candidate.costs).filter((line) => line.amountCents > 0);
+  const added = costs.reduce((sum, line) => sum + line.amountCents, 0);
+  return [
+    `Purchase line: ${money(analysis.purchaseAmountCents)}.`,
+    ...costs.map((line) => `Added cost, ${line.label}: ${money(line.amountCents)}.`),
+    `Total cost of this transaction: ${money(analysis.purchaseAmountCents + added)}.`,
+  ];
+}
+
+function shownBalances(analysis: FundingAnalysis): string[] {
+  const lines: string[] = [];
+  for (const node of analysis.nodes) {
+    if (node.kind === "checking" || node.kind === "savings") {
+      lines.push(`${node.label} shown: ${money(node.balanceCents)}.`);
+    } else if (node.kind === "holding") {
+      const locked = node.locked ? " Protected, so it is not sold." : "";
+      lines.push(`${holdingWithKind(node.label)} shown: ${money(node.balanceCents)}.${locked}`);
+    } else if (node.kind === "card") {
+      lines.push(`Credit card room shown: ${money(node.balanceCents)}.`);
+    }
+  }
+  return lines;
 }
 
 /**

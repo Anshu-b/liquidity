@@ -64,7 +64,39 @@ describe("plan dossiers", () => {
     expect(text).toContain("BJ's Restaurant & Brewhouse");
     expect(text).toContain("Checking shown: $450.");
     expect(text).toContain("fees: $0.");
+    expect(text).toContain("Stage: Explain.");
     expect(text).not.toContain("BJ's Wholesale Club");
+    expect(text).not.toMatch(/\$[0-9,]+\.00/);
+    expect(text.split("\n").every((line) => !isSensitive(line))).toBe(true);
+  });
+
+  it("quotes the Reveal recommendation on that stage", () => {
+    const report = runJeronimoShellAnalysis({}, "dossier-reveal");
+    const text = linesFromJeronimo(report.analysis, 0, "reveal").join("\n");
+    expect(text).toContain("Stage: Reveal.");
+    expect(text).toContain("Recommendation: Approval needed before anything moves.");
+    expect(text).toContain("NVIDIA (stock)");
+    expect(text).toContain("Checkout:");
+    expect(text).toContain("Total cost of this transaction:");
+    expect(text).not.toContain("Stage: Explain.");
+    expect(text).not.toContain("What we did");
+    expect(text).not.toMatch(/\$[0-9,]+\.00/);
+    expect(text.split("\n").every((line) => !isSensitive(line))).toBe(true);
+  });
+
+  it("quotes the Stress test controls and the unmarked comparison", () => {
+    const shocked = runJeronimoShellAnalysis({ marketShock: 0.25 }, "dossier-shock");
+    const base = runJeronimoShellAnalysis({}, "dossier-base");
+    const text = linesFromJeronimo(shocked.analysis, 0.25, "stress", {
+      baseline: base.analysis,
+      paycheckDate: "2026-11-13",
+    }).join("\n");
+    expect(text).toContain("Stage: Stress test.");
+    expect(text).toContain("Protect NVIDIA:");
+    expect(text).toContain("Paycheck date: Nov 13.");
+    expect(text).toContain("Market shock on the control: 25%.");
+    expect(text).toContain("Compared with prices unmarked:");
+    expect(text).not.toContain("What we did");
     expect(text).not.toMatch(/\$[0-9,]+\.00/);
     expect(text.split("\n").every((line) => !isSensitive(line))).toBe(true);
   });
@@ -236,6 +268,25 @@ describe("POST /api/plan-chat", () => {
     expect(plan).not.toMatch(/\$[0-9,]+\.00/);
     expect(system).not.toContain("$9,999");
     expect(system).not.toContain("sk-ant");
+  });
+
+  it("sends the Reveal plan, not the Explain log", async () => {
+    vi.stubEnv("ANTHROPIC_API_KEY", "sk-ant-test");
+    vi.stubEnv("LIQUIDITY_PROVIDER_MODE", "live");
+    const response = await POST(
+      request({ screen: "jeronimo", stage: "reveal", question: "What fees are included?" }),
+    );
+    expect(response.status).toBe(200);
+    expect(calls).toHaveLength(1);
+    const sent = JSON.parse(calls[0]?.body ?? "{}") as { system?: string };
+    const plan = (sent.system ?? "").split("PLAN:\n")[1] ?? "";
+    expect(sent.system).toContain(planChatRedactionLine());
+    expect(plan).toContain("Stage: Reveal.");
+    expect(plan).toContain("Checkout:");
+    expect(plan).toContain("BJ's Restaurant & Brewhouse");
+    expect(plan).not.toContain("Stage: Explain.");
+    expect(plan).not.toContain("What we did");
+    expect(plan).not.toContain("BJ's Wholesale Club");
   });
 
   it("redacts a model reply that looks like an account number", async () => {
