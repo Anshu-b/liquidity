@@ -627,6 +627,7 @@ const flowSchema = z
     amountCents: z.number().int(),
     kind: z.enum(["cash", "sale", "borrow", "income"]),
     date: z.string().min(1).max(40),
+    note: z.string().min(1).max(80),
   })
   .strict();
 
@@ -636,6 +637,7 @@ const timelineSchema = z
     date: z.string().min(1).max(40),
     label: z.string().min(1).max(80),
     amountCents: z.number().int(),
+    note: z.string().min(1).max(80),
   })
   .strict();
 
@@ -654,6 +656,10 @@ export const customViewSchema = z
     headline: z.string().min(1).max(240),
     recommendation: z.string().min(1).max(400),
     purchaseCents: z.number().int(),
+    /** Name of the bill the diagram points at. This is not the plan's total cost. */
+    targetLabel: z.string().min(1).max(80),
+    /** Cents the diagram points at. For a feasible plan this is the bill, not the total cost. */
+    targetCents: z.number().int(),
     dueLines: z
       .array(
         z

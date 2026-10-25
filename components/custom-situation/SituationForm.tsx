@@ -774,16 +774,25 @@ function DollarField({
   return (
     <label className="block text-sm font-medium">
       {label}
-      <input
-        className={inputClass}
-        inputMode="numeric"
-        aria-invalid={message ? true : undefined}
-        value={String(Math.trunc(cents / 100))}
-        onChange={(event) => {
-          const next = dollarsToCents(event.target.value);
-          if (next !== null) onCents(next);
-        }}
-      />
+      <span className="relative mt-1 block">
+        <span
+          className="pointer-events-none absolute inset-y-0 left-3 flex items-center text-sm text-ink"
+          data-testid="dollar-prefix"
+          aria-hidden="true"
+        >
+          $
+        </span>
+        <input
+          className="w-full rounded-xl border border-line bg-surface py-2 pr-3 pl-7 text-sm text-ink"
+          inputMode="numeric"
+          aria-invalid={message ? true : undefined}
+          value={String(Math.trunc(cents / 100))}
+          onChange={(event) => {
+            const next = dollarsToCents(event.target.value);
+            if (next !== null) onCents(next);
+          }}
+        />
+      </span>
       <FieldError message={message} />
     </label>
   );

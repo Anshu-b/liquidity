@@ -1122,7 +1122,9 @@ arithmetic is in `lib/finance/README.md`. No contract type was added.
      localStorage. The sandbox clock is today's date in America/Los_Angeles, read when the server
      renders `/demo` and when `/api/custom/analyze` runs. Preset due dates are fixed day offsets
      from that clock, so one calendar day always builds the same books. Tests pin the clock. The
-     amount-due card lists each obligation, including a repeating bill's count. A 25% drop restates
-     the balance sheet with stock, ETF, and crypto marks haircut by the engine's cent rounding. The
-     results list keeps bottom padding equal to the stress bar. The header mounts `ExtensionConnect`
-     with `screen="custom"`.
+     cost card lists each obligation, then any added costs, then the total cost. The diagram names
+     the bill and shows that amount, so the two figures are not both called amount due. A leg date
+     carries a subtitle for why that day matters, such as a transfer or sale settlement. A 25% drop
+     restates the balance sheet with stock, ETF, and crypto marks haircut by the engine's cent
+     rounding. The results stay at full opacity and keep bottom padding equal to the stress bar.
+     Dollar inputs show a `$` prefix. The header mounts `ExtensionConnect` with `screen="custom"`.

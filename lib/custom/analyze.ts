@@ -154,7 +154,7 @@ function plan(situation: CustomSituation, marketShock: 0 | 0.25): CustomView {
     idle: false,
     feasible,
     conditional,
-    headline: headline(name, feasible, conditional, usesSale, usesBorrowing, shortfallCents),
+    headline: headline(name, feasible, conditional, usesSale, usesBorrowing, shortfallCents, legs),
     recommendation: recommendation({
       feasible,
       conditional,
@@ -167,8 +167,11 @@ function plan(situation: CustomSituation, marketShock: 0 | 0.25): CustomView {
       usesCash,
       income: legs.some((leg) => leg.kind === "income"),
       paysFromCheckingToday,
+      sources: sourcePhrase(legs),
     }),
     purchaseCents: compiled.purchaseCents,
+    targetLabel: feasible ? billLabel(compiled.dueLines) : "Still short",
+    targetCents: feasible ? compiled.purchaseCents : (shortfallCents ?? compiled.purchaseCents),
     dueLines: compiled.dueLines,
     netWorthCents,
     shortfallCents,
@@ -222,6 +225,8 @@ function idleView(name: string, netWorthCents: number, stressActive: boolean): C
     headline: "Add an expense to see a plan.",
     recommendation: "The engine runs when there is an amount due.",
     purchaseCents: 0,
+    targetLabel: "Bills",
+    targetCents: 0,
     dueLines: [],
     netWorthCents,
     shortfallCents: null,
@@ -256,6 +261,7 @@ function headline(
   usesSale: boolean,
   usesBorrowing: boolean,
   shortfallCents: number | null,
+  legs: readonly Leg[],
 ): string {
   if (!feasible) {
     const gap = shortfallCents !== null ? ` The shortfall is ${wholeDollars(shortfallCents)}.` : "";
@@ -263,7 +269,7 @@ function headline(
   }
   if (!usesSale && !usesBorrowing) {
     return conditional
-      ? `${name} can pay this from cash and income that has not arrived.`
+      ? `${name} can pay this from ${sourcePhrase(legs)}.`
       : `${name} can pay this from cash.`;
   }
   if (usesBorrowing && !usesSale) return `${name} can cover this by borrowing against assets.`;
@@ -283,6 +289,7 @@ function recommendation(input: {
   usesCash: boolean;
   income: boolean;
   paysFromCheckingToday: boolean;
+  sources: string;
 }): string {
   if (!input.feasible) {
     const available = Math.max(0, input.netWorthCents);
@@ -295,14 +302,13 @@ function recommendation(input: {
       : ` The modeled extra cost is ${wholeDollars(input.addedCents)}.`;
   const depend =
     input.conditional && input.income && (input.usesSale || input.usesBorrowing)
-      ? " Part of this is income that has not arrived."
+      ? ` Part of this comes from ${input.sources.replace(/^cash, |^cash and /, "")}.`
       : "";
   if (!input.usesSale && !input.usesBorrowing) {
     if (input.paysFromCheckingToday) {
       return `Pay ${wholeDollars(input.purchaseCents)} from checking today. Leave investments and borrowing alone.${extra}`;
     }
-    const source = input.income ? "cash on hand and from income that has not arrived" : "cash";
-    return `Pay ${wholeDollars(input.purchaseCents)} from ${source}. Leave investments and borrowing alone.${extra}`;
+    return `Pay ${wholeDollars(input.purchaseCents)} from ${input.sources}. Leave investments and borrowing alone.${extra}`;
   }
   const bits = [
     input.usesCash || input.income ? "cash" : null,
@@ -319,6 +325,7 @@ interface Leg {
   amountCents: number;
   kind: "cash" | "sale" | "borrow" | "income";
   iso: string;
+  note: string;
 }
 
 /**
@@ -352,6 +359,7 @@ function explicitLegs(plan: FundingPlan, labels: Record<string, SourceLabel>): L
       amountCents: action.amountCents,
       kind,
       iso: action.expectedSettlementOn,
+      note: actionNote(action.kind, action.expectedSettlementOn, scenarioAsOf()),
     });
   }
   return legs;
@@ -410,6 +418,7 @@ function coverGap(compiled: CompiledSituation, gapCents: number, conditional: bo
         amountCents: fromChecking,
         kind: "cash",
         iso: payment.iso,
+        note: payment.iso === snapshot.asOfDate ? "pays the bill today" : "pays the bill",
       });
     }
     for (const inflow of inflows) {
@@ -448,6 +457,7 @@ function coverGap(compiled: CompiledSituation, gapCents: number, conditional: bo
         amountCents: remaining,
         kind: "cash",
         iso,
+        note: iso === snapshot.asOfDate ? "pays the bill today" : "pays the bill",
       });
     }
   }
@@ -461,29 +471,32 @@ function coverGap(compiled: CompiledSituation, gapCents: number, conditional: bo
       amountCents: inflow.cents,
       kind: "income",
       iso: inflow.iso,
+      note: incomeNote(inflow.label),
     });
   }
   return legs;
 }
 
 function toFlows(legs: readonly Leg[]): CustomView["flows"] {
-  const grouped: { leg: Leg; end: string }[] = [];
+  const grouped: { leg: Leg; end: string; notes: string[] }[] = [];
   for (const leg of legs) {
     const current = grouped.find((row) => row.leg.label === leg.label && row.leg.kind === leg.kind);
     if (!current) {
-      grouped.push({ leg: { ...leg }, end: leg.iso });
+      grouped.push({ leg: { ...leg }, end: leg.iso, notes: [leg.note] });
       continue;
     }
     current.leg.amountCents += leg.amountCents;
+    current.notes.push(leg.note);
     if (leg.iso < current.leg.iso) current.leg.iso = leg.iso;
     if (leg.iso > current.end) current.end = leg.iso;
   }
-  return grouped.slice(0, 8).map(({ leg, end }) => ({
+  return grouped.slice(0, 8).map(({ leg, end, notes }) => ({
     id: leg.id.slice(0, 80),
     label: leg.label,
     amountCents: leg.amountCents,
     kind: leg.kind,
     date: end === leg.iso ? formatScenarioDate(leg.iso) : rangedDate(leg.iso, end),
+    note: combinedNote(notes),
   }));
 }
 
@@ -501,6 +514,7 @@ function toTimeline(legs: readonly Leg[]): CustomView["timeline"] {
       date: formatScenarioDate(leg.iso),
       label: leg.label,
       amountCents: leg.amountCents,
+      note: leg.note,
     }));
 }
 
@@ -667,6 +681,81 @@ function balanceSheetCents(situation: CustomSituation, shock: 0 | 0.25): number 
   const cash = situation.checkingCents + situation.savingsCents;
   const debt = situation.cards.reduce((sum, card) => sum + card.balanceCents, 0);
   return cash + marked - debt;
+}
+
+/**
+ * Names the cash and income the plan actually uses.
+ *
+ * @param legs - Movement legs. A paycheck leg and a bonus leg are named separately.
+ * @returns A phrase such as `cash, upcoming paychecks, and a bonus`.
+ * Side effects: none.
+ */
+function sourcePhrase(legs: readonly Leg[]): string {
+  const parts: string[] = [];
+  if (legs.some((leg) => leg.kind === "cash") || !legs.some((leg) => leg.kind === "income")) {
+    parts.push("cash");
+  }
+  if (legs.some((leg) => leg.kind === "income" && /paycheck/i.test(leg.label))) {
+    parts.push("upcoming paychecks");
+  }
+  if (legs.some((leg) => leg.kind === "income" && /bonus/i.test(leg.label))) {
+    parts.push("a bonus");
+  }
+  if (
+    legs.some(
+      (leg) => leg.kind === "income" && !/paycheck/i.test(leg.label) && !/bonus/i.test(leg.label),
+    )
+  ) {
+    parts.push("upcoming income");
+  }
+  return joinPhrase(parts);
+}
+
+function joinPhrase(parts: readonly string[]): string {
+  if (parts.length === 0) return "cash";
+  if (parts.length === 1) return parts[0] ?? "cash";
+  if (parts.length === 2) return `${parts[0]} and ${parts[1]}`;
+  return `${parts.slice(0, -1).join(", ")}, and ${parts[parts.length - 1]}`;
+}
+
+/**
+ * @param lines - Obligation lines that make up the bill.
+ * @returns The single bill's name, or `Bills` when the plan covers more than one.
+ * Side effects: none.
+ */
+function billLabel(lines: readonly { label: string }[]): string {
+  if (lines.length === 1) return lines[0]?.label ?? "Bills";
+  return "Bills";
+}
+
+/**
+ * Why a leg is dated when it is.
+ *
+ * @param kind - Engine action kind.
+ * @param iso - Settlement date, `YYYY-MM-DD`.
+ * @param asOf - Scenario clock.
+ * @returns A short subtitle. Checking already on hand is not described as a transfer.
+ * Side effects: none.
+ */
+function actionNote(kind: string, iso: string, asOf: string): string {
+  if (kind === "checking_cash") return iso === asOf ? "already in checking" : "available that day";
+  if (kind === "savings_transfer") return "transfer settles";
+  if (kind.startsWith("sell_")) return "sale settles";
+  if (kind === "existing_credit_line" || kind === "existing_heloc") return "draw settles";
+  return "settles";
+}
+
+function incomeNote(label: string): string {
+  if (/bonus/i.test(label)) return "bonus arrives";
+  if (/paycheck/i.test(label)) return "paycheck arrives";
+  return "income arrives";
+}
+
+function combinedNote(notes: readonly string[]): string {
+  const unique = [...new Set(notes)];
+  if (unique.length === 1) return unique[0] ?? "settles";
+  if (unique.every((note) => note.startsWith("pays the bill"))) return "pays the bills";
+  return unique.join(", ").slice(0, 80);
 }
 
 function displayName(name: string): string {

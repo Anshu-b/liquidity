@@ -81,9 +81,16 @@ describe("custom situation planner", () => {
     ]);
     expect(view.purchaseCents).toBe(1_470_000);
     expect(view.netWorthCents).toBe(6_060_000);
+    expect(view.headline).toBe("Judge can pay this from cash, upcoming paychecks, and a bonus.");
+    expect(view.recommendation).toContain("cash, upcoming paychecks, and a bonus");
+    expect(view.recommendation).not.toContain("has not arrived");
+    expect(view.headline).not.toContain("has not arrived");
+    expect(view.targetLabel).toBe("Bills");
+    expect(view.targetCents).toBe(view.purchaseCents);
     expect(view.flows.some((flow) => flow.kind === "cash" && flow.label === "Checking")).toBe(true);
     expect(view.flows.some((flow) => flow.kind === "income")).toBe(true);
-    expect(view.recommendation).toContain("income that has not arrived");
+    expect(view.flows.some((flow) => flow.note === "paycheck arrives")).toBe(true);
+    expect(view.flows.some((flow) => flow.note === "bonus arrives")).toBe(true);
     expect(view.alternatives.map((row) => row.title)).not.toContain(view.mixLabel);
     expect(view.alternatives.every((row) => row.reason.length > 0)).toBe(true);
     expect(publicText(view)).not.toMatch(BANNED);
@@ -106,6 +113,11 @@ describe("custom situation planner", () => {
       "October 24, 2026",
       "November 17, 2026",
       "November 17, 2026",
+    ]);
+    expect(view.flows.map((flow) => flow.note)).toEqual([
+      "already in checking",
+      "transfer settles",
+      "sale settles",
     ]);
     expect(view.alternatives.map((row) => row.title)).not.toContain(view.mixLabel);
     expect(new Set(view.alternatives.map((row) => row.title)).size).toBe(view.alternatives.length);
@@ -166,6 +178,15 @@ describe("custom situation planner", () => {
     expect(view.recommendation).toContain("borrowing");
     expect(view.conditional).toBe(false);
     expect(view.flows.length).toBeGreaterThan(0);
+    expect(view.targetLabel).toBe("International tuition");
+    expect(view.targetCents).toBe(view.purchaseCents);
+    const added = view.addedCosts.reduce((sum, cost) => sum + cost.cents, 0);
+    expect(added).toBeGreaterThan(0);
+    expect(view.totalCents).toBe(view.purchaseCents + added);
+    expect(view.addedCosts.map((cost) => cost.label)).toEqual(
+      expect.arrayContaining(["Interest", "Forgone yield"]),
+    );
+    expect(`${view.targetLabel} ${view.headline}`).not.toMatch(/amount due/i);
     expect(view.alternatives.map((row) => row.title)).not.toContain(view.mixLabel);
     expect(publicText(view)).not.toMatch(BANNED);
   });

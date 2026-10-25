@@ -5,7 +5,6 @@
  */
 "use client";
 
-import { motion, useReducedMotion } from "framer-motion";
 import { wholeDollars, type CustomView } from "@/lib/custom/situation";
 
 /**
@@ -32,7 +31,6 @@ export function SituationResults({
   stress: boolean;
   onToggleStress: () => void;
 }) {
-  const reduced = useReducedMotion() === true;
   return (
     <div data-testid="custom-results" className="flex min-h-0 min-w-0 flex-col overflow-hidden">
       <div data-testid="results-scroll" className="min-h-0 flex-1 overflow-y-auto px-6 pt-4 pb-16">
@@ -52,12 +50,7 @@ export function SituationResults({
           </p>
         ) : null}
         {view ? (
-          <motion.div
-            key={view.requestId}
-            initial={reduced ? false : { opacity: 0, y: 8 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={reduced ? { duration: 0 } : { duration: 0.35, ease: [0.22, 1, 0.36, 1] }}
-          >
+          <div key={view.requestId} data-testid="results-body" className="opacity-100">
             <p className="text-sm text-ink">
               {view.personaName} · <span data-testid="scenario-date">{view.asOfLabel}</span> ·
               Fictional sandbox
@@ -90,7 +83,7 @@ export function SituationResults({
                 <WhyNot view={view} />
               </>
             )}
-          </motion.div>
+          </div>
         ) : null}
       </div>
       <footer
@@ -108,12 +101,8 @@ export function SituationResults({
         >
           {stress ? "Clear 25% drop" : "Simulate 25% market drop"}
         </button>
-        <p
-          className="min-w-0 flex-1 truncate text-sm text-ink"
-          role="status"
-          data-testid="stress-note"
-        >
-          {view?.stressNote ?? "One click reruns the engine with a 25% drop in investment value."}
+        <p className="min-w-0 flex-1 text-sm text-ink" role="status" data-testid="stress-note">
+          {view?.stressNote ?? "Reruns the plan with investments down 25%."}
         </p>
         <p className="shrink-0 text-sm text-ink">{view?.disclaimer ?? "Nothing moves."}</p>
       </footer>
@@ -127,7 +116,7 @@ function CostCard({ view }: { view: CustomView }) {
       className="mt-4 max-w-md rounded-2xl border border-line bg-surface px-4 py-3"
       data-testid="cost-breakdown"
     >
-      <p className="text-sm font-medium text-ink">Amount due</p>
+      <p className="text-sm font-medium text-ink">Cost of this plan</p>
       {view.dueLines.map((line, index) => (
         <p
           key={`${line.label}-${index}`}
@@ -138,18 +127,28 @@ function CostCard({ view }: { view: CustomView }) {
           <span>{wholeDollars(line.cents)}</span>
         </p>
       ))}
-      {view.addedCosts.map((cost) => (
-        <p key={cost.label} className="mt-1 flex justify-between gap-4 text-sm text-copper">
-          <span>{cost.label}</span>
-          <span>{wholeDollars(cost.cents)}</span>
-        </p>
-      ))}
+      {view.addedCosts.length > 0 ? (
+        <div
+          className="mt-2 border-t border-dashed border-copper pt-2"
+          data-testid="added-costs"
+          data-cents={view.addedCents ?? 0}
+        >
+          <p className="text-sm text-copper">Added costs</p>
+          {view.addedCosts.map((cost) => (
+            <p key={cost.label} className="mt-1 flex justify-between gap-4 text-sm text-copper">
+              <span>{cost.label}</span>
+              <span>{wholeDollars(cost.cents)}</span>
+            </p>
+          ))}
+        </div>
+      ) : null}
       {view.feasible && view.totalCents !== null ? (
         <p
           className="mt-2 flex justify-between gap-4 border-t border-line pt-2 text-base font-semibold"
           data-testid="cost-total"
+          data-cents={view.totalCents}
         >
-          <span>Total</span>
+          <span>Total cost</span>
           <span>{wholeDollars(view.totalCents)}</span>
         </p>
       ) : (
@@ -187,17 +186,24 @@ function Diagram({ view }: { view: CustomView }) {
                 <p className="text-sm text-ink">{flow.label}</p>
                 <p className="font-serif text-xl text-ink">{wholeDollars(flow.amountCents)}</p>
                 <p className="text-sm text-ink">{flow.date}</p>
+                <p className="text-sm text-ink" data-testid="flow-note">
+                  {flow.note}
+                </p>
               </li>
             ))}
           </ul>
           <div className="flex items-center text-ink" aria-hidden="true">
             →
           </div>
-          <div className="flex w-44 shrink-0 flex-col justify-center rounded-2xl bg-ink px-4 py-3 text-canvas">
-            <p className="text-sm text-mint">{view.feasible ? "Amount due" : "Still short"}</p>
-            <p className="font-serif text-2xl">
-              {wholeDollars(view.feasible ? view.purchaseCents : (view.shortfallCents ?? 0))}
+          <div
+            className="flex w-44 shrink-0 flex-col justify-center rounded-2xl bg-ink px-4 py-3 text-canvas"
+            data-testid="diagram-target"
+            data-cents={view.targetCents}
+          >
+            <p className="text-sm text-mint" data-testid="diagram-target-label">
+              {view.targetLabel}
             </p>
+            <p className="font-serif text-2xl">{wholeDollars(view.targetCents)}</p>
           </div>
         </div>
       )}
@@ -208,7 +214,7 @@ function Diagram({ view }: { view: CustomView }) {
               key={event.id}
               className="rounded-full border border-line bg-surface px-3 py-1 text-sm text-ink"
             >
-              {event.date} · {event.label} · {wholeDollars(event.amountCents)}
+              {event.date} · {event.note} · {event.label} · {wholeDollars(event.amountCents)}
             </li>
           ))}
         </ol>

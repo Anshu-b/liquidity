@@ -19,6 +19,14 @@ test("default situation renders a plan without page scroll or overlap", async ({
   await expect(page.getByRole("heading", { name: "Try your own situation" })).toBeVisible();
   await expect(page.getByTestId("recommendation")).toBeVisible({ timeout: 30_000 });
   await expect(page.getByTestId("recommendation")).toContainText("cash");
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("upcoming paychecks");
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("bonus");
+  await expect(page.getByTestId("stress-note")).toHaveText(
+    "Reruns the plan with investments down 25%.",
+  );
+  await expect(
+    page.getByTestId("custom-inputs").getByTestId("dollar-prefix").first(),
+  ).toBeVisible();
   await expect(page.getByTestId("scenario-date")).toHaveText(formatScenarioDate(losAngelesDate()));
   const due = page.getByTestId("cost-breakdown");
   await expect(due).toContainText("Purchase");
@@ -38,6 +46,7 @@ test("default situation renders a plan without page scroll or overlap", async ({
   });
   expect(size).toBeGreaterThanOrEqual(14);
   await expectNoOverlap(page);
+  await expectFullContrast(page);
   await page.screenshot({ path: `${ARTIFACTS}/custom-default-1440x900.png` });
 });
 
@@ -55,6 +64,7 @@ test("the $25 preset stays on cash", async ({ page }) => {
   await expect(page.getByTestId("funding-diagram")).toContainText(asOf);
   await expectFeasibleTruth(page);
   await expectNoOverlap(page);
+  await expectFullContrast(page);
   await page.screenshot({ path: `${ARTIFACTS}/custom-25-1440x900.png` });
 });
 
@@ -72,7 +82,11 @@ test("the $10M preset is infeasible and does not say funded", async ({ page }) =
   await expect(page.getByTestId("cost-total")).toHaveCount(0);
   await expect(page.getByTestId("custom-results")).not.toContainText(/\bfunded\b/i);
   await expect(page.getByTestId("net-worth")).toContainText("$1,000");
+  await expect(page.getByTestId("flow-note").nth(0)).toHaveText("already in checking");
+  await expect(page.getByTestId("funding-diagram")).toContainText("transfer settles");
+  await expect(page.getByTestId("funding-diagram")).toContainText("sale settles");
   await expectNoOverlap(page);
+  await expectFullContrast(page);
   await page.screenshot({ path: `${ARTIFACTS}/custom-10m-1440x900.png` });
 });
 
@@ -85,10 +99,19 @@ test("a 25% drop restates the invested balance sheet", async ({ page }) => {
   await expect(page.getByTestId("net-worth")).toContainText("Balance sheet after drop $50,850", {
     timeout: 30_000,
   });
+  await expect(page.getByTestId("stress-note")).not.toContainText("...");
+  const clipped = await page.getByTestId("stress-note").evaluate((element) => {
+    return (
+      element.scrollWidth > element.clientWidth + 1 ||
+      element.scrollHeight > element.clientHeight + 1
+    );
+  });
+  expect(clipped).toBe(false);
   await expectBarClear(page);
   await page.getByTestId("results-scroll").evaluate((element) => {
     element.scrollTop = 0;
   });
+  await expectFullContrast(page);
   await page.screenshot({ path: `${ARTIFACTS}/custom-stress-1440x900.png` });
 });
 
@@ -98,8 +121,22 @@ test("the tuition preset borrows and stays truthful", async ({ page }) => {
   const recommendation = page.getByTestId("recommendation");
   await expect(recommendation).toContainText("borrowing", { timeout: 30_000 });
   await expect(recommendation).toHaveAttribute("data-uses-borrowing", "true");
+  await expect(page.getByTestId("diagram-target-label")).toHaveText("International tuition");
+  await expect(page.getByTestId("diagram-target")).toContainText("$40,000");
+  await expect(page.getByTestId("cost-breakdown")).toContainText("Cost of this plan");
+  await expect(page.getByTestId("cost-breakdown")).toContainText("Total cost");
+  await expect(page.getByTestId("added-costs")).toContainText("Interest");
+  await expect(page.getByTestId("added-costs")).toContainText("Forgone yield");
+  await expect(page.getByTestId("cost-breakdown")).not.toContainText("Amount due");
+  await expect(page.getByTestId("funding-diagram")).not.toContainText("Amount due");
+  const billCents = Number(await page.getByTestId("diagram-target").getAttribute("data-cents"));
+  const totalCents = Number(await page.getByTestId("cost-total").getAttribute("data-cents"));
+  const addedCents = Number(await page.getByTestId("added-costs").getAttribute("data-cents"));
+  expect(totalCents).toBe(billCents + addedCents);
+  expect(billCents).toBe(4_000_000);
   await expectFeasibleTruth(page);
   await expectNoOverlap(page);
+  await expectFullContrast(page);
   await page.screenshot({ path: `${ARTIFACTS}/custom-tuition-1440x900.png` });
 });
 
@@ -147,6 +184,12 @@ async function expectNoOverlap(page: import("@playwright/test").Page) {
   });
   expect(report.ok, JSON.stringify(report)).toBe(true);
   expect(report.scroll).toBeLessThanOrEqual((report.inner ?? 900) + 1);
+}
+
+async function expectFullContrast(page: import("@playwright/test").Page) {
+  const body = page.getByTestId("results-body");
+  await expect(body).toBeVisible();
+  await expect(body).toHaveCSS("opacity", "1");
 }
 
 async function expectBarClear(page: import("@playwright/test").Page) {
