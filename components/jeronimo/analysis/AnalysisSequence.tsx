@@ -30,6 +30,8 @@ export interface AnalysisSequenceProps {
    * Reduced motion also skips the stagger and the rejection shake.
    */
   animate?: boolean;
+  /** Called with the published candidate id when a row is chosen. */
+  onSelect?: (candidateId: string) => void;
 }
 
 type RowEmphasis = "recommended" | "needs-approval" | "none";
@@ -61,9 +63,9 @@ function rowEmphasis(analysis: FundingAnalysis, candidate: FundingAnalysisCandid
  *
  * @param props - The published analysis and whether to stagger.
  * @returns An ordered list. Infeasible rows stay struck through with their published reasons.
- * Side effects: a short opacity and transform stagger unless motion is reduced.
+ * Side effects: a short opacity and transform stagger unless motion is reduced. `onSelect` reports a click.
  */
-export function AnalysisSequence({ analysis, animate = true }: AnalysisSequenceProps) {
+export function AnalysisSequence({ analysis, animate = true, onSelect }: AnalysisSequenceProps) {
   const reduced = usePrefersReducedMotion();
   const instant = reduced || !animate;
   const ordered = useMemo(
@@ -105,8 +107,10 @@ export function AnalysisSequence({ analysis, animate = true }: AnalysisSequenceP
             }}
           >
             <Shake active={rejected && !instant} className="rounded-2xl">
-              <article
-                className={`rounded-2xl border bg-surface px-4 py-3 ${
+              <button
+                type="button"
+                onClick={() => onSelect?.(candidate.id)}
+                className={`w-full rounded-2xl border bg-surface px-4 py-3 text-left ${
                   emphasis === "recommended"
                     ? "border-forest"
                     : emphasis === "needs-approval"
@@ -144,7 +148,7 @@ export function AnalysisSequence({ analysis, animate = true }: AnalysisSequenceP
                     ))}
                   </ul>
                 ) : null}
-              </article>
+              </button>
             </Shake>
           </motion.li>
         );

@@ -2,12 +2,12 @@
  * Exploratory Jeronimo engine check, plus a characterization of the Alex
  * screenshot. Neither test changes the engine. Dollar amounts are integer cents.
  *
- * The Alex assertions lock today's defective copy so the reproduction stays
- * green. The decision-screen PR inverts the heading assertion.
+ * The Alex heading follows plan status. An infeasible plan does not say funded.
  */
 import { describe, expect, it } from "vitest";
 import { createMemoryGateway } from "@/app/api/_lib/memoryGateway";
 import { recomputePlan } from "@/app/api/_lib/planning";
+import { INFEASIBLE_HEADLINE } from "@/components/demo/decision/planCopy";
 import { buildLiveScreenModel } from "@/components/demo/view-model/fromEngine";
 import type { LiveChrome } from "@/components/demo/state/types";
 import type { ProposedChange } from "@/lib/contracts";
@@ -191,7 +191,7 @@ describe("Jeronimo exploratory engine check", () => {
 });
 
 describe("Alex infeasible copy characterization", () => {
-  it("shows a funded headline beside plan v2 infeasible after the $1,200 expense", async () => {
+  it("does not say funded when plan v2 is infeasible after the $1,200 expense", async () => {
     const gateway = createMemoryGateway({ isolated: true });
     const created = await gateway.createSession("alex");
     if (!created.ok) throw new Error(created.message);
@@ -285,16 +285,22 @@ describe("Alex infeasible copy characterization", () => {
 
     expect(planned.plan.version).toBe(2);
     expect(planned.plan.status).toBe("infeasible");
-    expect(screen.autopilot.heading).toBe("The engine funded the bills from checking and savings.");
+    expect(screen.autopilot.heading).toBe(INFEASIBLE_HEADLINE);
+    expect(screen.autopilot.heading).not.toMatch(/\bfunded\b/i);
     expect(screen.autopilot.kicker).toBe("Plan v2 · infeasible");
     expect(reportLine.lowestCheckingCents).toBe(60_000);
     expect(reportLine.floorDetail).toBe("Floor $1,000.00.");
     expect(reportLine.minProtectedCents).toBe(-159_000);
     expect(screen.autopilot.strategies).toHaveLength(3);
-    expect(
-      screen.autopilot.strategies.every((column) => column.title === "Checking and savings"),
-    ).toBe(true);
+    expect(screen.autopilot.strategies.map((column) => column.title).sort()).toEqual([
+      "Checking then savings",
+      "Checking then savings, protected",
+      "Savings then checking",
+    ]);
     expect(screen.autopilot.strategies.every((column) => column.cost.amountCents === null)).toBe(
+      true,
+    );
+    expect(screen.autopilot.strategies.every((column) => column.cost.note === "Not computed")).toBe(
       true,
     );
     expect(screen.autopilot.recommendation.approveDisabled).toBe(true);

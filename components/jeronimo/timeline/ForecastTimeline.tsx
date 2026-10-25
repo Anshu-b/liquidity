@@ -24,6 +24,8 @@ export interface ForecastTimelineProps {
    * Reduced motion also skips the morph.
    */
   animate?: boolean;
+  /** Called with the published `YYYY-MM-DD` when the scrub moves. */
+  onScrub?: (date: string) => void;
 }
 
 /**
@@ -55,8 +57,9 @@ function laneText(label: string, day: LaneDay | null): string {
  * @param props - The published analysis and whether the paths may morph.
  * @returns An SVG chart and a readout of the scrubbed day's published cents.
  * Side effects: hover and keyboard move the readout. Reduced motion snaps the paths.
+ * `onScrub` reports the published date. It does not report an interpolated balance.
  */
-export function ForecastTimeline({ analysis, animate = true }: ForecastTimelineProps) {
+export function ForecastTimeline({ analysis, animate = true, onScrub }: ForecastTimelineProps) {
   const reduced = usePrefersReducedMotion();
   const instant = reduced || !animate;
   const markerDates = [
@@ -73,20 +76,27 @@ export function ForecastTimeline({ analysis, animate = true }: ForecastTimelineP
   const planDrawn = chart.planPath !== null;
   const duration = motionSeconds(instant, DURATION.morph);
 
+  function choose(index: number) {
+    const next = Math.max(0, Math.min(chart.points.length - 1, index));
+    setCursor(next);
+    const date = chart.points[next]?.date;
+    if (date) onScrub?.(date);
+  }
+
   function onKeyDown(event: KeyboardEvent<HTMLDivElement>) {
     if (chart.points.length === 0) return;
     if (event.key === "ArrowRight" || event.key === "ArrowDown") {
       event.preventDefault();
-      setCursor((index) => Math.min(chart.points.length - 1, index + 1));
+      choose(safeCursor + 1);
     } else if (event.key === "ArrowLeft" || event.key === "ArrowUp") {
       event.preventDefault();
-      setCursor((index) => Math.max(0, index - 1));
+      choose(safeCursor - 1);
     } else if (event.key === "Home") {
       event.preventDefault();
-      setCursor(0);
+      choose(0);
     } else if (event.key === "End") {
       event.preventDefault();
-      setCursor(chart.points.length - 1);
+      choose(chart.points.length - 1);
     }
   }
 
@@ -160,7 +170,7 @@ export function ForecastTimeline({ analysis, animate = true }: ForecastTimelineP
                 cy={chart.height - 16}
                 r={8}
                 className={index === safeCursor ? "fill-forest" : "fill-line"}
-                onMouseEnter={() => setCursor(index)}
+                onMouseEnter={() => choose(index)}
               />
             </g>
           ))}

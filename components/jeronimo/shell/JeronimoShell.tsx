@@ -1,0 +1,184 @@
+/**
+ * @module
+ * Fixed single-screen shell for the Jeronimo story.
+ * Alex and Jordan stay one link away. The marketing footer stays underneath.
+ */
+"use client";
+
+import Link from "next/link";
+import { useEffect, type KeyboardEvent as ReactKeyboardEvent } from "react";
+import { Button } from "@/components/ui";
+import { DeveloperDrawer } from "@/components/jeronimo/shell/DeveloperDrawer";
+import { EvidenceLayer } from "@/components/jeronimo/shell/EvidenceLayer";
+import { StageRail } from "@/components/jeronimo/shell/StageRail";
+import { JeronimoLayoutGroup } from "@/components/jeronimo/motion/JeronimoLayoutGroup";
+import { AnalyzeStage } from "@/components/jeronimo/stages/AnalyzeStage";
+import { DisruptStage } from "@/components/jeronimo/stages/DisruptStage";
+import { ExplainStage } from "@/components/jeronimo/stages/ExplainStage";
+import { ProblemStage } from "@/components/jeronimo/stages/ProblemStage";
+import { RevealStage } from "@/components/jeronimo/stages/RevealStage";
+import type { JeronimoController } from "@/components/jeronimo/state/useJeronimoDemo";
+import type { EvidenceLayer as EvidenceId } from "@/components/jeronimo/state/useJeronimoDemo";
+
+function onPresentationKey(event: ReactKeyboardEvent, demo: JeronimoController) {
+  if (!demo.presentation) return;
+  const tag = event.target instanceof HTMLElement ? event.target.tagName : "";
+  if (tag === "INPUT" || tag === "SELECT" || tag === "TEXTAREA") return;
+  if (event.key !== "ArrowRight" && event.key !== "ArrowLeft") return;
+  event.preventDefault();
+  event.stopPropagation();
+  if (event.key === "ArrowRight") demo.advance();
+  else demo.retreat();
+}
+
+const LAYERS: { id: Exclude<EvidenceId, null>; label: string }[] = [
+  { id: "lab", label: "Scenario lab" },
+  { id: "tax", label: "Tax lots" },
+  { id: "portfolio", label: "Portfolio" },
+  { id: "alternatives", label: "Alternatives" },
+];
+
+/**
+ * Composes the six stages inside one viewport.
+ *
+ * @param props.demo - Controller from `useJeronimoDemo`.
+ * @returns The overlay. Escape closes the drawer and the evidence layer.
+ * Side effects: a key listener while this shell is mounted.
+ */
+export function JeronimoShell({ demo }: { demo: JeronimoController }) {
+  const { setDeveloperOpen, setLayer } = demo;
+  useEffect(() => {
+    function onKey(event: KeyboardEvent) {
+      if (event.key !== "Escape") return;
+      setDeveloperOpen(false);
+      setLayer(null);
+    }
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [setDeveloperOpen, setLayer]);
+
+  const showLayers = demo.stage !== "problem" && demo.stage !== "analyze";
+
+  return (
+    <div
+      className="fixed inset-0 z-30 flex flex-col overflow-hidden bg-canvas text-ink"
+      data-testid="jeronimo-stage"
+      data-stage={demo.stage}
+      tabIndex={-1}
+      onKeyDown={(event) => onPresentationKey(event, demo)}
+    >
+      <header className="flex items-center gap-4 px-5 py-3">
+        <div className="shrink-0">
+          <p className="font-mono text-[11px] uppercase tracking-[0.14em] text-muted">Liquidity</p>
+          <p data-testid="fictional-demo" className="text-xs text-muted">
+            Fictional demo
+          </p>
+        </div>
+        <StageRail stage={demo.stage} onSelect={demo.goTo} />
+        <div className="ml-auto flex items-center gap-3 text-sm">
+          <Link href="/demo?persona=alex" className="text-muted">
+            Alex
+          </Link>
+          <Link href="/demo?persona=jordan" className="text-muted">
+            Jordan
+          </Link>
+          <button
+            type="button"
+            aria-pressed={demo.presentation}
+            data-testid="presentation-toggle"
+            className="text-muted"
+            onClick={() => demo.setPresentation(!demo.presentation)}
+          >
+            Presentation
+          </button>
+          <Button variant="secondary" data-testid="reset-demo" onClick={demo.reset}>
+            Reset demo
+          </Button>
+        </div>
+      </header>
+      <p className="sr-only" aria-live="polite">
+        Stage {demo.stage}
+      </p>
+      <JeronimoLayoutGroup>
+        <main className="relative min-h-0 flex-1 px-5">
+          {demo.stage === "problem" ? <ProblemStage onAnalyze={demo.analyze} /> : null}
+          {demo.stage === "analyze" ? (
+            <AnalyzeStage
+              phase={demo.phase}
+              error={demo.error}
+              analysis={demo.fundingAnalysis}
+              onRetry={demo.analyze}
+              onSelect={demo.onSelect}
+            />
+          ) : null}
+          {demo.stage === "reveal" || demo.stage === "reoptimize" ? (
+            <RevealStage
+              view={demo.analysis}
+              analysis={demo.fundingAnalysis}
+              previous={demo.previousFundingAnalysis}
+              change={demo.stage === "reoptimize" ? demo.change : null}
+              onSelect={demo.onSelect}
+            />
+          ) : null}
+          {demo.stage === "disrupt" ? (
+            <DisruptStage
+              twist={demo.twist}
+              view={demo.analysis}
+              previous={demo.previousFundingAnalysis}
+              next={demo.fundingAnalysis}
+              phase={demo.phase}
+              error={demo.error}
+              onChange={demo.updateTwist}
+            />
+          ) : null}
+          {demo.stage === "explain" ? (
+            <ExplainStage
+              view={demo.analysis}
+              analysis={demo.fundingAnalysis}
+              change={demo.change}
+              onSelect={demo.onSelect}
+            />
+          ) : null}
+          {demo.layer ? (
+            <EvidenceLayer
+              layer={demo.layer}
+              twist={demo.twist}
+              view={demo.analysis}
+              onClose={() => demo.setLayer(null)}
+            />
+          ) : null}
+          {demo.developerOpen ? (
+            <DeveloperDrawer view={demo.analysis} onClose={() => demo.setDeveloperOpen(false)} />
+          ) : null}
+        </main>
+      </JeronimoLayoutGroup>
+      <footer className="flex items-center gap-3 px-5 py-2">
+        {showLayers
+          ? LAYERS.map((layer) => (
+              <button
+                key={layer.id}
+                type="button"
+                data-testid={`layer-${layer.id}`}
+                aria-pressed={demo.layer === layer.id}
+                className={`text-xs ${demo.layer === layer.id ? "text-ink" : "text-muted"}`}
+                onClick={() => demo.setLayer(demo.layer === layer.id ? null : layer.id)}
+              >
+                {layer.label}
+              </button>
+            ))
+          : null}
+        <button
+          type="button"
+          data-testid="developer-details"
+          className="ml-auto text-xs text-muted"
+          onClick={() => demo.setDeveloperOpen(!demo.developerOpen)}
+        >
+          Developer details
+        </button>
+        {demo.presentation ? (
+          <p className="text-xs text-muted">Arrow keys move between stages.</p>
+        ) : null}
+      </footer>
+    </div>
+  );
+}

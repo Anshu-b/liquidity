@@ -87,7 +87,11 @@ interface BootPayload {
  *   and `status: "fixture"` when the routes cannot be reached.
  * Side effects: session, plan, and audit subscription requests.
  */
-export function useLiveDemo(options?: { initialPresenter?: boolean }) {
+export function useLiveDemo(options?: {
+  initialPresenter?: boolean;
+  /** Opens Jordan once the session is live. Alex stays the default. */
+  initialPersona?: DemoPersonaId;
+}) {
   const [presenter, setPresenter] = useState(options?.initialPresenter === true);
   const [step, setStep] = useState(0);
   const stepRef = useRef(0);
@@ -104,6 +108,7 @@ export function useLiveDemo(options?: { initialPresenter?: boolean }) {
   }));
   const dataRef = useRef(data);
   const recoveryGeneration = useRef(0);
+  const openJordan = options?.initialPersona === "jordan";
   useEffect(() => {
     dataRef.current = data;
   }, [data]);
@@ -137,6 +142,7 @@ export function useLiveDemo(options?: { initialPresenter?: boolean }) {
           previousNetCents: boot.previousNetCents,
           subscription: boot.subscription,
         }));
+        if (openJordan) void switchPersona("jordan");
       })
       .catch(() => {
         if (!cancelled) setData((current) => ({ ...current, status: "fixture" }));
@@ -144,6 +150,8 @@ export function useLiveDemo(options?: { initialPresenter?: boolean }) {
     return () => {
       cancelled = true;
     };
+    // Boot once. `switchPersona` reads refs and opens Jordan only for that mount.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   useEffect(() => {
