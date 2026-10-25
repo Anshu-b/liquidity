@@ -295,7 +295,15 @@ export function CapitalStudio({
           onClick={toggleStress}
           data-testid="stress-toggle"
           className="shrink-0 motion-reduce:transition-none"
-          style={stressOn ? { backgroundColor: "var(--ink)", color: "var(--canvas)" } : undefined}
+          style={
+            stressOn
+              ? {
+                  backgroundColor: "var(--ink)",
+                  color: "var(--canvas)",
+                  transition: "none",
+                }
+              : undefined
+          }
         >
           {stressOn ? "Clear 25% drop" : "Simulate 25% market drop"}
         </Button>

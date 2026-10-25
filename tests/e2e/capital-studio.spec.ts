@@ -255,12 +255,14 @@ test("one click applies the 25% drop and shows the reranked mix", async ({ page 
   await expect(page.getByTestId("source-label")).toHaveText("Tech stock, lot B (stock)");
   await expectNoRawCodes(page);
   await expectRecommendedTitleMatchesLegs(page);
-  const paint = await toggle.evaluate((element) => {
-    const style = getComputedStyle(element);
-    return { background: style.backgroundColor, color: style.color };
-  });
-  expect(paint.background).toBe("rgb(17, 45, 42)");
-  expect(paint.color).toBe("rgb(246, 247, 242)");
+  await expect
+    .poll(async () =>
+      toggle.evaluate((element) => {
+        const style = getComputedStyle(element);
+        return { background: style.backgroundColor, color: style.color };
+      }),
+    )
+    .toEqual({ background: "rgb(17, 45, 42)", color: "rgb(246, 247, 242)" });
   await hideDevIndicator(page);
   await page.screenshot({
     path: "/opt/cursor/artifacts/screenshots/ishayu-tuition-stress.png",
