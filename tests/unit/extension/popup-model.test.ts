@@ -8,6 +8,7 @@ import {
   canAnalyze,
   draftForTab,
   keepPickedDraft,
+  personaName,
   priceProvenance,
   rememberDraft,
   reopenPopup,
@@ -29,6 +30,16 @@ const draft = purchaseDraftSchema.parse({
 });
 
 describe("popup review model", () => {
+  it("shows the paired persona name, including a custom display name", () => {
+    expect(personaName("alex", null)).toBe("Alex");
+    expect(personaName("jordan", null)).toBe("Jordan");
+    expect(personaName("jeronimo", null)).toBe("Jeronimo");
+    expect(personaName("ishayu", null)).toBe("Ishayu");
+    expect(personaName("judge", null)).toBe("Judge");
+    expect(personaName("custom", "Judge")).toBe("Judge");
+    expect(personaName("weekend-shopper", null)).toBe("Weekend Shopper");
+  });
+
   it("T28 restores a draft without starting analysis or keeping a result", () => {
     const opened = reopenPopup({ paired: true, personaId: "alex", draft });
     expect(opened.pendingAnalyze).toBe(false);

@@ -14,13 +14,40 @@ export type AnalyzeState = "idle" | "loading" | "result" | "error";
 /** Review state kept in memory. A stored draft is not an analysis. */
 export interface PopupReview {
   paired: boolean;
-  personaId: "alex" | "jordan" | null;
+  personaId: string | null;
   draft: PurchaseDraft | null;
   analyzeState: AnalyzeState;
   result: PurchaseImpactResult | null;
   errorMessage: string | null;
   /** True only after the person clicks Analyze. Reopen sets this back to false. */
   pendingAnalyze: boolean;
+}
+
+/**
+ * Name shown for the paired workspace.
+ *
+ * @param personaId - Server persona id, such as `alex` or `jeronimo`. Not a dollar amount.
+ * @param displayName - Name from the pair response when the server sends one. Null falls back to the id.
+ * @returns The display name. A custom id is title-cased. Does not throw.
+ * Side effects: none.
+ */
+export function personaName(personaId: string, displayName?: string | null): string {
+  const named = displayName?.trim();
+  if (named) return named;
+  const known: Record<string, string> = {
+    alex: "Alex",
+    jordan: "Jordan",
+    jeronimo: "Jeronimo",
+    ishayu: "Ishayu",
+    judge: "Judge",
+  };
+  const key = personaId.trim().toLowerCase();
+  const mapped = known[key];
+  if (mapped) return mapped;
+  return personaId
+    .trim()
+    .replace(/[_-]+/g, " ")
+    .replace(/\b[a-z]/g, (letter) => letter.toUpperCase());
 }
 
 /**
@@ -34,7 +61,7 @@ export interface PopupReview {
  */
 export function reopenPopup(saved: {
   paired: boolean;
-  personaId: "alex" | "jordan" | null;
+  personaId: string | null;
   draft: PurchaseDraft | null;
 }): PopupReview {
   return {

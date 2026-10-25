@@ -10,9 +10,15 @@ import {
 import { fundingAnalysisSchema } from "@/lib/contracts/fundingAnalysis";
 import {
   decisionClaimsSettledSuccess,
-  describeFunding,
+  evidenceCopy,
+  formatPopupDate,
+  needsAlternatePreview,
+  openDecisionCopy,
   presentReason,
   viewPurchaseImpact,
+  visibleNotes,
+  withAlternateOption,
+  describeFunding,
 } from "../../../extension/src/popup/impactView";
 import { parsePurchaseImpact } from "../../../extension/src/popup/impactParse";
 
@@ -481,7 +487,123 @@ describe("purchase impact popup view", () => {
     expect(view.timingAnswer).toMatch(/Checking drops by \$300\.00/);
     expect(view.timingAnswer).not.toMatch(/Nothing leaves checking today/);
     expect(view.payAnswer).not.toMatch(/unchanged/i);
+    expect(view.payAnswer).not.toMatch(/Recommended way to pay/);
     expect(decisionClaimsSettledSuccess(view)).toBe(false);
+  });
+
+  it("does not recommend a way to pay when the debit is infeasible, and it does not show ISO dates", () => {
+    const result = purchaseImpactResultSchema.parse({
+      requestId: "req_preview11",
+      workspaceVersion: 2,
+      scenarioHash: "abc12345",
+      asOfDate: "2026-10-24",
+      purchase: { ...purchase, merchant: "bestbuy.com", amountCents: 219_999 },
+      affordability: "tradeoffs",
+      assumptions: [
+        {
+          id: "debit-purchase",
+          label:
+            "Debit bestbuy.com removes 219999 cents from checking on 2026-10-25 and does not create a card bill.",
+          verification: "confirmed",
+        },
+        {
+          id: "tax-unknown",
+          label:
+            "The reviewed amount does not say whether tax and shipping are included. None were added.",
+          verification: "confirmed",
+        },
+      ],
+      immediate: { debitCashDeltaCents: -219_999 },
+      paymentTiming: {
+        projectedPurchasePayableOn: "2026-10-25",
+        timingConfidence: "confirmed",
+      },
+      existingObligations: [
+        { id: "rent", amountCents: 142_500, dueDate: "2026-11-02", title: "Rent" },
+      ],
+      incrementalFundingNeededCents: 139_999,
+      firstPotentialShortfallOn: "2026-10-25",
+      baselineForecast: [day("2026-10-25", 29_100)],
+      withPurchaseForecast: [day("2026-10-25", -190_899)],
+      candidateSummaries: [
+        {
+          id: "plan-infeasible",
+          title: "Hypothetical plan is infeasible",
+          feasible: false,
+          estimatedCostCents: null,
+        },
+        {
+          id: "savings-then-checking",
+          title: "Savings then checking",
+          feasible: false,
+          estimatedCostCents: null,
+        },
+        {
+          id: "checking-then-savings",
+          title: "Checking then savings",
+          feasible: false,
+          estimatedCostCents: null,
+        },
+      ],
+      rejectionReasons: [],
+      warningCodes: ["tax_and_shipping_unknown"],
+      safeToSpend: { beforeCents: 29_100, afterCents: -190_899 },
+    });
+    const view = viewPurchaseImpact(result);
+    const decision = openDecisionCopy(view);
+    const evidence = evidenceCopy(view);
+    expect(view.recommendPay).toBe(false);
+    expect(view.infeasible).toBe(true);
+    expect(needsAlternatePreview(result)).toBe(true);
+    expect(decision).not.toMatch(/Recommended way to pay/);
+    expect(decision).toMatch(/You're \$1,908\.99 short of what you need for bills by Oct 25\./);
+    expect(view.candidateNotes).toEqual([
+      "Moving savings into checking first would still leave you $1,908.99 short.",
+      "Using checking before savings would still leave you $1,908.99 short.",
+    ]);
+    expect(decision).not.toMatch(/Savings then checking/);
+    expect(evidence).not.toMatch(/Savings then checking/);
+    expect(`${decision}\n${evidence}`).not.toMatch(/\d{4}-\d{2}-\d{2}/);
+    expect(`${decision}\n${evidence}`).not.toMatch(/\bcents\b/);
+    expect(view.bills[0]?.line).toBe("Rent · $1,425.00 · Nov 2");
+    expect(formatPopupDate("2026-11-02")).toBe("Nov 2");
+    expect(formatPopupDate("2026-10-25")).toBe("Oct 25");
+    expect(visibleNotes(view).join(" ")).not.toMatch(/tax and shipping/i);
+    expect(view.assumptions[0]?.label).toMatch(/\$2,199\.99/);
+    expect(view.assumptions[0]?.label).toMatch(/Oct 25/);
+
+    const card = viewPurchaseImpact(
+      purchaseImpactResultSchema.parse({
+        ...result,
+        affordability: "covered",
+        immediate: { cardAvailableCreditDeltaCents: -219_999 },
+        candidateSummaries: [
+          {
+            id: "card-now",
+            title: "Hypothetical plan is feasible",
+            feasible: true,
+            estimatedCostCents: 0,
+          },
+        ],
+        safeToSpend: { beforeCents: 29_100, afterCents: 29_100 },
+      }),
+      {
+        strategyComparison: null,
+        recommendation: null,
+        fundingAnalysis: cardThenFund({
+          status: "feasible",
+          recommendedCandidateId: "card-now",
+          feasible: true,
+        }),
+      },
+    );
+    const compared = withAlternateOption(view, card);
+    expect(compared.recommendPay).toBe(false);
+    expect(compared.betterOption).toMatch(/Pay by credit card/);
+    expect(compared.betterOption).toMatch(/Card now, savings later/);
+    expect(compared.betterOption).toMatch(/\$0\.00/);
+    expect(openDecisionCopy(compared)).not.toMatch(/Recommended way to pay/);
+    expect(openDecisionCopy(compared)).not.toMatch(/\d{4}-\d{2}-\d{2}/);
   });
 });
 
