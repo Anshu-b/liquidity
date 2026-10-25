@@ -17,6 +17,7 @@ import type {
   FundingPlan,
   ProviderName,
   ScenarioEventName,
+  StoredRecoveryResult,
   WorkState,
 } from "@/lib/contracts";
 
@@ -327,6 +328,30 @@ export interface ConvexGateway {
     session: GatewaySession,
     input: { reasonCode: string; evidenceRefs: string[]; workItemId?: string },
   ): Promise<{ ok: true; auditEventId: string } | GatewayDenial>;
+
+  /**
+   * Reads the parsed CREAO proposal stored for this session.
+   *
+   * @param session - Cookie session.
+   * @param recoveryRunId - Id returned by `POST /api/recovery`.
+   * @returns The stored fields, or null when this session has no row. Does not call CREAO.
+   */
+  readRecoveryResult(
+    session: GatewaySession,
+    recoveryRunId: string,
+  ): Promise<{ ok: true; result: StoredRecoveryResult | null } | GatewayDenial>;
+
+  /**
+   * Stores a parsed recovery. A live `completed` row is kept when a later write is not one.
+   *
+   * @param session - Cookie session.
+   * @param result - Fields copied from the adapter. Not `result.text` and not a raw body.
+   * @returns `kept: true` when the stored live completion was left in place.
+   */
+  saveRecoveryResult(
+    session: GatewaySession,
+    result: StoredRecoveryResult,
+  ): Promise<{ ok: true; kept: boolean } | GatewayDenial>;
 }
 
 /** A Convex query failed. `code` matches the API envelope when Convex sent one. */

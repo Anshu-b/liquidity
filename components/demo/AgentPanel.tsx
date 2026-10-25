@@ -36,13 +36,63 @@ export function AgentPanel({ autopilot }: { autopilot: AutopilotModel }) {
       <section className={`${panelClass} p-4 sm:p-5`} aria-live="polite">
         <div className="flex items-center justify-between gap-3">
           <p className={eyebrowClass}>Recovery</p>
-          <Badge tone={autopilot.creao.pending ? "risk" : "neutral"}>
-            {autopilot.creao.pending ? "Pending · not configured" : "Idle"}
+          <Badge tone={creaoTone(autopilot.creao)}>
+            {autopilot.creao.badge ??
+              (autopilot.creao.pending ? "Pending · not configured" : "Idle")}
           </Badge>
         </div>
         <h3 className="mt-2 text-sm font-semibold text-ink">{autopilot.creao.title}</h3>
         <p className="mt-2 text-sm leading-relaxed text-muted">{autopilot.creao.body}</p>
+        <RecoveryFields creao={autopilot.creao} />
       </section>
+    </div>
+  );
+}
+
+/**
+ * @param creao - Recovery chip. A live proposal shows the six investigator fields.
+ * @returns Tone for the badge. Pending stays the risk color.
+ * Side effects: none.
+ */
+function creaoTone(creao: AutopilotModel["creao"]): "risk" | "positive" | "neutral" {
+  if (creao.pending) return "risk";
+  if (creao.provenance === "live") return "positive";
+  return "neutral";
+}
+
+/**
+ * @param props.creao - Chip fields. Empty when the run has no proposal yet.
+ * @returns The six fields, or nothing when they are absent.
+ * Side effects: none.
+ */
+function RecoveryFields({ creao }: { creao: AutopilotModel["creao"] }) {
+  const rows = [
+    creao.failureCause ? { label: "Failure", text: creao.failureCause } : null,
+    creao.comparison ? { label: "Comparison", text: creao.comparison } : null,
+    creao.proposal && creao.proposal !== creao.body
+      ? { label: "Proposal", text: creao.proposal }
+      : null,
+    creao.nextQuestion ? { label: "Next question", text: creao.nextQuestion } : null,
+    creao.proposedCandidateId ? { label: "Candidate", text: creao.proposedCandidateId } : null,
+  ].filter((row) => row !== null);
+  if (rows.length === 0 && !creao.evidence && !creao.warnings) return null;
+  return (
+    <div className="mt-3 flex flex-col gap-2 text-sm text-muted">
+      {rows.map((row) => (
+        <p key={row.label}>
+          <span className="font-medium text-ink">{row.label}. </span>
+          {row.text}
+        </p>
+      ))}
+      {creao.evidence && creao.evidence.length > 0 ? (
+        <p>
+          <span className="font-medium text-ink">Evidence. </span>
+          {creao.evidence.join(", ")}
+        </p>
+      ) : null}
+      {creao.warnings?.map((warning) => (
+        <p key={warning}>{warning}</p>
+      ))}
     </div>
   );
 }

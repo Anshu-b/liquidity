@@ -100,7 +100,12 @@ export function createClaudeAdapter(options: AdapterOptions = {}): ClaudeAdapter
         return health("not_configured", false, "fixture", selection.reason ?? "fixture mode");
       }
       if (!verified) {
-        return health("degraded", false, "live", "No explanation has succeeded in this process.");
+        return health(
+          "connected",
+          false,
+          "fixture",
+          "ANTHROPIC_API_KEY is set. No Messages API call has succeeded in this process.",
+        );
       }
       return health("connected", true, "live");
     },

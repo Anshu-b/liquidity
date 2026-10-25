@@ -450,4 +450,34 @@ export default defineSchema({
   })
     .index("by_session", ["sessionId"])
     .index("by_session_and_draft", ["sessionId", "draftId"]),
+
+  /**
+   * Parsed CREAO proposal for one recovery run.
+   * `result.text` is not stored. A live `completed` row is not replaced.
+   */
+  recoveryResults: defineTable({
+    sessionId: v.string(),
+    recoveryRunId: v.string(),
+    providerRunId: v.string(),
+    status: v.union(
+      v.literal("pending"),
+      v.literal("running"),
+      v.literal("completed"),
+      v.literal("failed"),
+      v.literal("timed_out"),
+    ),
+    provenance: v.union(v.literal("live"), v.literal("fixture")),
+    externalReference: v.optional(v.string()),
+    analysis: v.optional(v.string()),
+    evidenceRefs: v.array(v.string()),
+    failureCause: v.optional(v.string()),
+    comparison: v.optional(v.string()),
+    proposal: v.optional(v.string()),
+    evidence: v.optional(v.array(v.string())),
+    nextQuestion: v.optional(v.string()),
+    proposedCandidateId: v.optional(v.string()),
+    warnings: v.optional(v.array(v.string())),
+    fallbackReason: v.optional(v.string()),
+    updatedAt: v.string(),
+  }).index("by_session_and_recovery", ["sessionId", "recoveryRunId"]),
 });

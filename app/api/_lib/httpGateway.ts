@@ -12,6 +12,7 @@ import {
   assetPolicySchema,
   auditEventSchema,
   fundingActionSchema,
+  storedRecoveryResultSchema,
   type AuditEvent,
   type DemoPersonaId,
   type FundingAction,
@@ -365,6 +366,38 @@ export function createHttpGateway(url: string): ConvexGateway {
         });
         return (asDenial(result) ?? result) as Awaited<
           ReturnType<ConvexGateway["recordSaleDenial"]>
+        >;
+      } catch (error) {
+        rethrowGateway(error);
+      }
+    },
+
+    async readRecoveryResult(session, recoveryRunId) {
+      try {
+        const result: unknown = await client.query(anyApi.providers.readRecoveryResult, {
+          ...session,
+          recoveryRunId,
+        });
+        const denial = asDenial(result);
+        if (denial) return denial;
+        const row = result as { result: unknown };
+        return {
+          ok: true as const,
+          result: row.result === null ? null : storedRecoveryResultSchema.parse(row.result),
+        };
+      } catch (error) {
+        rethrowGateway(error);
+      }
+    },
+
+    async saveRecoveryResult(session, result) {
+      try {
+        const saved: unknown = await client.mutation(anyApi.providers.saveRecoveryResult, {
+          ...session,
+          ...result,
+        });
+        return (asDenial(saved) ?? saved) as Awaited<
+          ReturnType<ConvexGateway["saveRecoveryResult"]>
         >;
       } catch (error) {
         rethrowGateway(error);

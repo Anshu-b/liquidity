@@ -37,6 +37,8 @@ export interface RecoveryProposal {
   evidence: string[];
   nextQuestion: string;
   proposedCandidateId?: string;
+  /** Set when `proposedCandidateId` was dropped. The rest of the proposal is kept. */
+  warnings?: string[];
   analysis: string;
 }
 
@@ -109,7 +111,9 @@ export function readRecoveryProposalFromRun(
 /**
  * @param value - A parsed proposal object.
  * @param packet - Incident used to accept `proposedCandidateId`, or null.
- * @returns The proposal, or a content failure. Raw metadata is not copied.
+ * @returns The proposal, or a content failure. A candidate id outside
+ *   `approvedCandidateIds` is omitted and named in `warnings`. The other fields stay.
+ *   Raw metadata is not copied.
  * Side effects: none.
  */
 function acceptProposal(
@@ -124,6 +128,7 @@ function acceptProposal(
     fields.comparison,
     fields.proposal,
     fields.nextQuestion,
+    fields.proposedCandidateId ?? "",
     ...fields.evidence,
   ].join("\n");
   if (looksLikeSecret(joined) || EMAIL.test(joined)) {
@@ -131,12 +136,16 @@ function acceptProposal(
   }
 
   let proposedCandidateId: string | undefined;
+  const warnings: string[] = [];
   if (typeof fields.proposedCandidateId === "string") {
     const allowed = packet?.approvedCandidateIds.includes(fields.proposedCandidateId) ?? false;
-    if (!allowed || !idSchema.safeParse(fields.proposedCandidateId).success) {
-      if (packet) return { ok: false, reason: CREAO_CONTENT_FALLBACK };
-    } else {
+    const idOk = idSchema.safeParse(fields.proposedCandidateId).success;
+    if (allowed && idOk) {
       proposedCandidateId = fields.proposedCandidateId;
+    } else if (packet) {
+      warnings.push(
+        `proposedCandidateId ${fields.proposedCandidateId.slice(0, 80)} is not an approved candidate.`,
+      );
     }
   }
 
@@ -152,15 +161,25 @@ function acceptProposal(
   return {
     ok: true,
     proposal: {
-      failureCause: fields.failureCause,
-      comparison: fields.comparison,
-      proposal: fields.proposal,
-      evidence: fields.evidence,
-      nextQuestion: fields.nextQuestion,
+      failureCause: clipField(fields.failureCause),
+      comparison: clipField(fields.comparison),
+      proposal: clipField(fields.proposal),
+      evidence: fields.evidence.map((item) => clipField(item)).filter((item) => item.length > 0),
+      nextQuestion: clipField(fields.nextQuestion),
       ...(proposedCandidateId ? { proposedCandidateId } : {}),
+      ...(warnings.length > 0 ? { warnings } : {}),
       analysis,
     },
   };
+}
+
+/**
+ * @param value - One proposal string.
+ * @returns At most 2,000 characters. Convex stores the same cap.
+ * Side effects: none.
+ */
+function clipField(value: string): string {
+  return value.trim().slice(0, 2_000);
 }
 
 /**

@@ -61,9 +61,10 @@ export async function GET(request: Request): Promise<Response> {
     const gateway = await getGateway();
     const opened = await requireSession(gateway);
     const status = await readRecovery({
-      sessionId: opened.session.sessionId,
+      session: opened.session,
       recoveryRunId: parsed.data.recoveryRunId,
       requestId,
+      gateway,
     });
     const body = recoveryStatusResponseSchema.parse(status);
     return jsonOk(body, {

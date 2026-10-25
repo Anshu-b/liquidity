@@ -103,8 +103,11 @@ result is the deterministic template, `modelStatus: "unavailable"`, `provenance:
 | HTTP or citation failure  | `unavailable` | `fixture`    |
 | Citation-clean model text | `completed`   | `live`       |
 
-`healthCheck` does not call Anthropic. It stays `degraded` until `explain` returns `live` in that
-process, then `connected` and `liveCallVerified: true`.
+`healthCheck` does not call Anthropic. When `ANTHROPIC_API_KEY` is set and the mode is live, status
+is `connected`, `liveCallVerified` is false, and provenance stays `fixture` until `explain` returns
+a citation-clean `live` result in that process. After that call, `liveCallVerified` is true and
+provenance is `live`. A missing key stays `not_configured`. The screen shows "Not verified" until
+the call succeeds and "Connected" only when `liveCallVerified` is true.
 
 ## CREAO Recovery Investigator
 
@@ -137,12 +140,23 @@ operator's login email, so it is not logged, stored, or shown. A legacy `result.
 prose is a last fallback. `cancelled` is stored as `failed`.
 
 `completed` does not mean the text is a recovery. The hosted agent that answered the probe was a
-market-analysis agent and said the input did not match its form. The adapter validates `response`
-against the output contract below. A mismatch returns `providerStatus: "failed"`,
-`provenance: "fixture"`, and `fallbackReason`
+market-analysis agent and said the input did not match its form. The adapter validates the artifact,
+and a legacy `result.text`, against the output contract below. A downloaded JSON artifact that is
+not that proposal returns `providerStatus: "failed"`, `provenance: "fixture"`, and `fallbackReason`
 `degraded: CREAO completed without a Recovery Investigator proposal`. The external run id is kept.
-That handle is not a finished sponsor recovery. `proposedCandidateId` is copied only when it is one
-of `approvedCandidateIds`.
+That handle is not a finished sponsor recovery.
+
+A 429, a 5xx, a missing artifact, or a failed artifact download on a run CREAO reports `completed`
+stays `providerStatus: "running"` for five polls. The sixth miss uses the fixture note above. A 429
+before CREAO has reported `completed` does not count toward that limit. Once a poll parses a live
+`completed` proposal, later `getRecovery` calls return the stored handle and do not call CREAO or
+download the artifact again. Convex `recoveryResults` stores those parsed fields. A live `completed`
+row is not replaced by a fixture. `result.text` is still not stored.
+
+`proposedCandidateId` is copied only when it is one of `approvedCandidateIds`. Any other id is
+omitted and named in `warnings`. The other five fields stay. `GET /api/recovery` returns
+`failureCause`, `comparison`, `proposal`, `evidence`, `nextQuestion`, and `proposedCandidateId`
+beside `analysis` and `evidenceRefs`.
 
 `buildIncidentPacket` checks for credential-shaped text and does not add bank ids. The POST body
 flattens the packet into strings inside `inputs.incident`:
@@ -171,11 +185,16 @@ The output contract, which `response` must be when parsed as JSON:
 ```
 
 Extra keys are rejected. `evidence` needs at least one string. A candidate id outside
-`approvedCandidateIds` rejects the whole proposal.
+`approvedCandidateIds` is omitted. The proposal is kept, and `warnings` names the dropped id.
 
-The adapter stores runs in memory for the process. `getRecovery` polls once. It does not loop for 45
-seconds. Agent E should wait `CREAO_POLL_CAP_MS` between polls and stop at
-`CREAO_BACKGROUND_BUDGET_MS`, without blocking the UI.
+The adapter stores a settled run in memory for the process. `getRecovery` polls once per call. It
+does not loop for 45 seconds. The background loop and the demo client wait `CREAO_POLL_INTERVAL_MS`
+(4.5 seconds) between polls. A fallback that mentions HTTP 429 doubles that wait up to
+`CREAO_POLL_CAP_MS` (20 seconds). The loop stops at `CREAO_BACKGROUND_BUDGET_MS`, without blocking
+the UI. `app/api/_lib/recoveryPacket.ts` fills `approvedCandidateIds` from ranked plans whose sale
+legs pass `validateSaleLegs`. When the newest scenario invalidated a feasible plan,
+`infeasibilityReasons` names the scenario, the before and after safe-to-spend cents, and the
+obligation and action diff.
 
 A start that fails before a run id exists returns the fixture note: `providerStatus: "failed"`,
 `provenance: "fixture"`, analysis that quotes the packet. A poll timeout after a run id exists stays
@@ -390,7 +409,8 @@ Method names and result types are unchanged: `createClaudeAdapter`, `createCreao
 - A CREAO run can be HTTP `completed` and still come back as `providerStatus: "failed"` with
   `provenance: "fixture"` and a `fallbackReason` that starts with `degraded:`. Keep treating that
   pair as not a finished sponsor run. `externalReference` is still the real run id.
-- `proposedCandidateId` is set only when the proposal names an id from `approvedCandidateIds`.
+- `proposedCandidateId` is set only when the proposal names an id from `approvedCandidateIds`. Any
+  other id is omitted and recorded in `warnings`. The rest of the proposal is kept.
 - Nessie reads and `transfer` return the fixture, even in live mode, until a seeded customer or
   account id is configured. Empty `GET /customers` is `healthCheck` status `degraded` with
   `fallbackReason` `degraded: empty sandbox`, not `connected`.

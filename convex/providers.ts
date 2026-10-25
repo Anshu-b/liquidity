@@ -5,8 +5,9 @@
  * `completed` is accepted only with an external reference or `EMPTY_BODY`.
  */
 
-import { mutationGeneric } from "convex/server";
-import { v } from "convex/values";
+import { mutationGeneric, queryGeneric } from "convex/server";
+import { ConvexError, v } from "convex/values";
+import { authenticate } from "./auth";
 import { appendAudit, mutationAuth } from "./auditWrite";
 import { database, uniqueByIndex } from "./lib/db";
 import { randomId } from "./lib/ids";
@@ -14,7 +15,7 @@ import { deny } from "./lib/outcome";
 import { decideProviderFinish, type RunStatus } from "./lib/providerRun";
 import { containsSecret } from "./lib/sanitize";
 import { isoFromMs } from "./lib/time";
-import { optStr, str } from "./lib/values";
+import { optStr, str, type Doc } from "./lib/values";
 import { providerName, providerRunStatus } from "./validators";
 
 /**
@@ -199,3 +200,227 @@ export const finishProviderRun = mutationGeneric({
     };
   },
 });
+
+const EMAIL = /[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i;
+
+const recoveryStatus = v.union(
+  v.literal("pending"),
+  v.literal("running"),
+  v.literal("completed"),
+  v.literal("failed"),
+  v.literal("timed_out"),
+);
+
+/**
+ * Stores the parsed recovery fields for a later read.
+ *
+ * A row that is already `completed` with `provenance: "live"` is left as it is.
+ * The raw CREAO body and `result.text` are not arguments and are not stored.
+ *
+ * @param recoveryRunId - Id returned to the browser.
+ * @param providerRunId - Row from `startProviderRun`.
+ * @param status - Poll status. `completed` with `provenance: "live"` is the cached proposal.
+ * @returns `kept: true` when an existing live completion was not overwritten.
+ *   A secret or an email is refused and nothing is written.
+ * Side effects on a new write: inserts or patches one `recoveryResults` row.
+ */
+export const saveRecoveryResult = mutationGeneric({
+  args: {
+    sessionId: v.string(),
+    sessionToken: v.string(),
+    recoveryRunId: v.string(),
+    providerRunId: v.string(),
+    status: recoveryStatus,
+    provenance: v.union(v.literal("live"), v.literal("fixture")),
+    externalReference: v.optional(v.string()),
+    analysis: v.optional(v.string()),
+    evidenceRefs: v.array(v.string()),
+    failureCause: v.optional(v.string()),
+    comparison: v.optional(v.string()),
+    proposal: v.optional(v.string()),
+    evidence: v.optional(v.array(v.string())),
+    nextQuestion: v.optional(v.string()),
+    proposedCandidateId: v.optional(v.string()),
+    warnings: v.optional(v.array(v.string())),
+    fallbackReason: v.optional(v.string()),
+  },
+  handler: async (ctx, args) => {
+    const nowMs = Date.now();
+    const auth = await mutationAuth(ctx, args.sessionId, args.sessionToken, nowMs);
+    if (!auth.ok) return auth;
+    if (!fitsRecoveryId(args.recoveryRunId) || !fitsRecoveryId(args.providerRunId)) {
+      return deny("INVALID_INPUT", "Recovery id is not allowed.");
+    }
+    if (recoveryTextUnsafe(args)) {
+      return deny("INVALID_INPUT", "Recovery text is not allowed.");
+    }
+    const db = database(ctx);
+    const existing = await uniqueByIndex(db, "recoveryResults", "by_session_and_recovery", {
+      sessionId: auth.session.sessionId,
+      recoveryRunId: args.recoveryRunId,
+    });
+    if (
+      existing &&
+      str(existing, "provenance") === "live" &&
+      str(existing, "status") === "completed"
+    ) {
+      return { ok: true as const, kept: true as const };
+    }
+    const row = {
+      sessionId: auth.session.sessionId,
+      recoveryRunId: args.recoveryRunId,
+      providerRunId: args.providerRunId,
+      status: args.status,
+      provenance: args.provenance,
+      evidenceRefs: args.evidenceRefs,
+      updatedAt: isoFromMs(nowMs),
+      ...(args.externalReference === undefined
+        ? {}
+        : { externalReference: args.externalReference }),
+      ...(args.analysis === undefined ? {} : { analysis: args.analysis }),
+      ...(args.failureCause === undefined ? {} : { failureCause: args.failureCause }),
+      ...(args.comparison === undefined ? {} : { comparison: args.comparison }),
+      ...(args.proposal === undefined ? {} : { proposal: args.proposal }),
+      ...(args.evidence === undefined ? {} : { evidence: args.evidence }),
+      ...(args.nextQuestion === undefined ? {} : { nextQuestion: args.nextQuestion }),
+      ...(args.proposedCandidateId === undefined
+        ? {}
+        : { proposedCandidateId: args.proposedCandidateId }),
+      ...(args.warnings === undefined ? {} : { warnings: args.warnings }),
+      ...(args.fallbackReason === undefined ? {} : { fallbackReason: args.fallbackReason }),
+    };
+    if (existing) await db.patch(existing._id, row);
+    else await db.insert("recoveryResults", row);
+    return { ok: true as const, kept: false as const };
+  },
+});
+
+/**
+ * Reads the parsed recovery stored for this session.
+ *
+ * @param sessionId - Owning session.
+ * @param sessionToken - Secret.
+ * @param recoveryRunId - Id returned by `POST /api/recovery`.
+ * @returns The stored fields, or `result: null` when this session has no row.
+ *   Does not call CREAO. `result.text` is not present.
+ * @throws ConvexError `UNAUTHENTICATED` when the token does not match.
+ * Side effects: none.
+ */
+export const readRecoveryResult = queryGeneric({
+  args: {
+    sessionId: v.string(),
+    sessionToken: v.string(),
+    recoveryRunId: v.string(),
+  },
+  handler: async (ctx, args) => {
+    const auth = await authenticate(ctx, args.sessionId, args.sessionToken, Date.now());
+    if (!auth.ok) {
+      throw new ConvexError({ code: "UNAUTHENTICATED", message: auth.message });
+    }
+    const row = await uniqueByIndex(database(ctx), "recoveryResults", "by_session_and_recovery", {
+      sessionId: auth.session.sessionId,
+      recoveryRunId: args.recoveryRunId,
+    });
+    if (row === null) return { ok: true as const, result: null };
+    return { ok: true as const, result: mapRecovery(row) };
+  },
+});
+
+function fitsRecoveryId(value: string): boolean {
+  return value.length >= 1 && value.length <= 81 && !containsSecret(value);
+}
+
+function recoveryTextUnsafe(args: {
+  externalReference?: string;
+  analysis?: string;
+  evidenceRefs: string[];
+  failureCause?: string;
+  comparison?: string;
+  proposal?: string;
+  evidence?: string[];
+  nextQuestion?: string;
+  proposedCandidateId?: string;
+  warnings?: string[];
+  fallbackReason?: string;
+}): boolean {
+  const strings = [
+    args.externalReference,
+    args.analysis,
+    args.failureCause,
+    args.comparison,
+    args.proposal,
+    args.nextQuestion,
+    args.proposedCandidateId,
+    args.fallbackReason,
+    ...args.evidenceRefs,
+    ...(args.evidence ?? []),
+    ...(args.warnings ?? []),
+  ];
+  if (strings.some((item) => item !== undefined && (item.length > 2_000 || unsafeText(item)))) {
+    return true;
+  }
+  if ((args.evidence?.length ?? 0) > 16 || (args.warnings?.length ?? 0) > 8) return true;
+  if (args.evidenceRefs.length > 16) return true;
+  return false;
+}
+
+function unsafeText(value: string): boolean {
+  return containsSecret(value) || EMAIL.test(value);
+}
+
+function mapRecovery(row: Doc): {
+  recoveryRunId: string;
+  providerRunId: string;
+  status: "pending" | "running" | "completed" | "failed" | "timed_out";
+  provenance: "live" | "fixture";
+  externalReference?: string;
+  analysis?: string;
+  evidenceRefs: string[];
+  failureCause?: string;
+  comparison?: string;
+  proposal?: string;
+  evidence?: string[];
+  nextQuestion?: string;
+  proposedCandidateId?: string;
+  warnings?: string[];
+  fallbackReason?: string;
+} {
+  const evidenceRefs = Array.isArray(row.evidenceRefs)
+    ? row.evidenceRefs.filter((item) => typeof item === "string")
+    : [];
+  const evidence = stringList(row.evidence);
+  const warnings = stringList(row.warnings);
+  return {
+    recoveryRunId: str(row, "recoveryRunId"),
+    providerRunId: str(row, "providerRunId"),
+    status: str(row, "status") as "pending" | "running" | "completed" | "failed" | "timed_out",
+    provenance: str(row, "provenance") as "live" | "fixture",
+    evidenceRefs,
+    ...(optStr(row, "externalReference") === undefined
+      ? {}
+      : { externalReference: optStr(row, "externalReference") }),
+    ...(optStr(row, "analysis") === undefined ? {} : { analysis: optStr(row, "analysis") }),
+    ...(optStr(row, "failureCause") === undefined
+      ? {}
+      : { failureCause: optStr(row, "failureCause") }),
+    ...(optStr(row, "comparison") === undefined ? {} : { comparison: optStr(row, "comparison") }),
+    ...(optStr(row, "proposal") === undefined ? {} : { proposal: optStr(row, "proposal") }),
+    ...(evidence === undefined ? {} : { evidence }),
+    ...(optStr(row, "nextQuestion") === undefined
+      ? {}
+      : { nextQuestion: optStr(row, "nextQuestion") }),
+    ...(optStr(row, "proposedCandidateId") === undefined
+      ? {}
+      : { proposedCandidateId: optStr(row, "proposedCandidateId") }),
+    ...(warnings === undefined ? {} : { warnings }),
+    ...(optStr(row, "fallbackReason") === undefined
+      ? {}
+      : { fallbackReason: optStr(row, "fallbackReason") }),
+  };
+}
+
+function stringList(value: unknown): string[] | undefined {
+  if (!Array.isArray(value)) return undefined;
+  const items = value.filter((item) => typeof item === "string");
+  return items.length > 0 ? items : undefined;
+}
