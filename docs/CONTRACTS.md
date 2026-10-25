@@ -323,6 +323,7 @@ should copy them through so the UI can tell a fixture from a sponsor call.
 | `PROVIDER_FAILED`                | 502  | yes       |
 | `PROVIDER_UNAVAILABLE`           | 503  | yes       |
 | `MARKET_DATA_UNAVAILABLE`        | 503  | yes       |
+| `NOT_IMPLEMENTED`                | 501  | no        |
 
 `apiErrorBody` sets `retryable` from the code and throws if the message or the request id looks like
 a secret (`api_key`, `bearer`, `sk-ant-`, a private-key banner, `CONVEX_DEPLOY`). That check is a
@@ -397,6 +398,36 @@ Existing plan and action routes keep `STALE_VERSION`.
 
 The pure restriction object is `EffectiveAssetRestrictions` from `getEffectiveAssetRestrictions`. A2
 consumes that object and does not re-derive precedence.
+
+## Purchase drafts and extension pairing
+
+`PurchaseDraft` and `PurchaseImpactResult` live in `lib/contracts/extension.ts`.
+`CONTRACT_SCHEMA_VERSION` stays `2026-10-24.1` because `FundingPlan` did not change.
+
+`amountCents` is a positive integer of at most `25000000` cents (`$250,000.00`). `currency` is the
+literal `USD`. A different currency does not validate and is not converted. `siteOrigin` must equal
+a URL origin: `https` anywhere, `http` only for `localhost` and `127.0.0.1`. Paths, queries, and
+fragments fail. Merchant and title text reject markup and runs of 13 or more digits.
+
+`amountKind` is `item_price`, `subtotal`, `estimated_total`, `final_total`, or `user_entered`.
+`extractionMethod` is `json_ld`, `semantic_dom`, `user_selected`, or `manual`. `confidence` is
+`high`, `medium`, or `needs_confirmation`. `taxAndShippingIncluded` is `true`, `false`, or
+`"unknown"`. `intendedPurchaseOn` is a scenario date.
+
+`POST /api/purchase-impact` accepts `{ purchase, paymentMethod? }` where `paymentMethod` is
+`checking` or `credit_card`. The success body is `PurchaseImpactResult`: affordability (`covered`,
+`tradeoffs`, `not_safely_funded`, `insufficient_data`), assumption rows, immediate cent deltas,
+payment timing, existing obligations, `incrementalFundingNeededCents` or null, optional
+`firstPotentialShortfallOn`, canonical `dailyForecast` arrays, up to eight candidate summaries, and
+reason strings. Until the shared evaluator is wired, the route returns `501 NOT_IMPLEMENTED` and
+does not invent this body.
+
+`POST /api/extension/pair/start` returns `{ code, expiresAt, personaId, requestId }`. The code
+matches `XXXX-XXXX` from an alphabet without `I`, `O`, `0`, or `1`. The body has no bearer token.
+`POST /api/extension/pair/complete` accepts `{ code }` and returns
+`{ token, expiresAt, personaId, scope, requestId }`. `scope` is the literal `purchase_impact`.
+`token` is 64 lowercase hex characters. `POST /api/extension/disconnect` returns
+`{ revoked, requestId }`.
 
 ## Convex storage names
 

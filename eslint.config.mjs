@@ -115,7 +115,16 @@ const config = [
       "playwright-report/**",
       "test-results/**",
       "next-env.d.ts",
+      "extension/dist/**",
     ],
+  },
+  {
+    files: ["extension/**/*.{ts,tsx}"],
+    languageOptions: {
+      globals: {
+        chrome: "readonly",
+      },
+    },
   },
   {
     files: ["lib/finance/**/*.ts"],
