@@ -47,13 +47,13 @@ that lot at a modeled cash cost of $0, because the haircut wipes out the gain an
 cash refund. Borrowing room steps down from $60,000 to $54,375, and the line is still funded at
 $1,873.97 but is no longer cheapest.”
 
-**Click:** lock SCN-B.
+**Click:** lock **Tech stock, lot B (stock)**.
 
 **Say:** “Locking that lot after the drop sends the optimizer back to the line, because the other
-lot’s tax is still higher than the interest. Home equity says ‘Not an existing facility—requires
-application’ and stays out of the ranking. Safe to spend is the protected lane. On this seed that
-figure is $0, because verified cash is already reserved. A confirmed stipend arrives in February,
-after the bursar’s date, so it does not pay the bill.”
+lot’s tax is still higher than the interest. The home-equity chip says it is not used, and the
+details still say a home-equity line is not an existing facility. Cash above reserves is $0, because
+checking and savings are already reserved. A confirmed stipend arrives in February, after the
+bursar’s date, so it does not pay the bill.”
 
 Do not say the tuition was paid or that the line is safe.
 

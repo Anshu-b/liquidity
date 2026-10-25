@@ -87,26 +87,69 @@ export function candidateTitle(candidate: {
   label: string;
   portfolioImpact: { soldInstrumentKeys: readonly string[] };
 }): string {
-  const sold = candidate.portfolioImpact.soldInstrumentKeys.map((key) => labeledTicker(key));
+  const sold = candidate.portfolioImpact.soldInstrumentKeys.map((key) => holdingWithKind(key));
   if (sold.length > 0) return `Sell ${sold.join(" + ")}`;
   return plainSentence(candidate.label);
 }
 
 /**
- * Ticker plus holding kind, for a plan name.
+ * Ticker plus the holding kind from the Jeronimo books.
  *
- * @param key - An instrument key such as `US_EQUITY:NVDA`, or a ticker.
- * @returns `NVIDIA (stock)` when the Jeronimo books know the kind. Otherwise the plain ticker.
+ * @param key - An instrument key such as `US_EQUITY:NVDA`, or a ticker. `NVIDIA` maps back to NVDA.
+ * @returns `NVIDIA (stock)` or `ORCH (ETF)` when the books know the kind. Otherwise the plain ticker.
+ *   It does not invent a kind.
  * Side effects: none.
  */
-function labeledTicker(key: string): string {
+export function holdingWithKind(key: string): string {
   const raw = key.includes(":") ? (key.split(":").pop() ?? key) : key;
-  const name = plainTicker(raw);
+  const symbol = raw.toUpperCase() === "NVIDIA" ? "NVDA" : raw;
+  const name = plainTicker(symbol);
   const holding = jeronimoPersona.holdings.find(
-    (item) => item.symbol.toUpperCase() === raw.toUpperCase(),
+    (item) => item.symbol.toUpperCase() === symbol.toUpperCase(),
   );
   const word = holding ? HOLDING_WORD[holding.assetKind] : undefined;
   return word ? `${name} (${word})` : name;
+}
+
+/**
+ * A scenario holding name with no raw instrument code.
+ *
+ * @param symbol - The seed symbol, such as `SCN-B` or `BTC`.
+ * @param kind - `crypto` or `security`. Unmapped security symbols stay as given.
+ * @returns `Index fund, lot A (stock)` for SCN-A and `Tech stock, lot B (stock)` for SCN-B.
+ *   BTC and ETH are `Bitcoin (crypto)` and `Ether (crypto)`. Any other `SCN-` code becomes
+ *   `Stock lot` plus the suffix and `(stock)`. Other crypto symbols keep the symbol and add
+ *   `(crypto)`. It does not throw.
+ * Side effects: none.
+ */
+export function plainHoldingName(symbol: string, kind: "security" | "crypto" = "security"): string {
+  if (symbol === "SCN-A") return "Index fund, lot A (stock)";
+  if (symbol === "SCN-B") return "Tech stock, lot B (stock)";
+  if (symbol === "BTC") return "Bitcoin (crypto)";
+  if (symbol === "ETH") return "Ether (crypto)";
+  if (symbol.startsWith("SCN-")) {
+    const suffix = symbol.slice("SCN-".length);
+    return suffix.length > 0 ? `Stock lot ${suffix} (stock)` : "Stock lot (stock)";
+  }
+  if (kind === "crypto") return `${symbol} (crypto)`;
+  return symbol;
+}
+
+/**
+ * Card title taken from the funding legs that are actually proposed.
+ *
+ * @param legs - Diagram sources in display order. `label` is the plain name on that node.
+ * @returns That label when there is one leg. Several labels are joined in order, so the
+ *   title names cash only when a cash leg is present. An empty list returns `Cash on hand`.
+ *   It does not throw, and it does not add a leg the list does not contain.
+ * Side effects: none.
+ */
+export function fundingMixTitle(legs: readonly { label: string }[]): string {
+  const labels = legs.map((leg) => leg.label).filter((label) => label.length > 0);
+  if (labels.length === 0) return "Cash on hand";
+  if (labels.length === 1) return labels[0] ?? "Cash on hand";
+  if (labels.length === 2) return `${labels[0]} and ${labels[1]}`;
+  return `${labels.slice(0, -1).join(", ")}, and ${labels[labels.length - 1]}`;
 }
 
 /**
