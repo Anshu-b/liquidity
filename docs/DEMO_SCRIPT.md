@@ -1,18 +1,19 @@
 # Demo script
 
 The Alex autopilot studio and its nine-step presenter are retired. Do not open `/demo?presenter=1`
-or `/demo?persona=alex` expecting that screen. Both render Jeronimo's party story. They do not 404.
+or `/demo?persona=alex` expecting that screen. Both render Jeronimo's $2,400 group dinner for about
+10 people at BJ's Restaurant & Brewhouse. They do not 404.
 
 ## Routes
 
-| URL                    | Screen                                            |
-| ---------------------- | ------------------------------------------------- |
-| `/demo`                | Jeronimo's party story. This is the default demo. |
-| `/demo?present=1`      | The same story. Arrow keys walk the stages.       |
-| `/demo?persona=jordan` | Capital Studio.                                   |
-| `/demo?studio=jordan`  | Capital Studio. This query is the alias.          |
-| `/demo?persona=alex`   | Jeronimo. The Alex studio is gone.                |
-| `/demo?presenter=1`    | Jeronimo. The presenter rail is gone.             |
+| URL                    | Screen                                             |
+| ---------------------- | -------------------------------------------------- |
+| `/demo`                | Jeronimo's group dinner. This is the default demo. |
+| `/demo?present=1`      | The same story. Arrow keys walk the stages.        |
+| `/demo?persona=jordan` | Capital Studio.                                    |
+| `/demo?studio=jordan`  | Capital Studio. This query is the alias.           |
+| `/demo?persona=alex`   | Jeronimo. The Alex studio is gone.                 |
+| `/demo?presenter=1`    | Jeronimo. The presenter rail is gone.              |
 
 `?studio=ishayu` is the Capital Studio persona another change is introducing. `?studio=custom` is
 the "Your situation" sandbox another change is introducing. This branch does not build those

@@ -173,7 +173,7 @@ export function plainDollars(amountCents: number): string {
  * Side effects: none.
  */
 export function problemHeadline(portfolioCents: number, purchaseCents: number): string {
-  return `Jeronimo has ${plainDollars(portfolioCents)} invested. So why can't he comfortably pay for a ${plainDollars(purchaseCents)} party?`;
+  return `Jeronimo has ${plainDollars(portfolioCents)} invested. So why can't he comfortably cover a ${plainDollars(purchaseCents)} group dinner?`;
 }
 
 /**

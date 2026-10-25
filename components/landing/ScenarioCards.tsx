@@ -39,13 +39,14 @@ export function ScenarioCards({ facts }: { facts: ScenarioFacts }) {
       <div className="mt-8 grid gap-4 lg:grid-cols-2">
         <article className="glass-card hero-rise rounded-2xl border border-line p-6">
           <p className="font-mono text-[11px] uppercase tracking-[0.14em] text-forest">Jeronimo</p>
-          <h3 className="mt-3 text-2xl font-semibold tracking-tight text-ink">The party</h3>
+          <h3 className="mt-3 text-2xl font-semibold tracking-tight text-ink">The dinner</h3>
           <p className="mt-3 text-sm leading-relaxed text-muted">
-            Cash on hand is a small slice of what is invested. The demo asks which pool should pay
-            for the party. Nothing moves until a person agrees.
+            Cash on hand is a small slice of what is invested. The demo asks which pool should cover
+            a group dinner for about 10 people at BJ&apos;s Restaurant &amp; Brewhouse. Nothing
+            moves until a person agrees.
           </p>
           <p className="mt-4 font-mono text-sm tabular-nums text-ink">
-            {formatUsd(cents(facts.portfolioCents))} invested · party{" "}
+            {formatUsd(cents(facts.portfolioCents))} invested · group dinner{" "}
             {formatUsd(cents(facts.purchaseCents))}
           </p>
           <div className="mt-6">

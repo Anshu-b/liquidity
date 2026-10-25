@@ -8,7 +8,7 @@ const STEPS = [
   {
     kicker: "Surfaces",
     title: "Web app and extension",
-    body: "Three pages. /demo is the party story, and Jordan opens Capital Studio. The extension pairs with a one-time code, then asks what a purchase would do.",
+    body: "Three pages. /demo is a $2,400 group dinner for about 10 people at BJ's Restaurant & Brewhouse, and Jordan opens Capital Studio. The extension pairs with a one-time code, then asks what a purchase would do.",
   },
   {
     kicker: "Server",
@@ -23,12 +23,12 @@ const STEPS = [
   {
     kicker: "Record",
     title: "Convex",
-    body: "Sessions, stored plans, the audit, and pairing hashes. The party story does not write them. Without a deployment URL, the same functions run in memory.",
+    body: "Sessions, stored plans, the audit, and pairing hashes. The dinner story does not write them. Without a deployment URL, the same functions run in memory.",
   },
 ] as const;
 
 const ROUTES = [
-  ["POST /api/jeronimo/analyze", "The /demo party story. Read-only, on the server fixture."],
+  ["POST /api/jeronimo/analyze", "The /demo group dinner. Read-only, on the server fixture."],
   [
     "POST /api/capital-studio",
     "Jordan, at /demo?persona=jordan. Returns the picture. It does not store a plan.",

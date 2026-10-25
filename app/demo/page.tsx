@@ -1,7 +1,7 @@
 /**
  * @module
  * Demo route `/demo`.
- * The default screen is Jeronimo's party story. Capital Studio is
+ * The default screen is Jeronimo's group dinner. Capital Studio is
  * `?persona=jordan` or `?studio=jordan`. `?persona=alex` and `?presenter=1`
  * fall through to Jeronimo.
  */
@@ -12,7 +12,7 @@ import { JeronimoDemo } from "@/components/jeronimo/JeronimoDemo";
 export const metadata: Metadata = {
   title: "Demo",
   description:
-    "Jeronimo's fictional party purchase, and Jordan's Capital Studio. No real money moves.",
+    "Jeronimo's fictional group dinner at BJ's Restaurant & Brewhouse, and Jordan's Capital Studio. No real money moves.",
 };
 
 /**
