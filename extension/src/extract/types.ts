@@ -13,6 +13,8 @@ export interface PriceCandidate {
   score: number;
   installment: boolean;
   crossedOut: boolean;
+  /** JSON-LD, meta, Shopify, itemprop, or a merchant price block. Visible text is false. */
+  structured: boolean;
 }
 
 /**

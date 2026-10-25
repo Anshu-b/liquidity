@@ -4,7 +4,8 @@ Cuts that keep the demo honest. A missing integration is named here instead of b
 
 ## Extension (Phase 4)
 
-- The surface is a toolbar popup. A side panel and an in-page overlay are not built.
+- The surface is a toolbar popup. A side panel is not built. Select a price closes the popup and
+  highlights price-like elements on the page. That highlight does not add the item to a cart.
 - `POST /api/purchase-impact` returns the evaluator's `PurchaseImpactResult`. It does not store a
   plan or call a provider. `GET /api/activity` stays the route from PR #17.
 - The extractor does not crawl a catalog and does not send page text to a model.

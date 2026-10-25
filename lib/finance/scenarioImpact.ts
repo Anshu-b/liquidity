@@ -36,6 +36,7 @@ import { FinanceError } from "@/lib/finance/errors";
 import { stableHash } from "@/lib/finance/hash";
 import { optimizeFunding } from "@/lib/finance/optimizer";
 import { projectDailyBalances } from "@/lib/finance/project";
+import { assessSafeToSpend } from "@/lib/finance/safeSpend";
 import {
   checkingUncertainty,
   normalizeSnapshot,
@@ -98,6 +99,7 @@ interface Draft {
  * @param asOfDate - Scenario date `YYYY-MM-DD`. Wins over `snapshot.asOfDate` so the caller pins the calendar.
  * @returns Baseline, unfunded, and optimized lanes plus the purchase timing block. `readOnly` is true.
  *   `lanes.optimized` is null when the hypothetical plan is infeasible.
+ *   `safeToSpend` is `assessSafeToSpend` on the baseline input and on the draft input. Null means checking is not verified. The amounts are not forecast balances.
  * @throws FinanceError `invalid_scenario` for a bad date, a second purchase, an unknown inflow, or a horizon that is shorter than the preview.
  *   Ledger failures from the wrapped engine propagate unchanged. Nothing is written.
  * Side effects: none.
@@ -134,6 +136,8 @@ export function evaluateScenarioImpact(
   const createdAt = `${asOf}T00:00:00.000Z`;
   const baselineInput = toInput(snapshot, baseline, asOf, horizon, createdAt);
   const hypotheticalInput = toInput(snapshot, hypothetical, asOf, horizon, createdAt);
+  const beforeSafe = assessSafeToSpend(baselineInput);
+  const afterSafe = assessSafeToSpend(hypotheticalInput);
   const uncertainty = checkingUncertainty(normalizeSnapshot(baselineInput));
   const baselineDecision = optimizeFunding(baselineInput);
   const hypotheticalDecision = optimizeFunding(hypotheticalInput);
@@ -235,6 +239,10 @@ export function evaluateScenarioImpact(
       optimized,
     },
     comparison,
+    safeToSpend: {
+      beforeCents: beforeSafe.amountCents,
+      afterCents: afterSafe.amountCents,
+    },
     strategy: {
       feasible,
       optimizedAvailable: optimized !== null,
