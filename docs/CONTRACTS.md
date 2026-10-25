@@ -435,3 +435,22 @@ Convex documents use `accountId` where the domain type says `id`, because `_id` 
 layer maps the column back to `id` before it returns a `FinancialAccount`. Session-scoped tables add
 `sessionId`. The domain account type does not have `sessionId`. The engine stays session-agnostic.
 The handler does not.
+
+## Scenario preview
+
+`lib/contracts/scenarioPreview.ts` is the dry-run wire for `POST /api/scenario-preview`.
+`CONTRACT_SCHEMA_VERSION` stays `2026-10-24.1`. Nothing stored gained a field. The function that
+fills the body is `evaluateScenarioImpact` in `@/lib/finance`. The field-by-field rules, including
+debit and credit-card purchases, are `docs/scenario-evaluator.md`.
+
+`ProposedChange` is a discriminated union: `payroll_delay`, `checking_floor`, `savings_floor`,
+`expense`, `market_stress`, `borrowing_apr`, `purchase`. Amounts are integer cents. Dates are
+`YYYY-MM-DD`. `market_stress.dropRatio` is `0`, `0.1`, `0.2`, or `0.3`. A `purchase` change carries
+a `PurchaseDraft` plus an optional `paymentMethod` of `checking` or `credit_card`.
+`toPurchaseImpactResult` in `@/lib/finance` turns that preview into `PurchaseImpactResult`. The
+purchase-impact route still returns `501` until a later phase calls it.
+
+`ScenarioImpact.lanes.optimized` is null when the hypothetical plan is infeasible. `purchase` is
+null when the changes contain no purchase. `strategy.persisted` is the literal `false`. The HTTP
+success body adds `requestId`, `clientNonce`, and `clamps`. Those three are not part of
+`scenarioHash`.

@@ -685,3 +685,75 @@ arithmetic is in `lib/finance/README.md`. No contract type was added.
 101.  **The extension's scenario date is the UTC calendar day.** `intendedPurchaseOn` is
       `Date.toISOString().slice(0, 10)`. It is not the laptop's local zone. The field stays a
       `YYYY-MM-DD` scenario date.
+
+## Scenario preview (X1a)
+
+102. **The experience addendum is stored verbatim.** `docs/ADDENDUM_EXPERIENCE_EXTENSION.md` is the
+     owner's second addendum, prettier-ignored like the plan. `docs/experience-gap-map.md` is the
+     preflight against this repo, not against the spec's hoped-for file names. Explainability and
+     activity replay remain other agents. This scenario-preview work does not add `reasonCode`,
+     `components/demo/explain`, `components/demo/activity`, or `app/api/activity`. The extension
+     folder and the 501 purchase-impact route are the extension phase (decisions 88–101) and are
+     left as that phase wrote them.
+
+103. **`evaluateScenarioImpact` is the shared dry-run, exported from `@/lib/finance`.** It wraps
+     `optimizeFunding`, `projectDailyBalances`, and `evaluateFeasibility`. It does not mutate its
+     arguments, read the clock, or write a plan. Plan `createdAt` is `{asOfDate}T00:00:00.000Z`. The
+     same inputs return the same JSON. `scenarioHash` covers the inputs and the two forecast hashes.
+     HTTP request ids are outside it. The wire types live in `lib/contracts/scenarioPreview.ts`.
+     `CONTRACT_SCHEMA_VERSION` stays `2026-10-24.1` because no stored document changed. The precise
+     rules are `docs/scenario-evaluator.md`.
+
+104. **A 7- or 30-day chart slices a 60-day engine run.** `HorizonDays` stays `60 | 180`. Adding `7`
+     and `30` to that enum would be a stored-horizon change. `previewHorizonDays` only filters
+     returned rows. The inclusive slice of 30 days is 31 rows.
+
+105. **A credit-card purchase is not added to an issued statement, and it is not also a debit.**
+     Cash does not leave on the purchase date. The new repayment is one later
+     `credit_card_statement` obligation. When the close is already behind the purchase, or a
+     statement obligation already exists, the payable date is the card's `dueDate` plus 30 calendar
+     days, verification `estimated`, assumption `estimated-card-cycle-30-days`. A missing due date
+     does not get an invented one. A purchase on or before a known close, with no issued statement,
+     uses that statement's due date. Debit spend is one checking outflow on the purchase date (a
+     future `expense` transaction, or an as-of obligation because an as-of transaction is already
+     inside the opening balance). It does not change the card.
+
+106. **Known available credit is a field, not a guess.** Use `availableCreditCents` when present. If
+     it is absent and both limit and current balance exist, available credit is limit minus current
+     balance. Otherwise capacity is `unknown`, affordability is `insufficient_data`, and no limit is
+     invented. A purchase above known available credit is not applied, and the lanes match the
+     no-purchase preview. `borrowing_apr` changes only an account that already has an APR. No
+     hypothetical facility is created. `0.25` remains the recorded demo stress, not a lab slider
+     value.
+
+107. **`POST /api/scenario-preview` is read-only and session scoped.** It requires the demo cookie,
+     checks `expectedSnapshotVersion`, echoes `clientNonce`, and does not call `storePlan` or
+     `injectScenario`. Recorded scenario events are applied before the evaluator, so a lab delay
+     stacks on a delay the session already stored. On a fresh Alex session, eight days still matches
+     the delayed oracle. `alex_lab` clamps the checking floor to $500–$3,000 and an expense or
+     purchase to $6,000 and reports the clamp. Stale versions are `409`. Invalid dates and negative
+     amounts are `400`. Thirty previews per session per 10 seconds is `429`.
+
+108. **The optimized lane is omitted when the hypothetical plan is infeasible.** A conditional plan
+     is still returned and has to be described as conditional. There is no repaired lane without a
+     feasible plan. Baseline for an untouched Alex snapshot is the canonical `optimizeFunding`
+     forecast, including the $1,519 savings transfer. The $3,709 figure is that same engine after an
+     eight-day payroll move. Neither number is a constant in the evaluator.
+
+109. **Chart account switching reads server fields only.** `selectForecastAccount` chooses
+     `checkingClosingCents` or `savingsClosingCents` and the matching floor. It does not project.
+     `shouldApplyPreviewResponse` discards a response whose nonce or snapshot version is stale. Both
+     helpers are presentation. They do not import the engine into a second money type.
+
+110. **A purchase change carries `PurchaseDraft`, and `toPurchaseImpactResult` fills
+     `PurchaseImpactResult`.** The change is
+     `{ type: "purchase", purchase: PurchaseDraft, paymentMethod?, cardAccountId? }`.
+     `paymentMethod: "checking"` is the debit path. `credit_card` is the card path. An omitted
+     method does not move cash and sets affordability `insufficient_data` with rejection
+     `payment_method_required`. Draft fields that are not money (amount kind, tax and shipping,
+     confidence) become assumptions or warning codes. They do not change the cents.
+     `toPurchaseImpactResult(impact, requestId)` echoes the draft, copies the evaluator's cents, and
+     parses `purchaseImpactResultSchema`. Forecast rows above 120 are dropped from that payload with
+     warning `forecast_truncated`. `requestId` is not hashed. The function does not write and does
+     not read the clock. `POST /api/purchase-impact` stays `501` (decision 93) until a later phase
+     calls these two functions. This change does not edit `extension/` or `app/api/purchase-impact`.
