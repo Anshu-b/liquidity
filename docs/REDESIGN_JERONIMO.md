@@ -1,9 +1,9 @@
 # Jeronimo redesign — audit and plan
 
-Status: plan only. Product behavior is unchanged. Contracts and the fixture are PR #25
-(`lib/contracts/fundingAnalysis.ts`, `lib/demo/jeronimo/fixture.ts`). This document is the brief for
-the four build agents. Engine fixes belong to E. Amounts below are integer cents from
-`optimizeFunding` / `evaluateScenarioImpact`.
+Status: plan only. Product behavior is unchanged. Contracts and the fixture landed in #25
+(`lib/contracts/fundingAnalysis.ts`, `lib/demo/jeronimo/fixture.ts`), on `main` at `f9b0758`. This
+document is the brief for E, U, F, X, and C. Engine fixes belong to E. Amounts below are integer
+cents from `optimizeFunding` / `evaluateScenarioImpact`.
 
 Import the freeze directly. It is not on the `@/lib/contracts` barrel.
 
@@ -194,9 +194,9 @@ empty lane into a success.
 `debug` holds `engineVersion` (`CONTRACT_SCHEMA_VERSION`) and raw ids. Consumer components do not
 read it.
 
-E serves this from one read-only route, same session cookie as `/api/scenario-preview`. U and F call
-it. X uses that route or `POST /api/purchase-impact` fed by the same adapter. The object is not
-stored. No Convex change. No schema-version bump.
+E serves this from the read-only analyze route, same session cookie as `/api/scenario-preview`. U,
+F, and C call it. X uses that route or `POST /api/purchase-impact` fed by the same adapter. The
+object is not stored. No Convex change. No schema-version bump.
 
 ## D. Jeronimo scenario
 
@@ -273,7 +273,7 @@ recommendation, one other feasible candidate, one rejected candidate, one scenar
 | Component                                                          | Layer     | Action                                                                            |
 | ------------------------------------------------------------------ | --------- | --------------------------------------------------------------------------------- |
 | New decision header                                                | 1         | Replaces the Autopilot header.                                                    |
-| New `CapitalFlow` (agent F)                                        | 1         | Reads `nodes` and `flows`.                                                        |
+| New `CapitalFlow` (`components/jeronimo/flow/`, agent F)           | 1         | Reads `nodes` and `flows`.                                                        |
 | Recommendation card                                                | 1         | Keep approve and reject. Gate the title on `status`.                              |
 | `StrategyComparison`                                               | 2         | Feed `candidates`. Drop shared titles and null-cost clones with the same actions. |
 | `StrategyExplanation`                                              | 2         | Facts only.                                                                       |
@@ -284,34 +284,38 @@ recommendation, one other feasible candidate, one rejected candidate, one scenar
 | CREAO chip, `ActivityReplay`, `AuditTimeline`, `IntegrationStatus` | 3         | Recorded recovery fields only.                                                    |
 | Sidebar, repeated fictional badges, provenance chip                | 3         | One fictional disclosure.                                                         |
 | `PersonaSwitch`                                                    | overflow  | Alex and Jordan stay. Jeronimo is not a session id until a later contract.        |
-| `CapitalStudioSection` and Jordan panels                           | 2         | Leave them. Do not delete Jordan.                                                 |
+| `CapitalStudioSection` and Jordan panels                           | 2         | C owns `components/capital-studio/**`. Do not delete Jordan.                      |
 
-`DemoApp` and `AutopilotSection` are U's. F adds `components/demo/flow/` and
-`components/demo/story/` and does not edit those two. U mounts F's exports.
+U owns `app/demo/**`, `components/jeronimo/shell/**`, `components/jeronimo/stages/**`,
+`components/jeronimo/state/**`, and the Autopilot defect fixes. F owns
+`components/jeronimo/flow/**`, `components/jeronimo/analysis/**`, `components/jeronimo/timeline/**`,
+and `components/jeronimo/motion/**`. C owns `components/capital-studio/**`. U mounts F's exports
+from the shell and does not edit F's trees.
 
 ## F. Parallel PRs
 
-Merge **#25 first**. Feature PRs do not edit `lib/contracts/fundingAnalysis.ts` or
-`lib/demo/jeronimo/fixture.ts`.
+#25 is on `main` (`f9b0758`). Feature PRs branch from `main`. They do not edit
+`lib/contracts/fundingAnalysis.ts` or `lib/demo/jeronimo/fixture.ts`.
 
-| Agent | Owns                                                                                                                                            | Must not touch                                                                  | Done when                                                                                                                                                                                                                                                                                                                                |
-| ----- | ----------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| E     | New `lib/finance/fundingAnalysis.ts`. One read-only route under `app/api/`. Optional `cardPayable` branch. `tests/unit/fundingAnalysis.test.ts` | `components/**`, `extension/**`, `fromEngine.ts`, the fixture, Alex/Jordan JSON | Card analysis parses. Status `needs_approval`. Recommended cost 5915. PEAK costs 21150 and is not recommended. Cash rows are infeasible with a reason and a null total. Debit analysis is `infeasible` with a null recommended id. NVDA is in `policiesApplied` and not in the recommended sold keys. Alex $1,519 and $3,709 still pass. |
-| U     | `DemoApp.tsx`, `AutopilotSection.tsx`, `fromEngine.ts`, `components/demo/decision/`                                                             | `lib/finance/**`, `extension/**`, F's directories                               | The Alex expense shows a not-funded headline. This characterization assertion is updated only in U's PR. Default view is one question and one action. No strategy triplicate. No integration sidebar.                                                                                                                                    |
-| F     | `components/demo/flow/**`, `components/demo/story/**`                                                                                           | `DemoApp.tsx`, `AutopilotSection.tsx`, `fromEngine.ts`, `lib/finance/**`        | Stages accept `FundingAnalysis`. No hardcoded 5915 inside a component. Empty `withPlan` does not play a success transition.                                                                                                                                                                                                              |
-| X     | `extension/**`                                                                                                                                  | Dashboard components, finance math                                              | BJ's popup matches dashboard `purchaseAmountCents`, payable date, and recommended cost. Read-only.                                                                                                                                                                                                                                       |
+| Agent | Owns                                                                                                                                                                                                                                                            | Must not touch                                                                                                                                                                                         | Done when                                                                                                                                                                                                                                                                                                                                |
+| ----- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| E     | `lib/finance/**`, including `lib/finance/fundingAnalysis.ts` and the optional `cardPayable` branch. The read-only analyze route. `tests/unit/fundingAnalysis.test.ts`                                                                                           | `app/demo/**`, `components/**`, `extension/**`, the fixture, Alex/Jordan JSON                                                                                                                          | Card analysis parses. Status `needs_approval`. Recommended cost 5915. PEAK costs 21150 and is not recommended. Cash rows are infeasible with a reason and a null total. Debit analysis is `infeasible` with a null recommended id. NVDA is in `policiesApplied` and not in the recommended sold keys. Alex $1,519 and $3,709 still pass. |
+| U     | `app/demo/**`. `components/jeronimo/shell/**`, `components/jeronimo/stages/**`, `components/jeronimo/state/**`. Autopilot defect fixes in `components/demo/DemoApp.tsx`, `components/demo/AutopilotSection.tsx`, and `components/demo/view-model/fromEngine.ts` | `lib/finance/**`, `extension/**`, `components/jeronimo/flow/**`, `components/jeronimo/analysis/**`, `components/jeronimo/timeline/**`, `components/jeronimo/motion/**`, `components/capital-studio/**` | The Alex expense shows a not-funded headline. This characterization assertion is updated only in U's PR. Default view is one question and one action. No strategy triplicate. No integration sidebar.                                                                                                                                    |
+| F     | `components/jeronimo/flow/**`, `components/jeronimo/analysis/**`, `components/jeronimo/timeline/**`, `components/jeronimo/motion/**`                                                                                                                            | `app/demo/**`, `components/jeronimo/shell/**`, `components/jeronimo/stages/**`, `components/jeronimo/state/**`, the Autopilot files above, `lib/finance/**`, `components/capital-studio/**`            | Stages accept `FundingAnalysis`. No hardcoded 5915 inside a component. Empty `withPlan` does not play a success transition.                                                                                                                                                                                                              |
+| X     | `extension/**`                                                                                                                                                                                                                                                  | `app/demo/**`, `components/jeronimo/**`, `components/capital-studio/**`, finance math                                                                                                                  | BJ's popup matches dashboard `purchaseAmountCents`, payable date, and recommended cost. Read-only.                                                                                                                                                                                                                                       |
+| C     | `components/capital-studio/**`. Move `components/demo/CapitalStudioSection.tsx` into that tree                                                                                                                                                                  | `lib/finance/**`, `app/demo/**`, `components/jeronimo/**`, `extension/**`                                                                                                                              | Jordan's studio still renders. A purchase story on that surface reads `FundingAnalysis`. No second cents path.                                                                                                                                                                                                                           |
 
-U wires F's components after F exports them. If F has not merged, U may render a plain
-recommendation from `components/demo/decision/` only. Do not both create
-`components/demo/flow/CapitalFlow.tsx`.
+U mounts F's exports from the shell. If F has not merged, U may render a plain recommendation from
+`components/jeronimo/shell/` only. Do not both create `components/jeronimo/flow/CapitalFlow.tsx`. C
+does not copy that component.
 
-Order: #25, then E's route, then U and F in either order, then X. U and F can render against the
-schema and the logged test object before E merges. They must switch to the route before calling the
-work done.
+Order: E's analyze route, then U and F in either order. C runs in parallel with U and F. X follows
+the route. U, F, and C can render against the schema and the logged test object before E merges.
+They must switch to the analyze route before calling the work done.
 
-Part 9: items 1–2 are U. Items 3–7 are E's payload plus U/F. Item 8 is the copy gate. Item 9 is the
+Part 9: items 1–2 are U. Items 3–7 are E's payload plus U/F. Item 8 is the copy gate. Item 9 is F's
 timeline. Item 10 is layer 3 on real recovery status. Item 11 is X. Items 12–13 are the existing
-Alex and Jordan tests. Items 14–15 are the stage machine on a laptop width.
+Alex and Jordan tests; C keeps Jordan. Items 14–15 are U's stage machine on a laptop width.
 
 Highest risk: a sloppy `cardPayable` guard moves Alex. A copy gate that keys off the old heading
 string hides a real failure. A stale `totalCents` animation shows the NVDA-off cost on the NVDA-on
@@ -337,7 +341,9 @@ plan. Abort on request id.
 ## H. Motion language
 
 Reuse `CountUpMoney`, `MorphFrame`, `StaggerList`, `StaggerItem`, `ThinkingTrail`, `ApproveBurst`,
-and `Shake`. New work is SVG path draw and stage presence. `debug` is not animated.
+and `Shake`. F owns SVG path draw under `components/jeronimo/flow/**` and stage motion under
+`components/jeronimo/motion/**`, `analysis/**`, and `timeline/**`. U owns stage presence under
+`components/jeronimo/stages/**` and `shell/**`. `debug` is not animated.
 
 ### Stage 1 — Problem
 
