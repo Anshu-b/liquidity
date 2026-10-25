@@ -6,7 +6,7 @@ import Link from "next/link";
 
 export const DEMO_MODES = [
   { id: "jeronimo", href: "/demo", label: "Jeronimo" },
-  { id: "ishayu", href: "/demo?studio=jordan", label: "Ishayu" },
+  { id: "ishayu", href: "/demo?persona=ishayu", label: "Ishayu" },
   { id: "custom", href: "/demo?studio=custom&persona=judge", label: "Your situation" },
 ] as const;
 

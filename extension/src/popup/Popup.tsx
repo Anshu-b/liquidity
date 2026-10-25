@@ -340,7 +340,7 @@ export function Popup() {
     }
   }
 
-  const persona = capability?.personaId === "jordan" ? "Jordan" : capability ? "Alex" : null;
+  const persona = capability?.personaId === "jordan" ? "Ishayu" : capability ? "Alex" : null;
 
   return (
     <div className="shell">

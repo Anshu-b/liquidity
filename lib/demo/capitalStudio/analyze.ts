@@ -38,7 +38,7 @@ import { normalizeSnapshot } from "@/lib/finance/snapshot";
 
 const CREATED_AT = "2026-10-24T00:00:00.000Z";
 const QUESTION =
-  "What's the smartest way to access $40,000 without unnecessarily sacrificing investments, paying excessive taxes, or taking on financial risk?";
+  "What's the smartest way to pay $40,000 of tuition without unnecessarily selling investments, paying excessive taxes, or taking on financial risk?";
 
 const SPEC_IDS = [
   "checking-then-savings-protected",

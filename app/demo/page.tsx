@@ -1,10 +1,10 @@
 /**
  * @module
  * Demo route `/demo`.
- * The default screen is Jeronimo's party story. Capital Studio is
- * `?persona=jordan`, `?studio=jordan`, or Ishayu. The custom sandbox is
- * `?studio=custom` or `?persona=judge`. `?persona=alex` and `?presenter=1`
- * fall through to Jeronimo.
+ * The default screen is Jeronimo's party story. Ishayu's Capital Studio is
+ * `?persona=ishayu` or `?studio=ishayu`. `?persona=jordan` and `?studio=jordan`
+ * open the same screen. The custom sandbox is `?studio=custom` or `?persona=judge`.
+ * `?persona=alex` and `?presenter=1` fall through to Jeronimo.
  */
 import type { Metadata } from "next";
 import { CapitalStudioMount } from "@/app/demo/CapitalStudioMount";
@@ -22,7 +22,7 @@ export const metadata: Metadata = {
 /**
  * Demo page.
  *
- * @param props.searchParams - `persona=jordan`, `persona=ishayu`, and `studio=jordan` open Capital Studio. `studio=custom` and `persona=judge` open the custom sandbox, and `situation` restores one. `present=1` starts Jeronimo's stage walk. `persona=alex` and `presenter=1` render Jeronimo.
+ * @param props.searchParams - `persona=ishayu` and `studio=ishayu` open Capital Studio and pair as Ishayu. `persona=jordan` and `studio=jordan` are aliases and pair as the `jordan` seed. `studio=custom` and `persona=judge` open the custom sandbox, and `situation` restores one. `present=1` starts Jeronimo's stage walk. `persona=alex` and `presenter=1` render Jeronimo.
  * @returns Jeronimo, Capital Studio, or the custom sandbox. There is no fourth route.
  * Side effects: none.
  */
@@ -42,6 +42,7 @@ export default async function DemoPage({
   const studio = firstParam(params.studio);
   const present = params.present === "1";
   const encoded = firstParam(params.situation);
+  const ishayu = persona === "ishayu" || studio === "ishayu";
 
   if (persona === "judge" || studio === "custom") {
     return (
@@ -51,10 +52,10 @@ export default async function DemoPage({
       />
     );
   }
-  if (persona === "jordan" || persona === "ishayu" || studio === "jordan" || studio === "ishayu") {
+  if (ishayu || persona === "jordan" || studio === "jordan") {
     return (
       <>
-        <CapitalStudioMount />
+        <CapitalStudioMount screen={ishayu ? "ishayu" : "jordan"} />
         <DemoModeSwitch current="ishayu" placement="floating" />
       </>
     );

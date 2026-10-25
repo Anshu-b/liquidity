@@ -128,14 +128,14 @@ is recorded here. Later agents should follow these unless a contract pull reques
 25. **Crypto is split into BTC and ETH scenario marks that sum to $18,000.** The plan says "for
     example BTC/ETH" and does not give units. BTC is `0.20000000` at `$60,000` ($12,000). ETH is `2`
     at `$3,000` ($6,000). Origin is `scenario`, verification is `estimated`. These are not live
-    quotes. Crypto cost basis was not specified and is set equal to the mark so the seed does not
-    invent a gain or a loss. `eligibleForSpecificIdentification` is false on those lots.
+    quotes. Crypto cost basis on the current seed is below the mark, so a sale is a short-term gain.
+    See decision 137. `eligibleForSpecificIdentification` is false on those lots.
 
 26. **Alex's brokerage is one fictional lot worth $12,000, basis equal to market.** The plan does
     not specify lots. The account is `fundingEligible: false` and the policy has
     `allowSales: false`. Symbol `SCN-FUND` is not a listed ticker. Acquisition dates on lots are
-    placeholders, not broker facts. Jordan's stock market values and bases ($70k / $45k and $75k /
-    $70k) are the plan's numbers and are oracles. Symbols are `SCN-A` and `SCN-B`.
+    placeholders, not broker facts. Ishayu's stock market values stay $70k and $75k. Bases are
+    $31,500 and $57,000, acquired in 2026. See decision 137. Symbols are `SCN-A` and `SCN-B`.
 
 27. **`notifyThresholdCents` is 0 on both personas.** The plan names the field and does not give a
     dollar threshold. Zero means the seed does not suppress notifications.
@@ -214,13 +214,13 @@ arithmetic is in `lib/finance/README.md`. No contract type was added.
     accounts share one pool. Crypto is never eligible collateral. Property equity is never spendable
     cash. A hypothetical HELOC stays excluded and is quoted with its disclosure string unchanged.
 
-41. **Jordan's computed costs, with no cost oracle.** Chosen unstressed plan: cash $2,000 + savings
-    $3,000 + crypto $18,000 + $17,000 of lot B, illustrative tax **$170.00**. Securities-only lot B:
-    **$350.00**. Hybrid half-sale / half-draw: **$994.86** (interest $819.86 + tax $175.00). Cash +
-    $35,000 line: **$1,639.73**. Line for the external $38,000: **$1,780.27**. Highest-tax lot A:
-    **$1,875.00**. A 25% sale haircut makes the lot B sale a modeled loss, so that candidate's tax
-    is $0 and it ranks ahead of crypto on risk. The $38,000 line still passes the 25% covenant. Safe
-    to spend on Jordan's protected cash is $0.
+41. **Ishayu's computed costs, with no cost oracle.** Superseded for the current seed by
+    decision 137. The chosen unstressed plan is the securities line: **$1,873.97** of interest on a
+    $40,000 draw. Selling lot B costs **$2,112.00** of short-term tax. The hybrid is **$1,992.99**.
+    The higher-gain lot A sale is **$4,840.00**. A 25% sale haircut makes the lot B sale a modeled
+    loss, so that candidate's tax is $0 and it ranks first. The $40,000 line still passes the 25%
+    covenant. Safe to spend on the protected cash is $0. Earlier dollar figures in this decision
+    described the previous long-term, low-gain seed.
 
 42. **Alex safe to spend is computed, not oracled.** Confirmed savings above the floor are $4,000.
     The protected lane needs $3,709. The binary search returns **$291.00**. The on-time plan stays
@@ -281,7 +281,7 @@ arithmetic is in `lib/finance/README.md`. No contract type was added.
 51. **`/demo` renders the engine when the session route succeeds.** `buildLiveScreenModel` maps
     `WorkspaceSnapshot` and `CreatePlanResponse`. `buildDemoScreenModel` stays as the fallback when
     that route fails. Alex's delay is `optimizeFunding` after `payroll_delayed`: $1,519 then $3,709.
-    Safe to spend is `assessSafeToSpend` ($291). Jordan's chosen `estimatedCostCents` is $170.
+    Safe to spend is `assessSafeToSpend` ($291). Ishayu's chosen `estimatedCostCents` is $1,873.97.
 
 52. **The gateway is HTTP only when the deployment exports the functions.** Otherwise the process
     uses `convex-test`, stored on `globalThis` so route bundles share one backend. An empty
@@ -377,15 +377,15 @@ arithmetic is in `lib/finance/README.md`. No contract type was added.
 
 66. **Empty asset policies stay out of the forecast fingerprint.** `normalizeSnapshot` stores
     `assetPolicies: input.assetPolicies ?? []`. `snapshotFingerprint` adds the sorted policies only
-    when the list is non-empty. Alex $1,519 / $3,709 and Jordan $170 do not move when no restriction
-    is saved.
+    when the list is non-empty. Alex $1,519 / $3,709 and Ishayu's $1,873.97 do not move when no
+    restriction is saved.
 
 67. **User delete is soft. Session reset is physical.** `DELETE /api/policies/:id` sets `enabled`
     false and `deletedAt`, writes an audit row, and leaves the row. Reset deletes `assetPolicies`
     and `assetPolicyDrafts` for that session and keeps the audit log. Another session is not
     touched.
 
-68. **The Jordan seed is not rewritten with NVDA.** Adding NVDA would change the $170 plan. The
+68. **The Ishayu seed is not rewritten with NVDA.** Adding NVDA would change the $1,873.97 plan. The
     guardrail demo uses Jordan's existing holdings (`SCN-A`, `SCN-B`, `BTC`, `ETH`) plus synthetic
     fixtures in the unit tests. `LIQUIDITY_ENABLE_ASSET_POLICIES=false` passes an empty list into
     the engine and refuses policy mutations. The default, including an empty variable, is on.
@@ -402,8 +402,8 @@ arithmetic is in `lib/finance/README.md`. No contract type was added.
     off.
 
 70. **The sale search does not change `optimizeFunding`.** Lot bundles are a separate comparison.
-    Passing them into Jordan's ranker would move the $170 plan. The chosen funding plan stays the
-    one `optimizeFunding` already returns. Removing this feature does not change Alex's $1,519 /
+    Passing them into Ishayu's ranker would move the $1,873.97 plan. The chosen funding plan stays
+    the one `optimizeFunding` already returns. Removing this feature does not change Alex's $1,519 /
     $3,709 identities or the HELOC exclusion.
 
 71. **Loss offset is off unless the caller sets it.** Illustrative tax uses `applyRatio` on a
@@ -481,9 +481,9 @@ arithmetic is in `lib/finance/README.md`. No contract type was added.
     the current day, which is empty on a weekend. Stock requests send `feed` (`ALPACA_STOCK_FEED`,
     default `iex`) and `adjustment=all`. `pnpm smoke:market` is the opt-in probe. It prints status,
     provenance, bar counts, and volatility, and it is not part of `pnpm verify`. The flag left
-    `false` leaves Alex $1,519 / $3,709, Jordan $170, and the HELOC exclusion unchanged. While the
-    gate is closed the route makes no vendor call, which is the case decision 76 describes.
-    `createMarketPricesAdapter().getPrices` stays cut.
+    `false` leaves Alex $1,519 / $3,709, Ishayu's $1,873.97, and the HELOC exclusion unchanged.
+    While the gate is closed the route makes no vendor call, which is the case decision 76
+    describes. `createMarketPricesAdapter().getPrices` stays cut.
 
 79. **A live CREAO completion is cached, and a transient miss stays running.** Once `getRecovery`
     parses a live `completed` proposal, later reads return that handle and do not call CREAO or
@@ -796,7 +796,7 @@ arithmetic is in `lib/finance/README.md`. No contract type was added.
 114. **The eligible list is a window on the existing order, not a new optimizer.** Eligible
      candidates stay in `optimizeFunding` order, chosen plan first, capped at five.
      `omittedFeasibleCount` records the feasible rows the cap hid. Those rows are not dumped into
-     `rejected`. Alex's $1,519 and $3,709 identities, Jordan's $170 chosen cost, and the HELOC
+     `rejected`. Alex's $1,519 and $3,709 identities, Ishayu's $1,873.97 chosen cost, and the HELOC
      exclusion are unchanged because `optimizeFunding` is unchanged. When every candidate fails,
      `headline` is exactly `No feasible strategy under these constraints` and `recommendedId` is
      null. The preference note states the current tradeoff. It does not claim a universal optimum
@@ -858,10 +858,10 @@ arithmetic is in `lib/finance/README.md`. No contract type was added.
      subtracts those proceeds from the remaining cash gap. Illustrative federal tax is a
      `capital_gains_tax` cost line inside `estimatedCostCents`. It is not subtracted from the gap.
      Sizing the funding plan to after-tax proceeds would change Jordan's published costs, including
-     the chosen plan's $170. This change does not alter `optimizeFunding`. Alex's $1,519 and $3,709
-     identities do not sell. `rankLiquidationCandidates` already grows quantity until after-tax net
-     covers the need when tax is known, and that search stays separate from the funding plan.
-     `POST /api/portfolio` reports `optimizerFundsNetOfTax: false` and
+     the chosen plan's $1,873.97. This change does not alter `optimizeFunding`. Alex's $1,519 and
+     $3,709 identities do not sell. `rankLiquidationCandidates` already grows quantity until
+     after-tax net covers the need when tax is known, and that search stays separate from the
+     funding plan. `POST /api/portfolio` reports `optimizerFundsNetOfTax: false` and
      `saleComparisonFundsNetOfTax: true`. The UI says the funding option credits gross proceeds and
      that tax is already inside the modeled cash cost.
 
@@ -992,15 +992,17 @@ arithmetic is in `lib/finance/README.md`. No contract type was added.
 130. **Protect this investment is a main-screen lock, one symbol at a time.** The buttons call
      `POST /api/capital-studio` with that symbol. The policy is not stored. If the symbol is in the
      mix on screen, the pin clears and the diagram follows the new recommendation. Locking SCN-B
-     does that: the new recommendation is $910.71 and SCN-B is no longer a source. If the symbol is
-     not in the mix on screen, the pin stays. Locking SCN-A leaves that picture and the $170
-     recommendation in place, and the screen says so. Reset clears the lock.
+     does that when the symbol is in the recommended mix. On the current seed the unstressed
+     recommendation is the securities line, so locking SCN-B leaves that $1,873.97 proposal in place
+     and the sale alternative switches to SCN-A at $4,840.00. After the 25% drop, SCN-B is the $0.00
+     sale. Locking it then reranks to the $1,873.97 line. If the symbol is not in the mix on screen,
+     the pin stays. Reset clears the lock.
 
 131. **The 25% control names the reranked mix and the borrowing room.** The button text stays
      `Simulate 25% market drop` and `Clear 25% drop`. Turning it on sends `marketShockPct: -25` and
      clears the strategy pin, so the diagram follows the new recommendation. The sentence beside the
      button formats that recommendation's `estimatedCostCents` and `capacityBeforeCents` →
-     `capacityAfterCents`. On Jordan that is the $0.00 stock-lot mix, and borrowing room moves from
+     `capacityAfterCents`. On Ishayu that is the $0.00 lot B sale, and borrowing room moves from
      $60,000 to $54,375. A funded borrowing mix stays funded and is marked riskier. The recommended
      card does not say the mix is unchanged when the ranking itself moved.
 
@@ -1015,8 +1017,8 @@ arithmetic is in `lib/finance/README.md`. No contract type was added.
      the smaller hole ranks first. `derivePlanStatus` in `lib/finance/planStatus.ts` is the only
      headline. It does not say funded, safe, or approved unless execution, the protected lane, or a
      person's acceptance is already true. The first `explanationFacts` entry on every optimized plan
-     is that headline. Alex $1,519 / $3,709 and Jordan's $170 are unchanged. No contract field was
-     added.
+     is that headline. Alex $1,519 / $3,709 and Ishayu's $1,873.97 are unchanged by that repair. No
+     contract field was added.
 
 133. **An open card cycle keeps its due date.** `cardPayable` used `dueDate + 30` whenever an unpaid
      statement obligation existed, so Jeronimo's 2026-10-26 purchase (close 2026-10-28) was payable
@@ -1055,8 +1057,9 @@ arithmetic is in `lib/finance/README.md`. No contract type was added.
      `/demo?persona=jordan` and `/demo?studio=jordan` stay Capital Studio. `/demo?present=1` still
      walks Jeronimo's stages with the arrow keys. `/demo?persona=alex` and `/demo?presenter=1`
      render that same Jeronimo screen. They do not 404. The Jeronimo header no longer links to Alex
-     or a Presentation control. The Jordan link remains. The Alex and Jordan seeds, the $1,519 /
-     $3,709 and $170 identities, `/how-built`, the landing illustration, the extension, pairing, and
+     or a Presentation control. The Capital Studio link remains; decision 137 renames its label. The
+     Alex and Jordan seeds and the $1,519 / $3,709 identities stay. The Capital Studio modeled cost
+     is retuned in decision 137. `/how-built`, the landing illustration, the extension, pairing, and
      the CREAO recovery routes stay. The screen that painted Autopilot, the presenter rail, and the
      fixture fallback for that shell is gone. Capital Studio still imports the scenario lab and the
      portfolio-guardrail modules, so those files stay. The standalone studio route does not pass
@@ -1064,22 +1067,45 @@ arithmetic is in `lib/finance/README.md`. No contract type was added.
 
 136. **Extension pairing stays a code shown on the demo.** The popup says to choose **Connect Chrome
      extension** on the Liquidity demo. That control is `ExtensionConnect`. Jeronimo's footer mounts
-     it with `screen="jeronimo"`. Capital Studio's header mounts it with `screen="jordan"`, and the
-     same prop accepts `ishayu`. A sandbox can mount it with `screen="custom"`. The click posts
-     `{ screen }` to `POST /api/extension/pair/start`. The server opens the mapped seed and sets the
-     demo cookie. `alex` and `jordan` use their own seeds. Jeronimo has no session seed. The closest
-     seeded session is Alex: checking, savings, a card, and a brokerage, rather than Jordan's
-     $40,000 studio. Ishayu has no seed, so the code is Jordan's Capital Studio workspace. The
-     custom sandbox has no seed yet, so the code is Alex's purchase-preview workspace. The popover
-     shows the code, the expiry, Copy code, and names the screen when it differs from the workspace.
-     The extension still exchanges the code at `POST /api/extension/pair/complete`. The site never
-     receives the bearer token. A body with no `screen` still requires the demo cookie. The homepage
-     Jeronimo card links to `/demo`. The Capital Studio card links to `/demo?studio=jordan`. Neither
-     card says Autopilot. `/how-built` had no link to the retired routes, so its copy is unchanged.
+     it with `screen="jeronimo"`. Capital Studio's header mounts it with `screen="jordan"` on the
+     Jordan alias, and with `screen="ishayu"` when the URL asked for Ishayu. A sandbox can mount it
+     with `screen="custom"`. The click posts `{ screen }` to `POST /api/extension/pair/start`. The
+     server opens the mapped seed and sets the demo cookie. `alex` and `jordan` use their own seeds.
+     Jeronimo has no session seed. The closest seeded session is Alex: checking, savings, a card,
+     and a brokerage, rather than the $40,000 studio. Ishayu's display name is not a second seed, so
+     that screen's code is the `jordan` Capital Studio workspace. The custom sandbox has no seed
+     yet, so the code is Alex's purchase-preview workspace. The popover shows the code, the expiry,
+     Copy code, and names the screen when it differs from the workspace. The extension still
+     exchanges the code at `POST /api/extension/pair/complete`. The site never receives the bearer
+     token. A body with no `screen` still requires the demo cookie. The homepage Jeronimo card links
+     to `/demo`. The Capital Studio card links to `/demo?studio=jordan`. Neither card says
+     Autopilot. The `/how-built` redesign names Ishayu on the Capital Studio route and keeps
+     `?persona=jordan` as the alias. It does not link to the retired Alex studio.
 
-137. **Try your own situation is a third mode of `/demo`, not a fourth page.** `?studio=custom` and
+137. **Ishayu's tuition seed makes the securities line the cheapest funded plan.** The display name
+     is Ishayu. The seed id stays `jordan`. `?persona=ishayu` and `?studio=ishayu` open Capital
+     Studio. `?persona=jordan` and `?studio=jordan` are aliases and render the same screen. Checking
+     and savings floors equal the balances, so spendable cash above reserves is $0. Savings APY is
+     4.3% and is not drawn. Lot A is $70,000 with basis $31,500, acquired 2026-03-02. Lot B is
+     $75,000 with basis $57,000, acquired 2026-06-01. BTC and ETH bases are below their marks and
+     the lots are short-term. A verified $42,000 stipend is dated 2027-02-20, after the 2026-12-23
+     tuition date, so the 60-day gap stays $40,000. No engine branch special-cases this persona.
+     `optimizeFunding` chooses the existing line at **$1,873.97** (`187397` cents), which is $40,000
+     × 9.5% × 180/365. Selling lot B costs **$2,112.00** of 22% tax on a $9,600 short-term gain. The
+     hybrid costs **$1,992.99** ($936.99 interest + $1,056.00 tax). Lot A costs **$4,840.00**. A 25%
+     mark haircut makes the lot B sale a loss, tax **$0.00**, and that sale ranks first. Borrowing
+     room on the studio quote moves from **$60,000** to **$54,375**. The line still funds at
+     $1,873.97 and is marked riskier. Locking SCN-B before the drop leaves the line in place and
+     moves the sale alternative to lot A at $4,840.00. Locking SCN-B after the drop returns the
+     recommendation to the line, because lot A's stressed tax is $3,520.00. The plan status stays
+     `needs_approval`. Nothing in this decision calls the tuition paid or the line safe.
+     `costOracle` stays null. No contract field was added. The Jeronimo header link reads Ishayu and
+     points at `?persona=ishayu`. `/how-built` names Ishayu on the Capital Studio route. The deleted
+     architecture diagram, boundaries, formula card, and sponsor matrix stay deleted.
+
+138. **Try your own situation is a third mode of `/demo`, not a fourth page.** `?studio=custom` and
      `?persona=judge` mount the sandbox. The switch lists Jeronimo, Ishayu, and Your situation.
-     Ishayu opens Capital Studio at `?studio=jordan`. `compileSituation` in `lib/custom/compile.ts`
+     Ishayu opens Capital Studio at `?persona=ishayu`. `compileSituation` in `lib/custom/compile.ts`
      builds an `OptimizeInput` from the form, and `optimizeFunding` ranks it. No finance formula,
      shared contract, or `CONTRACT_SCHEMA_VERSION` changed. A stock, ETF, or crypto holding becomes
      one lot. Property becomes a property row plus a scenario-only HELOC when its loan-to-value is

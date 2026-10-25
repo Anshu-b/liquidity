@@ -178,20 +178,23 @@ describe("funding sales stay on gross proceeds", () => {
   const decision = decide(jordanPersona);
   const snapshot = normalizeSnapshot(input);
 
-  it("matches Jordan's illustrative tax without resizing the sale", () => {
-    const summary = summarizeFundingPlanSales(snapshot, decision.plan);
+  it("matches the sale candidate's illustrative tax without resizing the sale", () => {
+    const sale = decision.candidates.find((plan) => plan.id.includes("cash-and-tax-lot-sale"));
+    expect(sale).toBeDefined();
+    const summary = summarizeFundingPlanSales(snapshot, sale!);
     expect(summary).not.toBeNull();
     expect(summary?.sizesToAfterTaxNet).toBe(false);
-    expect(summary?.estimatedTaxCents).toBe(17_000);
-    expect(summary?.estimatedTaxCents).toBe(decision.plan.costBreakdown.capital_gains_tax);
-    const gross = decision.plan.actions
+    expect(summary?.estimatedTaxCents).toBe(211_200);
+    expect(summary?.estimatedTaxCents).toBe(sale?.costBreakdown.capital_gains_tax);
+    expect(summarizeFundingPlanSales(snapshot, decision.plan)).toBeNull();
+    const gross = sale!.actions
       .filter((action) => action.kind === "sell_security" || action.kind === "sell_crypto")
       .reduce((sum, action) => sum + action.amountCents, 0);
     expect(summary?.grossProceedsCents).toBe(gross);
-    expect(summary?.afterTaxNetCents).toBe(gross - 17_000);
+    expect(summary?.afterTaxNetCents).toBe(gross - 211_200);
     expect(summary?.afterTaxNetCents).toBeLessThan(gross);
     expect(summary?.lots.some((row) => row.lotId === "jordan-lot-b")).toBe(true);
-    expect(summary?.lots.find((row) => row.lotId === "jordan-lot-b")?.longTerm).toBe(true);
+    expect(summary?.lots.find((row) => row.lotId === "jordan-lot-b")?.longTerm).toBe(false);
     expect(summary?.disclaimer).toContain("not tax advice");
     expect(summary?.federalLongTermRate).toBe(DEFAULT_COST_ASSUMPTIONS.longTermCapitalGainsRate);
     expect(summary?.federalShortTermRate).toBe(DEFAULT_COST_ASSUMPTIONS.shortTermCapitalGainsRate);
@@ -219,13 +222,13 @@ describe("funding sales stay on gross proceeds", () => {
       if (!summary) continue;
       expect(summary.estimatedTaxCents).toBe(plan.costBreakdown.capital_gains_tax ?? 0);
     }
-    expect(decision.plan.estimatedCostCents).toBe(17_000);
+    expect(decision.plan.estimatedCostCents).toBe(187_397);
     expect(stressed.plan.estimatedCostCents).not.toBeUndefined();
   });
 });
 
 describe("portfolio breakdown", () => {
-  it("splits Jordan by cash, ETF, and crypto with seed marks and long-term lots", () => {
+  it("splits Ishayu by cash, ETF, and crypto with seed marks and short-term lots", () => {
     const book = buildPortfolioBreakdown({
       asOfDate: jordanPersona.asOfDate,
       accounts: jordanPersona.accounts,
@@ -240,12 +243,12 @@ describe("portfolio breakdown", () => {
     expect(book.holdings.reduce((sum, row) => sum + row.concentrationBps, 0)).toBe(10_000);
     const lotA = book.holdings.find((row) => row.symbol === "SCN-A");
     expect(lotA?.marketValueCents).toBe(7_000_000);
-    expect(lotA?.costBasisCents).toBe(4_500_000);
-    expect(lotA?.unrealizedGainCents).toBe(2_500_000);
+    expect(lotA?.costBasisCents).toBe(3_150_000);
+    expect(lotA?.unrealizedGainCents).toBe(3_850_000);
     expect(lotA?.policy).toBe("sellable");
     expect(lotA?.valuationProvenance).toBe("seed");
-    expect(lotA?.lots[0]?.holdingPeriod).toBe("long_term");
-    expect(lotA?.lots[0]?.acquiredOn).toBe("2021-04-12");
+    expect(lotA?.lots[0]?.holdingPeriod).toBe("short_term");
+    expect(lotA?.lots[0]?.acquiredOn).toBe("2026-03-02");
     expect(book.nearLongTerm).toHaveLength(0);
     expect(book.propertyOmitted).toBe(true);
     expect(book.hhi).not.toBeNull();

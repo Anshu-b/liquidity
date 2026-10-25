@@ -90,18 +90,18 @@ export const NESSIE_SEED_PERSONAS: readonly SeedPersona[] = [
   },
   {
     personaId: "jordan",
-    firstName: "Jordan",
-    lastName: "Lee",
+    firstName: "Ishayu",
+    lastName: "Demo",
     accounts: [
       {
         kind: "Checking",
-        nickname: "Jordan checking",
+        nickname: "Ishayu checking",
         balanceDollars: 4_000,
         accountNumber: "9990000000004001",
       },
       {
         kind: "Savings",
-        nickname: "Jordan savings",
+        nickname: "Ishayu savings",
         balanceDollars: 8_000,
         accountNumber: "9990000000004002",
       },
