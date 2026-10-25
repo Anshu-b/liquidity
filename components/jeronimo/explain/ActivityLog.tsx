@@ -30,7 +30,7 @@ export function ActivityLog({ steps, open, onToggle }: ActivityLogProps) {
       <h3 id="explain-activity-heading" className="text-sm font-medium text-ink">
         What we did
       </h3>
-      <p className="mt-1 text-sm text-muted">From this response, not a simulated run.</p>
+      <p className="mt-1 text-sm text-ink">From this response, not a simulated run.</p>
       <ol className="mt-2 flex flex-col gap-1.5">
         {steps.map((step) => (
           <li key={step.id} className="grid grid-cols-[0.5rem_minmax(0,1fr)] gap-2">
@@ -100,7 +100,7 @@ export function ActivityDetail({ steps, onClose }: ActivityDetailProps) {
           <h3 id="explain-activity-detail-title" className="text-sm font-medium text-ink">
             How this answer was built
           </h3>
-          <p className="mt-1 text-sm text-muted">
+          <p className="mt-1 text-sm text-ink">
             Each line is a field on the analysis. Nothing here was delayed to look busy.
           </p>
         </div>
@@ -117,7 +117,7 @@ export function ActivityDetail({ steps, onClose }: ActivityDetailProps) {
         {steps.map((step) => (
           <li key={step.id}>
             <p className="text-sm font-medium text-ink">{step.title}</p>
-            <p className="mt-0.5 text-sm text-muted">{step.summary}</p>
+            <p className="mt-0.5 text-sm text-ink">{step.summary}</p>
             {step.details.length > 0 ? (
               <ul className="mt-1 flex flex-col gap-0.5">
                 {step.details.map((detail, index) => (

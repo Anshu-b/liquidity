@@ -7,6 +7,7 @@
 
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { DemoModeSwitch } from "@/components/custom-situation/DemoModeSwitch";
+import { ExtensionConnect } from "@/components/demo/ExtensionConnect";
 import { SituationForm } from "@/components/custom-situation/SituationForm";
 import { SituationResults } from "@/components/custom-situation/SituationResults";
 import {
@@ -186,6 +187,7 @@ export function CustomSituation({
           <h2 className="font-serif text-xl leading-tight">Try your own situation</h2>
         </div>
         <DemoModeSwitch current="custom" />
+        <ExtensionConnect screen="custom" />
         <p className="shrink-0 text-sm text-muted">Fictional sandbox</p>
       </header>
       <div className="grid min-h-0 flex-1 grid-cols-[420px_minmax(0,1fr)]">

@@ -1064,15 +1064,34 @@ arithmetic is in `lib/finance/README.md`. No contract type was added.
 
 136. **Try your own situation is a third mode of `/demo`, not a fourth page.** `?studio=custom` and
      `?persona=judge` mount the sandbox. The switch lists Jeronimo, Ishayu, and Your situation.
-     Ishayu opens Capital Studio at `?studio=jordan`. `compileSituation` in `lib/custom/compile.ts`
-     builds an `OptimizeInput` from the form, and `optimizeFunding` ranks it. No finance formula,
-     shared contract, or `CONTRACT_SCHEMA_VERSION` changed. A stock, ETF, or crypto holding becomes
-     one lot. Property becomes a property row plus a scenario-only HELOC when its loan-to-value is
-     above zero. A securities line is the unprotected stock and ETF value times the edited
-     loan-to-value. The engine's 25% collateral covenant and its crypto exclusion still apply.
-     `executionEnabled` stays false, so a feasible plan is proposed and is not executed. An
-     infeasible plan leaves `estimatedCostCents` null, states the shortfall in dollars, and does not
-     say funded, safe, or approved. `POST /api/custom/analyze` checks the body with Zod, rejects
-     more than 48,000 characters, and allows 40 requests per 10 seconds per address. It does not
-     send `Access-Control-Allow-Origin`. Presets only replace the inputs. The last situation is
-     stored in the query string and in localStorage.
+     Ishayu opens Capital Studio at `?studio=ishayu`. `?studio=jordan` remains an alias.
+     `compileSituation` in `lib/custom/compile.ts` builds an `OptimizeInput` from the form, and
+     `optimizeFunding` ranks it. No finance formula, shared contract, or `CONTRACT_SCHEMA_VERSION`
+     changed. A stock, ETF, or crypto holding becomes one lot. Property becomes a property row plus
+     a scenario-only HELOC when its loan-to-value is above zero. A securities line is the
+     unprotected stock and ETF value times the edited loan-to-value. The engine's 25% collateral
+     covenant and its crypto exclusion still apply. `executionEnabled` stays false, so a feasible
+     plan is proposed and is not executed. An infeasible plan leaves `estimatedCostCents` null,
+     states the shortfall in dollars, and does not say funded, safe, or approved.
+     `POST /api/custom/analyze` checks the body with Zod, rejects more than 48,000 characters, and
+     allows 40 requests per 10 seconds per address. It does not send `Access-Control-Allow-Origin`.
+     Presets only replace the inputs. The last situation is stored in the query string and in
+     localStorage.
+
+137. **Extension pairing stays a code shown on the demo.** The popup says to choose **Connect Chrome
+     extension** on the Liquidity demo. That control is `ExtensionConnect`. Jeronimo's footer mounts
+     it with `screen="jeronimo"`. Capital Studio mounts it with `screen="ishayu"` at
+     `?studio=ishayu`, and with `screen="jordan"` at `?studio=jordan`. The custom sandbox header
+     mounts it with `screen="custom"`. The click posts `{ screen }` to
+     `POST /api/extension/pair/start`. The server opens the mapped seed and sets the demo cookie.
+     Session create still accepts only `alex` and `jordan`. Jeronimo, Ishayu, and the custom form
+     are not session seeds, so the code uses the closest seeded workspace. The popover says "Uses a
+     sample workspace" and does not name a persona. The extension still exchanges the code at
+     `POST /api/extension/pair/complete`. The site never receives the bearer token. A body with no
+     `screen` still requires the demo cookie.
+
+138. **The pairing popover says it uses a sample workspace.** The first words are "Uses a sample
+     workspace." The card-and-brokerage seed then lists checking, savings, a card, and a brokerage
+     account. The Capital Studio seed lists checking, savings, a brokerage account, crypto, and a
+     line of credit. Both end with "Your real accounts are never connected." `personaId` on the pair
+     routes stays `alex` or `jordan`.

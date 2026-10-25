@@ -58,8 +58,10 @@ LIQUIDITY_EXTENSION_ORIGINS=chrome-extension://dbiapegagmglnolinhecelcjklpobnkj 
 pnpm dev
 ```
 
-Open `http://127.0.0.1:3000/demo`, choose **Connect Chrome extension**, and type the code into the
-popup within about five minutes. The code is single-use. The popup then holds a bearer token in
+Open `http://127.0.0.1:3000/demo` and choose **Connect Chrome extension**. The same control is on
+Capital Studio, including `?studio=ishayu`. Type the code into the popup within about five minutes.
+The code is single-use. The site popover describes the sample accounts and does not name a persona.
+The API `personaId` is still the seeded session. The popup then holds a bearer token in
 `chrome.storage.session` for about one hour. That token can call purchase impact for that fictional
 workspace. It cannot call approve, reset, plan, or any other mutating route.
 
@@ -81,7 +83,8 @@ CVV, or passwords. It does not send the page to a model.
 
 ## Using the popup
 
-1. On the Liquidity demo, open `/demo` and choose **Connect Chrome extension**.
+1. On the Liquidity demo, open `/demo`, open **Developer details**, and choose **Connect
+   extension**.
 2. Type that code into the popup within about five minutes. Production uses
    `https://liquidity-app.biz`, or the earlier Vercel address if that host does not answer. **This
    computer** uses `http://127.0.0.1:3000`.

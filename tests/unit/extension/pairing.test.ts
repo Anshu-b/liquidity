@@ -327,4 +327,68 @@ describe("extension pairing", () => {
     );
     expect(headers.get("access-control-allow-origin")).toBeNull();
   });
+
+  it("maps the on-screen persona onto a seeded workspace", async () => {
+    const jeronimo = await postStart(
+      jsonRequest("http://127.0.0.1:3000/api/extension/pair/start", { screen: "jeronimo" }),
+    );
+    expect(jeronimo.status).toBe(200);
+    const jeronimoBody = extensionPairStartResponseSchema.parse(await jeronimo.json());
+    expect(jeronimoBody.personaId).toBe("alex");
+    expect(jeronimoBody).not.toHaveProperty("token");
+    const jeronimoPaired = extensionPairCompleteResponseSchema.parse(
+      await (await completeCode(jeronimoBody.code)).json(),
+    );
+    expect(jeronimoPaired.personaId).toBe("alex");
+    expect(jeronimoPaired.scope).toBe("purchase_impact");
+
+    const jordan = await postStart(
+      jsonRequest("http://127.0.0.1:3000/api/extension/pair/start", { screen: "jordan" }),
+    );
+    expect(extensionPairStartResponseSchema.parse(await jordan.json()).personaId).toBe("jordan");
+
+    const ishayu = await postStart(
+      jsonRequest("http://127.0.0.1:3000/api/extension/pair/start", { screen: "ishayu" }),
+    );
+    expect(extensionPairStartResponseSchema.parse(await ishayu.json()).personaId).toBe("jordan");
+
+    const custom = await postStart(
+      jsonRequest("http://127.0.0.1:3000/api/extension/pair/start", { screen: "custom" }),
+    );
+    expect(extensionPairStartResponseSchema.parse(await custom.json()).personaId).toBe("alex");
+
+    const unknown = await postStart(
+      jsonRequest("http://127.0.0.1:3000/api/extension/pair/start", { screen: "guest" }),
+    );
+    expect(unknown.status).toBe(400);
+    expect((await readBody(unknown)).error?.code).toBe("INVALID_INPUT");
+
+    const missing = await postStart(
+      jsonRequest("http://127.0.0.1:3000/api/extension/pair/start", {}),
+    );
+    expect(missing.status).toBe(401);
+    expect((await readBody(missing)).error?.code).toBe("UNAUTHENTICATED");
+  });
+
+  it("pairs the screen workspace even when the cookie is a different persona", async () => {
+    const gateway = await getGateway();
+    const created = await gateway.createSession("jordan");
+    if (!created.ok) throw new Error(created.message);
+    cookieState.value = encodeDemoCookie({
+      active: "jordan",
+      sessions: {
+        jordan: { sessionId: created.sessionId, sessionToken: created.sessionToken },
+      },
+    });
+    const started = await postStart(
+      jsonRequest("http://127.0.0.1:3000/api/extension/pair/start", { screen: "jeronimo" }),
+    );
+    expect(started.status).toBe(200);
+    const body = extensionPairStartResponseSchema.parse(await started.json());
+    expect(body.personaId).toBe("alex");
+    const paired = extensionPairCompleteResponseSchema.parse(
+      await (await completeCode(body.code)).json(),
+    );
+    expect(paired.personaId).toBe("alex");
+  });
 });

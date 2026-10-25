@@ -2,9 +2,9 @@
  * @module
  * Demo route `/demo`.
  * The default screen is Jeronimo's party story. Capital Studio is
- * `?persona=jordan`, `?studio=jordan`, or Ishayu. The custom sandbox is
- * `?studio=custom` or `?persona=judge`. `?persona=alex` and `?presenter=1`
- * fall through to Jeronimo.
+ * `?persona=jordan`, `?studio=jordan`, `?persona=ishayu`, or `?studio=ishayu`.
+ * The custom sandbox is `?studio=custom` or `?persona=judge`. `?persona=alex`
+ * and `?presenter=1` fall through to Jeronimo.
  */
 import type { Metadata } from "next";
 import { CapitalStudioMount } from "@/app/demo/CapitalStudioMount";
@@ -22,7 +22,7 @@ export const metadata: Metadata = {
 /**
  * Demo page.
  *
- * @param props.searchParams - `persona=jordan`, `persona=ishayu`, and `studio=jordan` open Capital Studio. `studio=custom` and `persona=judge` open the custom sandbox, and `situation` restores one. `present=1` starts Jeronimo's stage walk. `persona=alex` and `presenter=1` render Jeronimo.
+ * @param props.searchParams - `persona=jordan` and `studio=jordan` open Capital Studio as Jordan. `persona=ishayu` and `studio=ishayu` open it with `screen="ishayu"`. `studio=custom` and `persona=judge` open the custom sandbox, and `situation` restores one. `present=1` starts Jeronimo's stage walk. `persona=alex` and `presenter=1` render Jeronimo.
  * @returns Jeronimo, Capital Studio, or the custom sandbox. There is no fourth route.
  * Side effects: none.
  */
@@ -51,10 +51,11 @@ export default async function DemoPage({
       />
     );
   }
-  if (persona === "jordan" || persona === "ishayu" || studio === "jordan" || studio === "ishayu") {
+  const studioScreen = capitalStudioScreen(persona, studio);
+  if (studioScreen) {
     return (
       <>
-        <CapitalStudioMount />
+        <CapitalStudioMount screen={studioScreen} />
         <DemoModeSwitch current="ishayu" placement="floating" />
       </>
     );
@@ -65,6 +66,15 @@ export default async function DemoPage({
       <DemoModeSwitch current="jeronimo" placement="floating" />
     </>
   );
+}
+
+function capitalStudioScreen(
+  persona: string | undefined,
+  studio: string | undefined,
+): "jordan" | "ishayu" | null {
+  if (persona === "ishayu" || studio === "ishayu") return "ishayu";
+  if (persona === "jordan" || studio === "jordan") return "jordan";
+  return null;
 }
 
 function firstParam(value: string | string[] | undefined): string | undefined {
