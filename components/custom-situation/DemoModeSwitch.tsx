@@ -52,7 +52,7 @@ export function DemoModeSwitch({
     </nav>
   );
   if (placement === "floating") {
-    return <div className="fixed bottom-20 right-4 z-[80]">{nav}</div>;
+    return <div className="fixed bottom-20 left-4 z-[80]">{nav}</div>;
   }
   return nav;
 }
