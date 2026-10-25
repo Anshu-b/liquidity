@@ -37,14 +37,22 @@ export interface CustomPlanFacts {
   /** Diagram target. This is the bill, not the plan's total cost. */
   targetLabel: string;
   targetCents: number;
-  dueLines: { label: string; cents: number }[];
+  dueLines: { label: string; cents: number; dueOn?: string }[];
   netWorthCents: number;
   shortfallCents: number | null;
-  addedCosts: { label: string; cents: number }[];
+  addedCosts: { label: string; cents: number; note?: string }[];
   totalCents: number | null;
   alternatives: { title: string; reason: string }[];
   stressActive: boolean;
   stressNote: string | null;
+  /** Loan term, formula, and repayment limit already shown on the sandbox. */
+  calculation?: {
+    term: string;
+    methodNote: string;
+    formulas: string[];
+    repayment: string;
+    windowNote?: string;
+  } | null;
   mixLabel: string;
   disclaimer: string;
   feasible: boolean;
@@ -313,7 +321,11 @@ export function linesFromCustom(facts: CustomPlanFacts): string[] {
     facts.recommendation,
     `Diagram target, ${facts.targetLabel}: ${whole(facts.targetCents)}.`,
     "Cost of this plan:",
-    ...facts.dueLines.map((line) => `${line.label}: ${whole(line.cents)}.`),
+    ...facts.dueLines.map((line) =>
+      line.dueOn
+        ? `${line.label}: ${whole(line.cents)}. ${line.dueOn}.`
+        : `${line.label}: ${whole(line.cents)}.`,
+    ),
     `Net worth shown: ${whole(facts.netWorthCents)}.`,
     facts.checkingCents === null
       ? "Checking was not provided."
@@ -331,11 +343,22 @@ export function linesFromCustom(facts: CustomPlanFacts): string[] {
     `Mix: ${facts.mixLabel}.`,
     facts.stressActive ? "A 25% drop is applied." : "A 25% drop is not applied.",
     facts.stressNote ?? "No stress comparison was published.",
+    ...(facts.calculation
+      ? [
+          facts.calculation.term,
+          facts.calculation.methodNote,
+          ...facts.calculation.formulas,
+          facts.calculation.repayment,
+          ...(facts.calculation.windowNote ? [facts.calculation.windowNote] : []),
+        ]
+      : []),
     facts.disclaimer,
     "This is a model. Nothing is approved, funded, or executed.",
   ];
   if (facts.addedCosts.length === 0) lines.push("No fee, tax, or interest line was published.");
-  for (const cost of facts.addedCosts) lines.push(`${cost.label}: ${whole(cost.cents)}.`);
+  for (const cost of facts.addedCosts) {
+    lines.push(cost.note ? `${cost.label}. ${cost.note}` : `${cost.label}: ${whole(cost.cents)}.`);
+  }
   for (const flow of facts.flows) {
     lines.push(`${flow.label} on ${flow.date}, ${flow.note}: ${whole(flow.amountCents)}.`);
   }

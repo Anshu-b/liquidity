@@ -27,6 +27,7 @@ import type { OptimizeInput } from "@/lib/finance/types";
 import {
   addScenarioDays,
   addScenarioMonths,
+  formatScenarioDate,
   scenarioAsOf,
   scenarioHorizonEnd,
   type CustomHolding,
@@ -47,8 +48,8 @@ export interface CompiledSituation {
   labels: Record<string, SourceLabel>;
   /** Sum of the obligations the optimizer must cover, in cents. */
   purchaseCents: number;
-  /** Parts of `purchaseCents`, in display order. Cents are integers. */
-  dueLines: { label: string; cents: number }[];
+  /** Parts of `purchaseCents`, in display order. Cents are integers. `dueOn` is the bill date, not settlement. */
+  dueLines: { label: string; cents: number; dueOn: string }[];
   /** Assets minus card balances, in cents. The expense is not included. Marks are unstressed. */
   netWorthCents: number;
   obligationCount: number;
@@ -440,29 +441,58 @@ function observedAt(): string {
  * One-time bills come first, then the card statement, then repeating bills.
  *
  * @param situation - Parsed situation.
- * @returns Lines whose cents sum to the planned obligations. At most 8.
+ * @returns Lines whose cents sum to the planned obligations. `dueOn` names the bill date. At most 8.
  * Side effects: none.
  */
-function dueLinesFor(situation: CustomSituation): { label: string; cents: number }[] {
-  const singles: { label: string; cents: number }[] = [];
-  const repeating: { label: string; cents: number }[] = [];
+function dueLinesFor(
+  situation: CustomSituation,
+): { label: string; cents: number; dueOn: string }[] {
+  const singles: { label: string; cents: number; dueOn: string }[] = [];
+  const repeating: { label: string; cents: number; dueOn: string }[] = [];
   for (const expense of situation.expenses) {
     if (expense.kind === "recurring") {
-      const count = occurrences(expense.dueDate, expense.frequency).length;
-      if (count === 0) continue;
+      const dates = occurrences(expense.dueDate, expense.frequency);
+      if (dates.length === 0) continue;
       repeating.push({
-        label: count > 1 ? `${expense.title} ×${count}` : expense.title,
-        cents: expense.amountCents * count,
+        label: dates.length > 1 ? `${expense.title} ×${dates.length}` : expense.title,
+        cents: expense.amountCents * dates.length,
+        dueOn: dueSpan(dates),
       });
       continue;
     }
-    singles.push({ label: expense.title, cents: expense.amountCents });
+    const date = expense.kind === "card_purchase" ? expense.payoffBy : expense.dueDate;
+    singles.push({
+      label: expense.title,
+      cents: expense.amountCents,
+      dueOn: dueSpan([date]),
+    });
   }
   const cardCents = situation.cards.reduce((sum, card) => sum + card.balanceCents, 0);
   const lines = [...singles];
-  if (cardCents > 0) lines.push({ label: "Card balance", cents: cardCents });
+  if (cardCents > 0) {
+    const dates = situation.cards
+      .filter((card) => card.balanceCents > 0)
+      .map((card) => card.dueDate);
+    lines.push({ label: "Card balance", cents: cardCents, dueOn: dueSpan(dates) });
+  }
   lines.push(...repeating);
   return lines.slice(0, 8);
+}
+
+/**
+ * @param dates - Obligation dates, `YYYY-MM-DD`.
+ * @returns A short English span such as `Due December 15, 2026`. Empty input says the date is unset.
+ * Side effects: none.
+ */
+function dueSpan(dates: readonly string[]): string {
+  const unique = [...new Set(dates)].sort();
+  if (unique.length === 0) return "Due date not set";
+  const formatted = unique.map((iso) => formatScenarioDate(iso));
+  const first = formatted[0] ?? "";
+  const last = formatted[formatted.length - 1] ?? first;
+  if (formatted.length === 1) return `Due ${first}`;
+  if (formatted.length === 2) return `Due ${first} and ${last}`;
+  return `Due ${first} through ${last}`;
 }
 
 function provenance(verification: "confirmed" | "estimated") {

@@ -42,6 +42,15 @@ export function registerCustomPlanChat(): void {
           alternatives: view.alternatives,
           stressActive: view.stressActive,
           stressNote: view.stressNote,
+          calculation: view.calculation
+            ? {
+                term: view.calculation.term,
+                methodNote: view.calculation.methodNote,
+                formulas: view.calculation.draws.map((draw) => `${draw.label}: ${draw.formula}`),
+                repayment: view.calculation.repayment,
+                windowNote: view.calculation.windowNote,
+              }
+            : null,
           mixLabel: view.mixLabel,
           disclaimer: view.disclaimer,
           feasible: view.feasible,
