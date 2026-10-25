@@ -979,7 +979,32 @@ arithmetic is in `lib/finance/README.md`. No contract type was added.
      payload, and `TwistTransition` reads that pair on disrupt and reoptimize. A pending request
      keeps the last payload. It does not invent a percent or a plan. Reduced motion still snaps.
 
-129. **A shortfall before the earliest settlement is repaired later and still infeasible.** An
+129. **Capital Studio keeps the site footer and the funding lines off the title.** The root
+     disclaimer sits at the top of `/demo?studio=jordan` because the studio is `position: fixed` and
+     the page footer then has no content above it. The studio hides that footer while it is mounted
+     and paints an opaque canvas, so the integration names are not on the main view. A one-line
+     fictional-demo note stays in the studio footer. The home-equity chip carries the HELOC
+     disclosure, and spendable cash is its own chip. The proposal sentence sits on the goal. Each
+     funding line is one path measured from the source card's right edge to the goal card's left
+     edge. Stroke width is linear in the slice's share of the goal, from 2 to 8 CSS pixels. The draw
+     uses the path length, and the finished stroke is continuous.
+
+130. **Protect this investment is a main-screen lock, one symbol at a time.** The buttons call
+     `POST /api/capital-studio` with that symbol. The policy is not stored. If the symbol is in the
+     mix on screen, the pin clears and the diagram follows the new recommendation. Locking SCN-B
+     does that: the new recommendation is $910.71 and SCN-B is no longer a source. If the symbol is
+     not in the mix on screen, the pin stays. Locking SCN-A leaves that picture and the $170
+     recommendation in place, and the screen says so. Reset clears the lock.
+
+131. **The 25% control names the reranked mix and the borrowing room.** The button text stays
+     `Simulate 25% market drop` and `Clear 25% drop`. Turning it on sends `marketShockPct: -25` and
+     clears the strategy pin, so the diagram follows the new recommendation. The sentence beside the
+     button formats that recommendation's `estimatedCostCents` and `capacityBeforeCents` →
+     `capacityAfterCents`. On Jordan that is the $0.00 stock-lot mix, and borrowing room moves from
+     $60,000 to $54,375. A funded borrowing mix stays funded and is marked riskier. The recommended
+     card does not say the mix is unchanged when the ranking itself moved.
+
+132. **A shortfall before the earliest settlement is repaired later and still infeasible.** An
      upcoming bill on the as-of date can drop checking under the floor before savings can settle
      (Saturday 2026-10-24 expense, earliest savings credit Tuesday 2026-10-27). Those cents are
      scheduled onto the first settleable date instead of being dropped, which had left checking at
@@ -993,14 +1018,14 @@ arithmetic is in `lib/finance/README.md`. No contract type was added.
      is that headline. Alex $1,519 / $3,709 and Jordan's $170 are unchanged. No contract field was
      added.
 
-130. **An open card cycle keeps its due date.** `cardPayable` used `dueDate + 30` whenever an unpaid
+133. **An open card cycle keeps its due date.** `cardPayable` used `dueDate + 30` whenever an unpaid
      statement obligation existed, so Jeronimo's 2026-10-26 purchase (close 2026-10-28) was payable
      2026-12-18. A purchase on or before `statementCloseDate` is now payable on that cycle's due
      date, 2026-11-18. The issued statement amount is still not increased. A purchase after the
      close, and Alex's card with no `statementCloseDate`, still use the previous rule. The $1,519
      and $3,709 identities do not move.
 
-131. **Funding analysis is a read-only view of the same draft.** `buildFundingAnalysis` and
+134. **Funding analysis is a read-only view of the same draft.** `buildFundingAnalysis` and
      `analyzeFunding` in `lib/finance/fundingAnalysis.ts` rank `optimizeFunding` on the books
      `scenarioOptimizeInputs` already built for `evaluateScenarioImpact`. They do not price a second
      tax and they do not store a plan. `POST /api/analyze` loads the Jeronimo fixture on the server.

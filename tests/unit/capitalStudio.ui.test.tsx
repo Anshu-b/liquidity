@@ -137,7 +137,13 @@ describe("Capital Studio screen", () => {
     expect(container.querySelector("[data-testid='stress-toggle']")?.textContent).toContain(
       "Clear 25% drop",
     );
-    expect(container.textContent).toMatch(/Reranked/);
+    const banner = container.querySelector("[data-testid='stress-banner']")?.textContent ?? "";
+    expect(banner).toContain("Reranked to the $0.00 mix");
+    expect(banner).toContain("Borrowing room $60,000.00 → $54,375.00");
+    const recommended = container.querySelector("[role='radio'][aria-checked='true']");
+    expect(recommended?.getAttribute("data-spec")).toBe("cash-and-tax-lot-sale");
+    expect(recommended?.textContent).toContain("$0.00");
+    expect(recommended?.textContent).not.toContain("Same mix");
     expect(
       container.querySelector("[data-testid='funding-diagram']")?.getAttribute("data-funded"),
     ).toBe("true");
@@ -152,5 +158,64 @@ describe("Capital Studio screen", () => {
       "Simulate 25% market drop",
     );
     expect(container.textContent).toContain("$170.00");
+  });
+
+  it("locks SCN-B, reruns the optimizer, and morphs the diagram", async () => {
+    await act(async () => {
+      root.render(<CapitalStudio />);
+    });
+    await flush();
+    const lock = container.querySelector<HTMLButtonElement>("[data-symbol='SCN-B']");
+    expect(lock?.getAttribute("aria-pressed")).toBe("false");
+    await act(async () => {
+      lock?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    });
+    await flush();
+    expect(container.querySelector("[data-symbol='SCN-B']")?.getAttribute("aria-pressed")).toBe(
+      "true",
+    );
+    const message = container.querySelector("[data-testid='protect-message']")?.textContent ?? "";
+    expect(message).toMatch(/SCN-B was in the recommended mix/i);
+    expect(message).toContain("$910.71");
+    const recommended = container.querySelector("[role='radio'][aria-checked='true']");
+    expect(recommended?.textContent).toContain("$910.71");
+    const sources = [...container.querySelectorAll<HTMLElement>("[data-testid='source-node']")];
+    const ids = sources.map((node) => node.dataset.source);
+    expect(ids).toContain("jordan-lot-a");
+    expect(ids).not.toContain("jordan-lot-b");
+    expect(container.querySelector("[data-testid='locked-out']")?.textContent).toMatch(
+      /Stock SCN-B is locked/,
+    );
+  });
+
+  it("says SCN-A was not in the mix and leaves the picture unchanged", async () => {
+    await act(async () => {
+      root.render(<CapitalStudio />);
+    });
+    await flush();
+    await act(async () => {
+      container
+        .querySelector<HTMLButtonElement>('[data-spec="cash-and-tax-lot-sale"]')
+        ?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    });
+    await act(async () => {
+      container
+        .querySelector<HTMLButtonElement>("[data-symbol='SCN-A']")
+        ?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    });
+    await flush();
+    const message = container.querySelector("[data-testid='protect-message']")?.textContent ?? "";
+    expect(message).toMatch(/not in the recommended mix/i);
+    expect(message).toMatch(/unchanged/i);
+    expect(message).toMatch(/picture stays the same/i);
+    expect(container.querySelector("[data-testid='locked-out']")).toBeNull();
+    expect(
+      container.querySelector("[role='radio'][aria-checked='true']")?.getAttribute("data-spec"),
+    ).toBe("cash-and-tax-lot-sale");
+    const sources = [...container.querySelectorAll<HTMLElement>("[data-testid='source-node']")];
+    expect(sources.map((node) => node.dataset.source)).toContain("jordan-lot-b");
+    expect(container.querySelector("[data-spec='cash-crypto-and-lots']")?.textContent).toContain(
+      "$170.00",
+    );
   });
 });
