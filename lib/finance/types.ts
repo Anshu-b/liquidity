@@ -12,6 +12,7 @@ import type {
   FundingAction,
   Holding,
   HorizonDays,
+  AssetPolicy,
   HypotheticalFacility,
   Inflow,
   IsoDate,
@@ -36,6 +37,11 @@ export interface ProjectionInput {
   transactions: readonly Transaction[];
   /** Positions used for specific-lot sales. Omitted means there is nothing to sell. */
   holdings?: readonly Holding[];
+  /**
+   * Confirmed asset restrictions. Omitted or empty keeps the pre-guardrail plan.
+   * The forecast hash includes them only when the array is non-empty.
+   */
+  assetPolicies?: readonly AssetPolicy[];
   /** Property rows. Equity is reported and then excluded from funding. */
   properties?: readonly Property[];
   /** Educational facilities. They are excluded, never drawn. */
@@ -92,6 +98,8 @@ export interface EngineSnapshot {
   policy: Policy;
   transactions: readonly Transaction[];
   holdings: readonly Holding[];
+  /** Empty when the caller did not pass restrictions. */
+  assetPolicies: readonly AssetPolicy[];
   properties: readonly Property[];
   hypotheticalFacilities: readonly HypotheticalFacility[];
   obligationIds: readonly string[];

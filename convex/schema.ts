@@ -384,4 +384,70 @@ export default defineSchema({
   })
     .index("by_session", ["sessionId"])
     .index("by_session_and_version", ["sessionId", "version"]),
+
+  /**
+   * Confirmed asset restrictions. `policyId` is the contract id.
+   * Soft delete sets `enabled` false and `deletedAt`. Rows are not removed
+   * except when the whole session is reset back to the seed.
+   */
+  assetPolicies: defineTable({
+    sessionId: v.string(),
+    policyId: v.string(),
+    scope: v.union(v.literal("all_accounts"), v.literal("account"), v.literal("holding")),
+    accountId: v.optional(v.string()),
+    holdingId: v.optional(v.string()),
+    instrumentKey: v.string(),
+    instrumentKind: v.union(
+      v.literal("stock"),
+      v.literal("etf"),
+      v.literal("bond"),
+      v.literal("crypto"),
+    ),
+    rule: v.union(
+      v.literal("never_sell"),
+      v.literal("avoid_selling"),
+      v.literal("approval_required"),
+      v.literal("min_units_held"),
+    ),
+    minUnitsHeld: v.optional(v.string()),
+    collateralDisposition: v.union(v.literal("exclude"), v.literal("separate_approval_required")),
+    enabled: v.boolean(),
+    createdBy: v.literal("user"),
+    confirmedAt: v.string(),
+    createdAt: v.string(),
+    updatedAt: v.string(),
+    version: v.number(),
+    sourceDraftId: v.optional(v.string()),
+    deletedAt: v.optional(v.string()),
+  })
+    .index("by_session", ["sessionId"])
+    .index("by_session_and_policy", ["sessionId", "policyId"])
+    .index("by_session_and_instrument", ["sessionId", "instrumentKey"])
+    .index("by_session_and_holding", ["sessionId", "holdingId"]),
+
+  /** Unconfirmed proposals. Confirming one is what writes `assetPolicies`. */
+  assetPolicyDrafts: defineTable({
+    sessionId: v.string(),
+    draftId: v.string(),
+    intent: v.union(v.literal("create"), v.literal("update"), v.literal("disable")),
+    proposedPolicy: v.any(),
+    matchedHoldingIds: v.array(v.string()),
+    exactUserText: v.string(),
+    status: v.union(
+      v.literal("awaiting_confirmation"),
+      v.literal("confirmed"),
+      v.literal("discarded"),
+      v.literal("expired"),
+    ),
+    basedOnSnapshotVersion: v.number(),
+    expiresAt: v.string(),
+    createdAt: v.string(),
+    targetPolicyId: v.optional(v.string()),
+    confirmedPolicyId: v.optional(v.string()),
+    confirmAuditEventId: v.optional(v.string()),
+    confirmSnapshotVersion: v.optional(v.number()),
+    confirmInvalidatedPlanIds: v.optional(v.array(v.string())),
+  })
+    .index("by_session", ["sessionId"])
+    .index("by_session_and_draft", ["sessionId", "draftId"]),
 });

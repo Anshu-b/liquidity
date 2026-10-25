@@ -11,6 +11,7 @@
 import type { Cents, FundingPlan, Policy } from "@/lib/contracts";
 import { cents } from "@/lib/contracts";
 import { isoDate, type IsoDate } from "@/lib/contracts";
+import { saleLegsFromActions, validateSaleLegs } from "@/lib/finance/assetPolicyRules";
 import { ASSUMPTION_IDS } from "@/lib/finance/assumptions";
 import { normalizeSnapshot } from "@/lib/finance/snapshot";
 import { simulate, type SimDay } from "@/lib/finance/simulate";
@@ -84,6 +85,18 @@ export function evaluateFeasibility(
     reasons.push(
       "The payment buffer was ignored. Paying on the due date is not the buffered plan.",
     );
+  }
+  if (normalized.assetPolicies.length > 0) {
+    const rebuilt = saleLegsFromActions(plan.actions, normalized.holdings);
+    if (rebuilt.unverifiedHoldingIds.length > 0) {
+      reasons.push(
+        "POLICY_ASSET_PROTECTED: a sale leg could not be matched to a verified holding.",
+      );
+    }
+    const checked = validateSaleLegs(rebuilt.legs, normalized.holdings, normalized.assetPolicies);
+    for (const violation of checked.violations) {
+      reasons.push(violation.message);
+    }
   }
   for (const action of plan.actions) {
     if (action.kind !== "existing_credit_line" && action.kind !== "existing_heloc") {

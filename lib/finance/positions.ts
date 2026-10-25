@@ -6,6 +6,7 @@
  * strategy enumerator lists them as exclusions instead.
  */
 import type { FundingKind, IsoDate } from "@/lib/contracts";
+import { applyHoldingCaps, getEffectiveAssetRestrictions } from "@/lib/finance/assetPolicyRules";
 import { parseQuantity, proceedsForQuantity } from "@/lib/finance/decimal";
 import { applyRatio } from "@/lib/finance/money";
 import { isRetirementAccount } from "@/lib/finance/snapshot";
@@ -29,6 +30,11 @@ export interface SellableLot {
   basisCents: number;
   /** `(market − basis) / market` at the plan's mark. Negative means a loss. */
   gainRatio: number;
+  /**
+   * True when an `avoid_selling` policy still allows this lot.
+   * Absent means no soft preference applies.
+   */
+  avoidSelling?: boolean;
 }
 
 /** An existing line the policy allows the optimizer to draw. */
@@ -116,9 +122,12 @@ export function listSellableLots(snapshot: EngineSnapshot, includeCrypto: boolea
       });
     }
   }
-  return lots.sort(
+  const ordered = lots.sort(
     (left, right) => left.gainRatio - right.gainRatio || left.lotId.localeCompare(right.lotId),
   );
+  if (snapshot.assetPolicies.length === 0) return ordered;
+  const restrictions = getEffectiveAssetRestrictions(snapshot, snapshot.assetPolicies);
+  return applyHoldingCaps(ordered, restrictions);
 }
 
 /**

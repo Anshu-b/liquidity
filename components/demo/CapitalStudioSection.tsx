@@ -4,6 +4,7 @@
  */
 import { Button } from "@/components/ui";
 import { AssetPanel } from "@/components/demo/AssetPanel";
+import { PortfolioGuardrails } from "@/components/demo/PortfolioGuardrails";
 import { MoneyFigure } from "@/components/demo/MoneyFigure";
 import { StrategyComparison } from "@/components/demo/StrategyComparison";
 import { ValuationBadge } from "@/components/demo/ValuationBadge";
@@ -112,6 +113,9 @@ export function CapitalStudioSection({
           </form>
         </header>
         <StrategyComparison strategies={capital.strategies} heading="Ways to fund the need" />
+        {capital.guardrails ? (
+          <PortfolioGuardrails guardrails={capital.guardrails} dispatch={dispatch} />
+        ) : null}
         <section className={`${panelClass} p-4 sm:p-5`}>
           <h3 className="text-base font-semibold text-ink">Common comparison</h3>
           <p className="mt-1 text-sm text-muted">

@@ -17,7 +17,7 @@ import type { EngineSnapshot } from "@/lib/finance/types";
 export function snapshotFingerprint(snapshot: EngineSnapshot): string {
   const byId = <T extends { id: string }>(rows: readonly T[]) =>
     [...rows].sort((left, right) => left.id.localeCompare(right.id));
-  return stableHash({
+  const body: Record<string, unknown> = {
     asOfDate: snapshot.asOfDate,
     horizonDays: snapshot.horizonDays,
     accounts: byId(snapshot.accounts),
@@ -31,5 +31,23 @@ export function snapshotFingerprint(snapshot: EngineSnapshot): string {
     obligationIds: [...snapshot.obligationIds].sort(),
     repaymentMonths: snapshot.repaymentMonths,
     stressMarketDrop: snapshot.stressMarketDrop,
-  });
+  };
+  if (snapshot.assetPolicies.length > 0) {
+    body.assetPolicies = [...snapshot.assetPolicies]
+      .sort((left, right) => left.id.localeCompare(right.id))
+      .map((policy) => ({
+        id: policy.id,
+        instrumentKey: policy.instrumentKey,
+        instrumentKind: policy.instrumentKind,
+        scope: policy.scope,
+        accountId: policy.accountId ?? null,
+        holdingId: policy.holdingId ?? null,
+        rule: policy.rule,
+        minUnitsHeld: policy.minUnitsHeld ?? null,
+        collateralDisposition: policy.collateralDisposition,
+        enabled: policy.enabled,
+        version: policy.version,
+      }));
+  }
+  return stableHash(body);
 }

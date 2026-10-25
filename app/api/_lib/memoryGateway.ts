@@ -9,6 +9,7 @@
 import { defineTestApp } from "convex-test";
 import schema from "@/convex/schema";
 import * as actions from "@/convex/actions";
+import * as assetPolicies from "@/convex/assetPolicies";
 import * as audit from "@/convex/audit";
 import * as personas from "@/convex/personas";
 import * as plans from "@/convex/plans";
@@ -16,14 +17,20 @@ import * as providers from "@/convex/providers";
 import * as scenarios from "@/convex/scenarios";
 import * as sessions from "@/convex/sessions";
 import * as workspace from "@/convex/workspace";
-import type { AuditEvent, DemoPersonaId } from "@/lib/contracts";
-import { auditEventSchema } from "@/lib/contracts";
+import type { AuditEvent, DemoPersonaId, FundingAction } from "@/lib/contracts";
+import {
+  assetPolicyDraftSchema,
+  assetPolicySchema,
+  auditEventSchema,
+  fundingActionSchema,
+} from "@/lib/contracts";
 import type { ConvexGateway, GatewaySession } from "@/lib/api/gateway";
 import { asDenial, rethrowGateway, toStoredPlan } from "@/app/api/_lib/convexArgs";
 import { parseGatewayWorkspace } from "@/app/api/_lib/parseWorkspace";
 
 const { api, createTest } = defineTestApp({ schema }).defineModules({
   actions,
+  assetPolicies,
   audit,
   personas,
   plans,
@@ -185,6 +192,146 @@ function bindMemory(client: TestClient): ConvexGateway {
       return (asDenial(result) ?? result) as Awaited<
         ReturnType<ConvexGateway["finishProviderRun"]>
       >;
+    },
+
+    async listAssetPolicies(session) {
+      try {
+        const result: unknown = await client.query(api.assetPolicies.listAssetPolicies, session);
+        const denial = asDenial(result);
+        if (denial) return denial;
+        const row = result as { policies: unknown; snapshotVersion: number };
+        return {
+          ok: true as const,
+          policies: assetPolicySchema.array().parse(row.policies),
+          snapshotVersion: row.snapshotVersion,
+        };
+      } catch (error) {
+        rethrowGateway(error);
+      }
+    },
+
+    async createAssetPolicyDraft(session, input) {
+      const result: unknown = await client.mutation(api.assetPolicies.createAssetPolicyDraft, {
+        ...session,
+        ...input,
+      });
+      const denial = asDenial(result);
+      if (denial) return denial;
+      const row = result as { draft: unknown; auditEventId: string };
+      return {
+        ok: true as const,
+        draft: assetPolicyDraftSchema.parse(row.draft),
+        auditEventId: row.auditEventId,
+      };
+    },
+
+    async confirmAssetPolicyDraft(session, input) {
+      const result: unknown = await client.mutation(api.assetPolicies.confirmAssetPolicyDraft, {
+        ...session,
+        ...input,
+      });
+      const denial = asDenial(result);
+      if (denial) return denial;
+      const row = result as {
+        policy: unknown;
+        snapshotVersion: number;
+        invalidatedPlanIds: string[];
+        auditEventId: string;
+        idempotentReplay: boolean;
+      };
+      return {
+        ok: true as const,
+        policy: assetPolicySchema.parse(row.policy),
+        snapshotVersion: row.snapshotVersion,
+        invalidatedPlanIds: row.invalidatedPlanIds,
+        auditEventId: row.auditEventId,
+        idempotentReplay: row.idempotentReplay,
+      };
+    },
+
+    async patchAssetPolicy(session, input) {
+      const result: unknown = await client.mutation(api.assetPolicies.patchAssetPolicy, {
+        ...session,
+        policyId: input.policyId,
+        expectedSnapshotVersion: input.expectedSnapshotVersion,
+        confirmRelaxation: input.confirmRelaxation,
+        ...(input.enabled !== undefined ? { enabled: input.enabled } : {}),
+        ...(input.rule !== undefined ? { rule: input.rule } : {}),
+        ...(input.minUnitsHeld !== undefined ? { minUnitsHeld: input.minUnitsHeld } : {}),
+        ...(input.collateralDisposition !== undefined
+          ? { collateralDisposition: input.collateralDisposition }
+          : {}),
+      });
+      const denial = asDenial(result);
+      if (denial) return denial;
+      const row = result as {
+        policy: unknown;
+        snapshotVersion: number;
+        invalidatedPlanIds: string[];
+        auditEventId: string;
+        idempotentReplay: boolean;
+      };
+      return {
+        ok: true as const,
+        policy: assetPolicySchema.parse(row.policy),
+        snapshotVersion: row.snapshotVersion,
+        invalidatedPlanIds: row.invalidatedPlanIds,
+        auditEventId: row.auditEventId,
+        idempotentReplay: row.idempotentReplay,
+      };
+    },
+
+    async deleteAssetPolicy(session, input) {
+      const result: unknown = await client.mutation(api.assetPolicies.deleteAssetPolicy, {
+        ...session,
+        ...input,
+      });
+      const denial = asDenial(result);
+      if (denial) return denial;
+      const row = result as {
+        policy: unknown;
+        snapshotVersion: number;
+        invalidatedPlanIds: string[];
+        auditEventId: string;
+        idempotentReplay: boolean;
+      };
+      return {
+        ok: true as const,
+        policy: assetPolicySchema.parse(row.policy),
+        snapshotVersion: row.snapshotVersion,
+        invalidatedPlanIds: row.invalidatedPlanIds,
+        auditEventId: row.auditEventId,
+        idempotentReplay: row.idempotentReplay,
+      };
+    },
+
+    async readStoredPlan(session, planId) {
+      try {
+        const result: unknown = await client.query(api.assetPolicies.readStoredPlan, {
+          ...session,
+          planId,
+        });
+        const denial = asDenial(result);
+        if (denial) return denial;
+        const row = result as { actions: unknown };
+        return {
+          ok: true as const,
+          actions:
+            row.actions === null
+              ? null
+              : (fundingActionSchema.array().parse(row.actions) as FundingAction[]),
+        };
+      } catch (error) {
+        rethrowGateway(error);
+      }
+    },
+
+    async recordSaleDenial(session, input) {
+      const result: unknown = await client.mutation(api.assetPolicies.recordSaleDenial, {
+        ...session,
+        ...input,
+      });
+      return (asDenial(result) ?? result) as Awaited<ReturnType<ConvexGateway["recordSaleDenial"]>>;
     },
   };
 }

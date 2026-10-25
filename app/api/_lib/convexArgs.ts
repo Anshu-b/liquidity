@@ -105,7 +105,12 @@ function isCode(value: unknown): value is GatewayDenial["code"] {
     value === "UNAUTHENTICATED" ||
     value === "FORBIDDEN" ||
     value === "STALE_VERSION" ||
+    value === "STALE_SNAPSHOT" ||
     value === "INVALID_INPUT" ||
-    value === "RATE_LIMITED"
+    value === "RATE_LIMITED" ||
+    value === "POLICY_ASSET_PROTECTED" ||
+    value === "POLICY_MIN_HOLDING" ||
+    value === "POLICY_AMBIGUOUS_ASSET" ||
+    value === "POLICY_CONFIRMATION_REQUIRED"
   );
 }

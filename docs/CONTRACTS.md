@@ -302,15 +302,23 @@ should copy them through so the UI can tell a fixture from a sponsor call.
 
 `ApiErrorBody` is `{ error: { code, message, retryable }, requestId }`.
 
-| Code                   | HTTP | Retryable |
-| ---------------------- | ---- | --------- |
-| `INVALID_INPUT`        | 400  | no        |
-| `UNAUTHENTICATED`      | 401  | no        |
-| `FORBIDDEN`            | 403  | no        |
-| `STALE_VERSION`        | 409  | yes       |
-| `RATE_LIMITED`         | 429  | yes       |
-| `PROVIDER_FAILED`      | 502  | yes       |
-| `PROVIDER_UNAVAILABLE` | 503  | yes       |
+| Code                             | HTTP | Retryable |
+| -------------------------------- | ---- | --------- |
+| `INVALID_INPUT`                  | 400  | no        |
+| `POLICY_AMBIGUOUS_ASSET`         | 400  | no        |
+| `LIQUIDATION_INSUFFICIENT_FUNDS` | 400  | no        |
+| `UNAUTHENTICATED`                | 401  | no        |
+| `FORBIDDEN`                      | 403  | no        |
+| `POLICY_ASSET_PROTECTED`         | 403  | no        |
+| `POLICY_MIN_HOLDING`             | 403  | no        |
+| `POLICY_CONFIRMATION_REQUIRED`   | 403  | no        |
+| `STALE_VERSION`                  | 409  | yes       |
+| `STALE_SNAPSHOT`                 | 409  | yes       |
+| `MARKET_DATA_STALE`              | 409  | yes       |
+| `RATE_LIMITED`                   | 429  | yes       |
+| `PROVIDER_FAILED`                | 502  | yes       |
+| `PROVIDER_UNAVAILABLE`           | 503  | yes       |
+| `MARKET_DATA_UNAVAILABLE`        | 503  | yes       |
 
 `apiErrorBody` sets `retryable` from the code and throws if the message or the request id looks like
 a secret (`api_key`, `bearer`, `sk-ant-`, a private-key banner, `CONVEX_DEPLOY`). That check is a
@@ -334,7 +342,7 @@ session create. The handler compares it to the session counter inside the same s
 | `workActionRequestSchema`      | `POST /api/actions`         | `workItemId`, `action`, `expectedSnapshotVersion`, `idempotencyKey`, optional `reason`                                                                                                                                     |
 | `workActionResponseSchema`     |                             | `workItemId`, `state`, `auditEventId`, optional `providerRunId`, `requestId`                                                                                                                                               |
 | `assistantRequestSchema`       | `POST /api/assistant`       | `message`, optional `planId`, `expectedSnapshotVersion`                                                                                                                                                                    |
-| `assistantResponseSchema`      |                             | `answer`, `evidenceRefs`, `modelStatus`, `requestId`                                                                                                                                                                       |
+| `assistantResponseSchema`      |                             | `answer`, `evidenceRefs`, `modelStatus`, `requestId`, optional `policyDraft`                                                                                                                                               |
 | `startRecoveryRequestSchema`   | `POST /api/recovery`        | `workItemId`, `expectedSnapshotVersion`                                                                                                                                                                                    |
 | `startRecoveryResponseSchema`  |                             | `recoveryRunId`, `providerStatus` (`pending` or `failed`), `requestId`                                                                                                                                                     |
 | `recoveryStatusQuerySchema`    | `GET /api/recovery`         | `recoveryRunId`                                                                                                                                                                                                            |
@@ -367,6 +375,24 @@ ineligible, `costOracle: null`.
 
 `assertAlexOracle` and `assertJordanOracle` re-add those figures from the seeds. They are not the
 optimizer.
+
+## Asset policies
+
+`AssetPolicy` and `AssetPolicyDraft` live in `lib/contracts/assetPolicies.ts`.
+`CONTRACT_SCHEMA_VERSION` stays `2026-10-24.1` because `FundingPlan` did not change.
+`workspaceSnapshotSchema.assetPolicies` and `assistantResponseSchema.policyDraft` are optional.
+
+Rules are `never_sell`, `avoid_selling`, `approval_required`, and `min_units_held`. Scopes are
+`all_accounts`, `account`, and `holding`. `instrumentKey` is `US_EQUITY:NVDA`, `US_BOND:…`, or
+`CRYPTO:BTC/USD`. `createdBy` is the literal `user`. `minUnitsHeld` is a decimal string and is
+required only for `min_units_held`.
+
+`POST /api/policies` accepts only `{ draftId, expectedSnapshotVersion }`. Drafts are
+`POST /api/policies/drafts`. A stale policy confirm, patch, or delete is `409 STALE_SNAPSHOT`.
+Existing plan and action routes keep `STALE_VERSION`.
+
+The pure restriction object is `EffectiveAssetRestrictions` from `getEffectiveAssetRestrictions`. A2
+consumes that object and does not re-derive precedence.
 
 ## Convex storage names
 

@@ -11,6 +11,8 @@
 import {
   cents,
   formatUsd,
+  instrumentKeyForHolding,
+  type AssetPolicy,
   type AuditEvent,
   type CreatePlanResponse,
   type DailyForecast,
@@ -38,6 +40,7 @@ import type {
   CapitalModel,
   ComparisonRowModel,
   DemoScreenModel,
+  GuardrailModel,
   ForecastModel,
   MoneySlot,
   ObligationRowModel,
@@ -394,6 +397,7 @@ function buildCapital(input: LiveScreenInput): CapitalModel {
           : `Chosen ${plan.id} at ${usd(plan.estimatedCostCents)}. Ranking is the engine's enumerated order, not a claim of a global optimum.`,
     },
     askPromptId: "line",
+    guardrails: guardrailModel(bundle.snapshot, input.chrome),
   };
 }
 
@@ -503,7 +507,58 @@ function buildAsk(input: LiveScreenInput): DemoScreenModel["ask"] {
       provenance === "live" && quote
         ? "Provenance: live. This answer is not a funding plan and it cannot approve or move money."
         : "Provenance: fixture. This text is not a completed Claude run and it is not a funding plan.",
+    policyDraft: input.chrome.guardrailDraft ?? null,
+    notice: input.chrome.guardrailNotice ?? null,
   };
+}
+
+function guardrailModel(
+  snapshot: WorkspaceSnapshot,
+  chrome: LiveScreenInput["chrome"],
+): GuardrailModel {
+  const accounts = new Map(snapshot.accounts.map((account) => [account.id, account.name]));
+  const policies = snapshot.assetPolicies ?? [];
+  return {
+    policies: policies.map((policy) => ({
+      id: policy.id,
+      instrumentKey: policy.instrumentKey,
+      ruleLabel: ruleLabel(policy),
+      scopeLabel: policy.scope.replaceAll("_", " "),
+      detail: policy.minUnitsHeld
+        ? `Keep at least ${policy.minUnitsHeld} units`
+        : policy.collateralDisposition === "exclude"
+          ? "Excluded from new collateral"
+          : "New collateral needs a separate approval",
+    })),
+    holdings: snapshot.holdings.map((holding) => {
+      let instrumentKey = holding.symbol;
+      try {
+        instrumentKey = instrumentKeyForHolding(holding);
+      } catch {
+        instrumentKey = holding.symbol;
+      }
+      const match = policies.find(
+        (policy) => policy.instrumentKey === instrumentKey || policy.holdingId === holding.id,
+      );
+      return {
+        holdingId: holding.id,
+        symbol: holding.symbol,
+        instrumentKey,
+        units: holding.units,
+        accountName: accounts.get(holding.accountId) ?? "Account",
+        restrictionLabel: match ? ruleLabel(match) : "No restriction",
+      };
+    }),
+    draft: chrome.guardrailDraft ?? null,
+    notice: chrome.guardrailNotice ?? null,
+  };
+}
+
+function ruleLabel(policy: AssetPolicy): string {
+  if (policy.rule === "never_sell") return "Never sell";
+  if (policy.rule === "avoid_selling") return "Avoid selling";
+  if (policy.rule === "approval_required") return "Approval required";
+  return `Keep at least ${policy.minUnitsHeld ?? "the minimum"} units`;
 }
 
 function buildApproval(input: LiveScreenInput, autopilot: AutopilotModel): ApprovalModel {

@@ -7,9 +7,13 @@
  * process can pass `ConvexHttpClient` when a deployment has the functions.
  */
 import type {
+  AssetPolicy,
+  AssetPolicyDraft,
+  AssetPolicyProposal,
   AuditEvent,
   CreatePlanResponse,
   DemoPersonaId,
+  FundingAction,
   FundingPlan,
   ProviderName,
   ScenarioEventName,
@@ -25,7 +29,17 @@ export interface GatewaySession {
 /** A mutation refused the write and committed an audit row when it could. */
 export interface GatewayDenial {
   ok: false;
-  code: "UNAUTHENTICATED" | "FORBIDDEN" | "STALE_VERSION" | "INVALID_INPUT" | "RATE_LIMITED";
+  code:
+    | "UNAUTHENTICATED"
+    | "FORBIDDEN"
+    | "STALE_VERSION"
+    | "STALE_SNAPSHOT"
+    | "INVALID_INPUT"
+    | "RATE_LIMITED"
+    | "POLICY_ASSET_PROTECTED"
+    | "POLICY_MIN_HOLDING"
+    | "POLICY_AMBIGUOUS_ASSET"
+    | "POLICY_CONFIRMATION_REQUIRED";
   message: string;
   auditEventId?: string;
 }
@@ -223,6 +237,96 @@ export interface ConvexGateway {
   ): Promise<
     { ok: true; providerRunId: string; status: string; idempotentReplay: boolean } | GatewayDenial
   >;
+
+  /** Confirmed restrictions for this session. Soft-deleted rows are omitted. */
+  listAssetPolicies(
+    session: GatewaySession,
+  ): Promise<{ ok: true; policies: AssetPolicy[]; snapshotVersion: number } | GatewayDenial>;
+
+  /**
+   * Persists a draft only. The snapshot counter does not move.
+   * `proposedPolicy` was already checked against the session's holdings.
+   */
+  createAssetPolicyDraft(
+    session: GatewaySession,
+    input: {
+      expectedSnapshotVersion: number;
+      intent: AssetPolicyDraft["intent"];
+      proposedPolicy: AssetPolicyProposal;
+      matchedHoldingIds: string[];
+      exactUserText: string;
+      expiresAt: string;
+      targetPolicyId?: string;
+    },
+  ): Promise<{ ok: true; draft: AssetPolicyDraft; auditEventId: string } | GatewayDenial>;
+
+  /** Confirms a draft. A repeat call is idempotent and does not write a second audit row. */
+  confirmAssetPolicyDraft(
+    session: GatewaySession,
+    input: { draftId: string; expectedSnapshotVersion: number },
+  ): Promise<
+    | {
+        ok: true;
+        policy: AssetPolicy;
+        snapshotVersion: number;
+        invalidatedPlanIds: string[];
+        auditEventId: string;
+        idempotentReplay: boolean;
+      }
+    | GatewayDenial
+  >;
+
+  /** Edits one policy. A relaxation without `confirmRelaxation` is denied. */
+  patchAssetPolicy(
+    session: GatewaySession,
+    input: {
+      policyId: string;
+      expectedSnapshotVersion: number;
+      confirmRelaxation: boolean;
+      enabled?: boolean;
+      rule?: AssetPolicy["rule"];
+      minUnitsHeld?: string | null;
+      collateralDisposition?: AssetPolicy["collateralDisposition"];
+    },
+  ): Promise<
+    | {
+        ok: true;
+        policy: AssetPolicy;
+        snapshotVersion: number;
+        invalidatedPlanIds: string[];
+        auditEventId: string;
+        idempotentReplay: boolean;
+      }
+    | GatewayDenial
+  >;
+
+  /** Soft-deletes one policy when `confirmRemoval` is true. */
+  deleteAssetPolicy(
+    session: GatewaySession,
+    input: { policyId: string; expectedSnapshotVersion: number; confirmRemoval: boolean },
+  ): Promise<
+    | {
+        ok: true;
+        policy: AssetPolicy;
+        snapshotVersion: number;
+        invalidatedPlanIds: string[];
+        auditEventId: string;
+        idempotentReplay: boolean;
+      }
+    | GatewayDenial
+  >;
+
+  /** Actions on a stored plan, including an invalidated one. Null when the plan is absent. */
+  readStoredPlan(
+    session: GatewaySession,
+    planId: string,
+  ): Promise<{ ok: true; actions: FundingAction[] | null } | GatewayDenial>;
+
+  /** Appends a denied-sale audit row. Does not move money or a work item. */
+  recordSaleDenial(
+    session: GatewaySession,
+    input: { reasonCode: string; evidenceRefs: string[]; workItemId?: string },
+  ): Promise<{ ok: true; auditEventId: string } | GatewayDenial>;
 }
 
 /** A Convex query failed. `code` matches the API envelope when Convex sent one. */

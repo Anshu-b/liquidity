@@ -8,6 +8,7 @@
 import {
   FUNDING_RANKING_POLICY,
   cents,
+  type AssetPolicyDraftResponse,
   type AssistantResponse,
   type DailyForecast,
   type FundingPlan,
@@ -18,6 +19,8 @@ import type { ConvexGateway, GatewaySession } from "@/lib/api/gateway";
 import { GatewayCallError } from "@/lib/api/gateway";
 import type { ClaudeAdapter } from "@/lib/contracts";
 import { getAdapters } from "@/app/api/_lib/adapters";
+import { assetPoliciesEnabled, policyDraftExpiresAt } from "@/lib/policies/feature";
+import { parsePolicyIntent } from "@/lib/policies/intent";
 
 /**
  * Explains the stored plan.
@@ -52,6 +55,12 @@ export async function explainStoredPlan(input: {
   if (input.planId && plan?.id !== input.planId) {
     throw new GatewayCallError("INVALID_INPUT", "That plan is not the stored plan.");
   }
+  const policyReply = await policyReplyFor(
+    input,
+    workspace.snapshot.holdings,
+    workspace.snapshot.assetPolicies ?? [],
+  );
+  if (policyReply) return policyReply;
   const facts = plan
     ? factsFor(plan, workspace.snapshot.forecast)
     : ["No stored plan is available to explain."];
@@ -90,6 +99,54 @@ export async function explainStoredPlan(input: {
     requestId: result.requestId,
     provenance: result.provenance,
     ...(result.fallbackReason ? { fallbackReason: result.fallbackReason } : {}),
+  };
+}
+
+async function policyReplyFor(
+  input: {
+    gateway: ConvexGateway;
+    session: GatewaySession;
+    message: string;
+    expectedSnapshotVersion: number;
+    httpRequestId: string;
+  },
+  holdings: Parameters<typeof parsePolicyIntent>[1],
+  policies: Parameters<typeof parsePolicyIntent>[2],
+): Promise<AssistantResponse | null> {
+  const parsed = parsePolicyIntent(input.message, holdings, policies);
+  if (parsed.status === "not_a_policy") return null;
+  let policyDraft: AssetPolicyDraftResponse | undefined;
+  if (parsed.status === "ready" && parsed.proposal && parsed.intent && assetPoliciesEnabled()) {
+    const created = await input.gateway.createAssetPolicyDraft(input.session, {
+      expectedSnapshotVersion: input.expectedSnapshotVersion,
+      intent: parsed.intent,
+      proposedPolicy: parsed.proposal,
+      matchedHoldingIds: parsed.matchedHoldingIds ?? [],
+      exactUserText: input.message.slice(0, 4_000),
+      expiresAt: policyDraftExpiresAt(Date.now()),
+      ...(parsed.targetPolicyId ? { targetPolicyId: parsed.targetPolicyId } : {}),
+    });
+    if (!created.ok) throw new GatewayCallError(created.code, created.message);
+    policyDraft = {
+      draftId: created.draft.id,
+      proposedPolicy: created.draft.proposedPolicy,
+      matchedHoldingIds: created.draft.matchedHoldingIds,
+      expiresAt: created.draft.expiresAt,
+      exactUserText: created.draft.exactUserText,
+    };
+  }
+  const answer =
+    parsed.status === "ready" && !assetPoliciesEnabled()
+      ? "Asset restrictions are turned off for this process. Nothing was drafted."
+      : parsed.answer;
+  return {
+    answer,
+    evidenceRefs: policyDraft ? [`draft:${policyDraft.draftId}`] : [],
+    modelStatus: "completed",
+    requestId: input.httpRequestId,
+    provenance: "fixture",
+    fallbackReason: "The restriction sentence was not sent to the model.",
+    ...(policyDraft ? { policyDraft } : {}),
   };
 }
 

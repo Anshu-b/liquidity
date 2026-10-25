@@ -12,6 +12,12 @@ import { omitUndefined, str, type Doc } from "./lib/values";
 import { loadSeed, type SeedRows } from "./seeds";
 
 /** Tables a reset replaces with a fresh seed. Audit, plans, and work items stay. */
+/** Session guardrail rows. Reset removes them so the seed is the only state left. */
+const GUARDRAIL_TABLES: readonly { table: string; index: string }[] = [
+  { table: "assetPolicies", index: "by_session" },
+  { table: "assetPolicyDrafts", index: "by_session" },
+];
+
 const SEED_TABLES: readonly { table: string; index: string }[] = [
   { table: "personas", index: "by_session" },
   { table: "accounts", index: "by_session_and_persona" },
@@ -57,6 +63,9 @@ export async function insertSeed(
 export async function deleteSeed(ctx: { db: unknown }, sessionId: string): Promise<void> {
   const db = database(ctx);
   for (const entry of SEED_TABLES) {
+    await deleteSessionRows(db, entry.table, entry.index, sessionId);
+  }
+  for (const entry of GUARDRAIL_TABLES) {
     await deleteSessionRows(db, entry.table, entry.index, sessionId);
   }
 }
