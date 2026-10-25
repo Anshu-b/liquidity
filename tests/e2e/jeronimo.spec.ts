@@ -109,7 +109,7 @@ test("mounted stages do not overlap, clip, or scroll", async ({ page }) => {
         await expect(page.getByTestId("nvda-protect")).toBeVisible();
         await expect(page.getByTestId("decision-headline")).toBeVisible();
       }
-      if (id === "explain") await expect(page.getByTestId("forecast-timeline")).toBeVisible();
+      if (id === "explain") await expect(page.getByTestId("explain-alternatives")).toBeVisible();
       await expect
         .poll(async () => page.evaluate(layoutIssues), {
           timeout: 2_000,
