@@ -3,8 +3,8 @@
 Shared pieces still imported by Capital Studio and Jeronimo.
 
 The Alex autopilot shell is gone. `DemoApp`, the presenter rail, and the Autopilot / Activity / Ask
-sections are not on `/demo`. `/demo` is Jeronimo. Capital Studio is `?persona=jordan` or
-`?studio=jordan`.
+sections are not on `/demo`. `/demo` is Jeronimo. Capital Studio is `?persona=ishayu` or
+`?studio=ishayu`. `?persona=jordan` and `?studio=jordan` are aliases.
 
 What remains:
 

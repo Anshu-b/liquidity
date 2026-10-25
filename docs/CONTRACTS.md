@@ -373,10 +373,11 @@ on-time paycheck `$3,990`, net savings `$1,519`, early top-up `$625` before `202
 `$894`, delayed net savings `$3,709`, horizon checking `$1,000`, horizon savings `$2,291`, max
 savings draw `$4,000`, delayed paycheck shown at `2026-11-07`.
 
-Jordan (`data/demo/jordan.expected.json`): need `$40,000` due `2026-12-23`, horizon 60, repayment 6
-months, protected cash `$5,000`, securities `$145,000` in two lots, crypto `$18,000`, property
-equity `$400,000`, SBLOC limit and available `$60,000` at `0.095` with max LTV `0.5`, HELOC
-ineligible, `costOracle: null`.
+Ishayu, stored as persona id `jordan` (`data/demo/jordan.expected.json`): need `$40,000` due
+`2026-12-23`, horizon 60, repayment 6 months, protected cash above reserves `$0`, securities
+`$145,000` in two lots, crypto `$18,000`, property equity `$400,000`, SBLOC limit and available
+`$60,000` at `0.095` with max LTV `0.5`, HELOC ineligible, `costOracle: null`. The display name is
+Ishayu. `?studio=ishayu` and `?persona=ishayu` open the studio. `jordan` query values are aliases.
 
 `assertAlexOracle` and `assertJordanOracle` re-add those figures from the seeds. They are not the
 optimizer.
