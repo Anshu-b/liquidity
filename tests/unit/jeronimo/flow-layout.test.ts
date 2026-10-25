@@ -7,6 +7,7 @@ import {
   flowStrokeWidth,
   layoutCapitalFlow,
 } from "@/components/jeronimo/flow/layout";
+import { formatDisplayCents } from "@/components/jeronimo/motion/format";
 import { cardThenSellFixture, debitFixture } from "@/tests/unit/jeronimo/fixtures";
 
 function polylinesCross(
@@ -74,14 +75,25 @@ describe("capital flow layout", () => {
     expect(flowStrokeWidth(100, 100)).toBe(FLOW_STROKE_MAX);
   });
 
-  it("draws DROP and ORCH later and keeps the card purchase at checkout", () => {
+  it("draws the card purchase at checkout and keeps later paths off the cards", () => {
     const layout = layoutCapitalFlow(cardThenSellFixture);
     const later = layout.flows.filter((flow) => flow.flow.phase === "later");
     const checkout = layout.flows.filter((flow) => flow.flow.phase === "checkout");
     expect(layout.tone).toBe("needs_approval");
-    expect(later.some((flow) => flow.flow.fromNode === "jeronimo-drop" && flow.gutter)).toBe(true);
     expect(layout.chipFlows.some((flow) => flow.fromNode === "jeronimo-orch")).toBe(true);
     expect(later.some((flow) => flow.flow.fromNode === "jeronimo-orch")).toBe(false);
+    for (const flow of layout.flows) {
+      const text = formatDisplayCents(flow.flow.amountCents);
+      const halfW = Math.max(44, text.length * 7.2) / 2;
+      for (const node of layout.nodes) {
+        const overlaps =
+          flow.midX + halfW > node.x - 84 &&
+          flow.midX - halfW < node.x + 84 &&
+          flow.midY + 8 > node.y - 32 &&
+          flow.midY - 8 < node.y + 32;
+        expect(overlaps, `${flow.flow.id} label on ${node.node.label}`).toBe(false);
+      }
+    }
     expect(later.every((flow) => flow.flow.fromNode !== "jeronimo-nvda")).toBe(true);
     expect(checkout.map((flow) => flow.flow.fromNode)).toEqual(["jeronimo-card"]);
     expect(checkout.every((flow) => !flow.gutter)).toBe(true);
@@ -172,6 +184,16 @@ describe("capital flow layout", () => {
         );
         for (const point of points) {
           expect(point.y, `${flow.flow.id} header`).toBeGreaterThanOrEqual(48);
+        }
+        const text = formatDisplayCents(flow.flow.amountCents);
+        const halfW = Math.max(44, text.length * 7.2) / 2;
+        for (const node of layout.nodes) {
+          const overlaps =
+            flow.midX + halfW > node.x - 84 &&
+            flow.midX - halfW < node.x + 84 &&
+            flow.midY + 8 > node.y - 32 &&
+            flow.midY - 8 < node.y + 32;
+          expect(overlaps, `${flow.flow.id} label on ${node.node.label}`).toBe(false);
         }
         if (!drop || flow.flow.fromNode === drop.node.id || flow.flow.toNode === drop.node.id) {
           continue;

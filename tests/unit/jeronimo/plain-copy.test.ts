@@ -1,9 +1,21 @@
 import { describe, expect, it } from "vitest";
 import { runJeronimoShellAnalysis } from "@/app/api/_lib/analyzeFunding";
 import { applyAnalysisResult } from "@/components/jeronimo/state/model";
-import { RAW_CODE, candidateTitle, plainSentence } from "@/components/jeronimo/state/plainCopy";
+import {
+  RAW_CODE,
+  candidateTitle,
+  holdingWithKind,
+  plainSentence,
+} from "@/components/jeronimo/state/plainCopy";
 
 describe("plain decision copy", () => {
+  it("uses NVIDIA for the NVDA lot everywhere the diagram and the plan name it", () => {
+    expect(holdingWithKind("NVDA")).toBe("NVIDIA (stock)");
+    expect(holdingWithKind("NVIDIA")).toBe("NVIDIA (stock)");
+    expect(holdingWithKind("US_EQUITY:NVDA")).toBe("NVIDIA (stock)");
+    expect(holdingWithKind("NVDA")).not.toContain("NVDA");
+  });
+
   it("turns a never-sell code into a sentence", () => {
     const text = plainSentence("POLICY_ASSET_PROTECTED: US_EQUITY:NVDA is blocked by never_sell.");
     expect(text).toBe("You chose to never sell NVIDIA, so this plan leaves it alone.");
@@ -53,8 +65,13 @@ describe("plain decision copy", () => {
       expect(blob, blob).not.toMatch(/\bcents\b/i);
       expect(blob, blob).not.toMatch(/\d{4}-\d{2}-\d{2}/);
     }
-    expect(view.fundingWhen).toBe("Oct 24");
-    expect(view.fundingWhenLabel).toBe("Funding needed");
+    const statement = view.raw.timeline.markers.find(
+      (marker) =>
+        marker.kind === "statement" && marker.amountCents === view.raw.purchaseAmountCents,
+    );
+    expect(statement?.date).toBe("2026-11-18");
+    expect(view.fundingWhenLabel).toBe("Statement due");
+    expect(view.fundingWhen).toBe("Nov 18");
     const titles = view.raw.candidates.map((candidate) => candidateTitle(candidate));
     expect(new Set(titles).size).toBe(titles.length);
     expect(titles).toEqual(

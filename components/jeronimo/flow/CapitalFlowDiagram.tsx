@@ -14,8 +14,15 @@ import type {
   FundingAnalysisNode,
   FundingFlow,
 } from "@/lib/contracts/fundingAnalysis";
-import { jeronimoPersona } from "@/lib/demo/jeronimo/fixture";
-import { candidateTitle, plainSentence } from "@/components/jeronimo/state/plainCopy";
+import {
+  explainLaterFunding,
+  type LaterFundingAccount,
+} from "@/components/jeronimo/flow/laterFunding";
+import {
+  candidateTitle,
+  holdingWithKind,
+  plainSentence,
+} from "@/components/jeronimo/state/plainCopy";
 import { FlowInspector } from "@/components/jeronimo/flow/FlowInspector";
 import { DepartingPath, FlowPath } from "@/components/jeronimo/flow/FlowPath";
 import { LockIcon } from "@/components/jeronimo/flow/LockIcon";
@@ -26,7 +33,11 @@ import {
   placeDepartingFlows,
 } from "@/components/jeronimo/flow/layout";
 import type { FlowSelection, PlacedFlow, PlacedNode } from "@/components/jeronimo/flow/layout";
-import { formatCents, formatScenarioDate, phaseLabel } from "@/components/jeronimo/motion/format";
+import {
+  formatDisplayCents,
+  formatScenarioDate,
+  movementWhen,
+} from "@/components/jeronimo/motion/format";
 import { DURATION, motionSeconds } from "@/components/jeronimo/motion/tokens";
 import { diagramMessage, resolveCandidate } from "@/components/jeronimo/motion/truth";
 import { usePrefersReducedMotion } from "@/components/jeronimo/motion/usePrefersReducedMotion";
@@ -228,8 +239,10 @@ export function CapitalFlowDiagram({
           <p className="mt-1 text-sm text-muted">{diagramMessage(layout.tone)}</p>
         ) : null}
         <p data-testid="flow-legend" className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-xs">
-          <span className="text-forest">Solid green = paid at checkout today</span>
-          <span className="text-copper">Dashed copper = paid back later, on the date shown</span>
+          <span className="text-forest">Solid green = paid at checkout</span>
+          {layout.flows.some((placed) => placed.flow.phase === "later") ? (
+            <span className="text-copper">Dashed copper = paid back later, on the date shown</span>
+          ) : null}
         </p>
         {layout.tone === "infeasible"
           ? (candidate
@@ -297,7 +310,7 @@ export function CapitalFlowDiagram({
             />
           ))}
           {layout.flows.map((placed) => {
-            const label = formatCents(placed.flow.amountCents);
+            const label = formatDisplayCents(placed.flow.amountCents);
             const boxWidth = Math.max(44, label.length * 7.2);
             const boxHeight = 16;
             return (
@@ -350,13 +363,17 @@ export function CapitalFlowDiagram({
           flows={layout.flows}
           chipFlows={layout.chipFlows}
           nodesById={nodesById}
-          statementDate={statementDue(analysis)}
           visibleNames={visibleNames}
           spokenNames={spokenNames}
           selectedId={selected?.type === "flow" ? selected.id : null}
           cursor={cursor}
           nodeCount={visibleNodes.length}
           onChoose={(flowId, roving) => choose({ type: "flow", id: flowId }, roving)}
+          asOfDate={analysis.asOfDate}
+          laterAccount={explainLaterFunding(analysis, [
+            ...layout.flows.map((placed) => placed.flow).filter((flow) => flow.phase === "later"),
+            ...layout.chipFlows.filter((flow) => flow.phase === "later"),
+          ])}
         />
       ) : null}
       {layout.excludedFlows.some((item) => item.reason === "checkout-sale") ? (
@@ -412,7 +429,7 @@ function NodeButton({
 }) {
   const node = placed.node;
   const locked = node.locked;
-  const amount = locked ? "Excluded" : formatCents(node.balanceCents);
+  const amount = locked ? "Excluded" : formatDisplayCents(node.balanceCents);
   return (
     <motion.button
       type="button"
@@ -450,6 +467,7 @@ function FlowButton({
   placed,
   source,
   name,
+  asOfDate,
   selected,
   tabIndex,
   roving,
@@ -458,6 +476,7 @@ function FlowButton({
   placed: PlacedFlow;
   source: string;
   name: string;
+  asOfDate: string;
   selected: boolean;
   tabIndex: number;
   roving: number;
@@ -479,9 +498,11 @@ function FlowButton({
       } ${selected ? "ring-2 ring-ink ring-offset-1 ring-offset-surface" : ""}`}
     >
       <span className="block font-medium">
-        {source} · {phaseLabel(placed.flow.phase, placed.flow.date)}
+        {source} · {movementWhen(placed.flow.phase, placed.flow.date, asOfDate)}
       </span>
-      <span className="block font-mono tabular-nums">{formatCents(placed.flow.amountCents)}</span>
+      <span className="block font-mono tabular-nums">
+        {formatDisplayCents(placed.flow.amountCents)}
+      </span>
     </button>
   );
 }
@@ -514,13 +535,6 @@ function statementDue(analysis: FundingAnalysis): string | null {
   return marker ? formatScenarioDate(marker.date) : null;
 }
 
-const HOLDING_WORD: Record<string, string> = {
-  stock: "stock",
-  etf: "ETF",
-  bond: "bond",
-  crypto: "crypto",
-};
-
 function merchantStatement(node: FundingAnalysisNode, analysis: FundingAnalysis): boolean {
   return node.kind === "statement" && node.label === analysis.merchant;
 }
@@ -534,7 +548,7 @@ function visibleNodeName(node: FundingAnalysisNode, analysis: FundingAnalysis): 
 function spokenNodeName(node: FundingAnalysisNode, analysis: FundingAnalysis): string {
   if (merchantStatement(node, analysis)) {
     const due = statementDue(analysis);
-    return due ? `Card statement (${due})` : "Card statement";
+    return due ? `Card statement, due ${due}` : "Card statement";
   }
   if (node.kind === "purchase") return node.label;
   return visibleNodeName(node, analysis);
@@ -553,61 +567,81 @@ function nodeDetail(node: FundingAnalysisNode, analysis: FundingAnalysis): strin
 
 function holdingCaption(node: FundingAnalysisNode): string {
   if (node.kind !== "holding") return node.label;
-  const holding = jeronimoPersona.holdings.find((item) => item.id === node.id);
-  const word = holding ? HOLDING_WORD[holding.assetKind] : undefined;
-  if (!word) return node.label;
-  return `${node.label} (${word})`;
+  return holdingWithKind(node.label);
 }
 
 function FlowLedger({
   flows,
   chipFlows,
   nodesById,
-  statementDate,
   visibleNames,
   spokenNames,
   selectedId,
   cursor,
   nodeCount,
+  asOfDate,
+  laterAccount,
   onChoose,
 }: {
   flows: PlacedFlow[];
   chipFlows: FundingFlow[];
   nodesById: Map<string, FundingAnalysis["nodes"][number]>;
-  statementDate: string | null;
   visibleNames: Map<string, string>;
   spokenNames: Map<string, string>;
   selectedId: string | null;
   cursor: number;
   nodeCount: number;
+  asOfDate: string;
+  laterAccount: LaterFundingAccount;
   onChoose: (flowId: string, roving: number) => void;
 }) {
   const later = flows.filter((placed) => placed.flow.phase === "later");
   const checkout = flows.filter((placed) => placed.flow.phase !== "later");
   const laterListed = chipFlows.filter((flow) => flow.phase === "later");
-  const total =
-    later.reduce((sum, placed) => sum + placed.flow.amountCents, 0) +
-    laterListed.reduce((sum, flow) => sum + flow.amountCents, 0);
   return (
     <div className="shrink-0 px-4 sm:px-5" data-testid="flow-labels">
+      {checkout.length > 0 ? (
+        <div className="flex flex-wrap items-center gap-2" data-testid="checkout-funding">
+          <p className="text-[11px] font-medium uppercase tracking-[0.12em] text-forest">
+            At checkout
+          </p>
+          {checkout.map((placed) => (
+            <FlowButton
+              key={placed.key}
+              placed={placed}
+              source={visibleNames.get(placed.flow.fromNode) ?? "Source"}
+              name={flowAccessibleName(placed.flow, nodesById, spokenNames, asOfDate)}
+              asOfDate={asOfDate}
+              selected={selectedId === placed.key}
+              tabIndex={cursor === nodeCount + flows.indexOf(placed) ? 0 : -1}
+              roving={nodeCount + flows.indexOf(placed)}
+              onChoose={() => onChoose(placed.key, nodeCount + flows.indexOf(placed))}
+            />
+          ))}
+        </div>
+      ) : null}
       {later.length > 0 || laterListed.length > 0 ? (
-        <div data-testid="later-funding">
+        <div className="mt-1" data-testid="later-funding">
           <p className="text-sm text-ink">
             Later funding totals{" "}
-            <span className="font-mono tabular-nums">{formatCents(total)}</span>
-            <span className="text-xs text-muted">
-              {statementDate
-                ? `. The card statement is due ${statementDate}.`
-                : ". Published movements after checkout."}
+            <span className="font-mono tabular-nums">
+              {formatDisplayCents(laterAccount.totalCents)}
             </span>
+            {laterAccount.balanced ? (
+              <span className="text-xs text-muted" data-testid="later-funding-breakdown">
+                {": "}
+                {laterFundingSentence(laterAccount)}
+              </span>
+            ) : null}
           </p>
-          <div className="mt-2 flex flex-wrap gap-2">
+          <div className="mt-1 flex flex-wrap gap-2">
             {later.map((placed) => (
               <FlowButton
                 key={placed.key}
                 placed={placed}
                 source={visibleNames.get(placed.flow.fromNode) ?? "Source"}
-                name={flowAccessibleName(placed.flow, nodesById, spokenNames)}
+                name={flowAccessibleName(placed.flow, nodesById, spokenNames, asOfDate)}
+                asOfDate={asOfDate}
                 selected={selectedId === placed.key}
                 tabIndex={cursor === nodeCount + flows.indexOf(placed) ? 0 : -1}
                 roving={nodeCount + flows.indexOf(placed)}
@@ -624,32 +658,35 @@ function FlowLedger({
                 <span className="block font-medium">
                   {visibleNames.get(flow.fromNode) ?? "Source"} to{" "}
                   {spokenNames.get(flow.toNode) ?? "Destination"} ·{" "}
-                  {phaseLabel(flow.phase, flow.date)}
+                  {movementWhen(flow.phase, flow.date, asOfDate)}
                 </span>
                 <span className="block font-mono tabular-nums">
-                  {formatCents(flow.amountCents)}
+                  {formatDisplayCents(flow.amountCents)}
                 </span>
               </span>
             ))}
           </div>
         </div>
       ) : null}
-      {checkout.length > 0 ? (
-        <div className="mt-2 flex flex-wrap gap-2">
-          {checkout.map((placed) => (
-            <FlowButton
-              key={placed.key}
-              placed={placed}
-              source={visibleNames.get(placed.flow.fromNode) ?? "Source"}
-              name={flowAccessibleName(placed.flow, nodesById, spokenNames)}
-              selected={selectedId === placed.key}
-              tabIndex={cursor === nodeCount + flows.indexOf(placed) ? 0 : -1}
-              roving={nodeCount + flows.indexOf(placed)}
-              onChoose={() => onChoose(placed.key, nodeCount + flows.indexOf(placed))}
-            />
-          ))}
-        </div>
-      ) : null}
     </div>
   );
+}
+
+/**
+ * Renders the statement plus each signed extra.
+ *
+ * @param account - A balanced later-funding split. Amounts are cents.
+ * @returns `$2,400 statement + $380 Card statement − $1,200 Paycheck`.
+ * Side effects: none.
+ */
+function laterFundingSentence(account: LaterFundingAccount): string {
+  const parts = [`${formatDisplayCents(account.statementCents)} statement`];
+  for (const extra of account.extras) {
+    if (extra.amountCents < 0) {
+      parts.push(`− ${formatDisplayCents(-extra.amountCents)} ${extra.label}`);
+    } else {
+      parts.push(`+ ${formatDisplayCents(extra.amountCents)} ${extra.label}`);
+    }
+  }
+  return parts.join(" ");
 }

@@ -183,8 +183,13 @@ describe("Jeronimo analysis application", () => {
     if (before.status !== "applied" || after.status !== "applied") return;
     expect(before.view.costCents).toBe(5_915);
     expect(after.view.costCents).toBe(5);
-    expect(before.view.fundingWhen).toBe("Oct 24");
-    expect(before.view.fundingWhenLabel).toBe("Funding needed");
+    const statement = before.view.raw.timeline.markers.find(
+      (marker) =>
+        marker.kind === "statement" && marker.amountCents === before.view.raw.purchaseAmountCents,
+    );
+    expect(statement?.date).toBe("2026-11-18");
+    expect(before.view.fundingWhenLabel).toBe("Statement due");
+    expect(before.view.fundingWhen).toBe("Nov 18");
     expect(before.view.why ?? "").not.toMatch(/US_EQUITY|never_sell|POLICY_|_/);
     expect(before.view.constraints.join(" ")).toContain(
       "You chose to never sell NVIDIA, so this plan leaves it alone.",

@@ -85,6 +85,9 @@ describe("CapitalFlowDiagram", () => {
     expect(bjsNodes).toHaveLength(1);
     expect(bjsNodes[0]?.getAttribute("data-column")).toBe("checkout");
     expect(container.textContent).toContain("Card statement");
+    expect(container.textContent).toContain("NVIDIA (stock)");
+    expect(container.textContent).not.toContain("NVDA (stock)");
+    expect(container.textContent).not.toMatch(/\bNVDA\b/);
     expect(container.textContent).not.toMatch(/Wholesale/);
     expect(container.textContent).not.toMatch(/party supplies/i);
   });
@@ -99,7 +102,7 @@ describe("CapitalFlowDiagram", () => {
     expect(onSelect).toHaveBeenCalledWith({ type: "node", id: "jeronimo-nvda" });
     expect(container.textContent).toContain("Protected. Excluded from funding.");
 
-    const later = container.querySelector("button[data-flow-key='flow-drop-1215']");
+    const later = container.querySelector("button[data-flow-key='flow-drop-1029']");
     await act(async () => {
       later?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
     });

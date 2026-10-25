@@ -82,8 +82,8 @@ export function RevealStage({
             <div
               className={
                 change && change.lines.length > 0
-                  ? "mb-2 rounded-2xl border border-copper bg-surface px-3 py-1.5"
-                  : "mb-2"
+                  ? "mb-1 rounded-2xl border border-copper bg-surface px-3 py-1"
+                  : "mb-1"
               }
               data-testid={change && change.lines.length > 0 ? "plan-change" : undefined}
               data-emphasis={change?.emphasis}
@@ -120,7 +120,11 @@ export function RevealStage({
                 detail={view.checkoutDetail}
               />
               <Fact term="Eventual source" value={view.fundingSource ?? "Not stated"} />
-              <Fact term={view.fundingWhenLabel} value={view.fundingWhen ?? "Not stated"} />
+              <Fact
+                term={view.fundingWhenLabel}
+                value={view.fundingWhen ?? "Not stated"}
+                testId="funding-when"
+              />
               <div>
                 <dt className="text-xs text-muted">Modeled cost</dt>
                 <dd className="mt-0.5" data-testid="modeled-cost">
@@ -189,9 +193,19 @@ function CandidateList({ view }: { view: RecommendationView }) {
   );
 }
 
-function Fact({ term, value, detail }: { term: string; value: string; detail?: string | null }) {
+function Fact({
+  term,
+  value,
+  detail,
+  testId,
+}: {
+  term: string;
+  value: string;
+  detail?: string | null;
+  testId?: string;
+}) {
   return (
-    <div>
+    <div data-testid={testId}>
       <dt className="text-xs text-muted">{term}</dt>
       <dd className="mt-0.5 text-sm text-ink">{value}</dd>
       {detail ? <dd className="text-xs text-muted">{detail}</dd> : null}

@@ -476,27 +476,33 @@ function toCandidate(candidate: FundingAnalysisCandidate, recommended: boolean):
   };
 }
 
-function whenNeeded(candidate: FundingAnalysisCandidate | null): string | null {
-  if (!candidate) return null;
-  const later = candidate.flows
-    .filter((flow) => flow.phase === "later")
-    .map((flow) => flow.date)
-    .sort();
-  if (later[0]) return formatScenarioDate(later[0]);
-  if (candidate.checkoutMethod === "debit") return "On the purchase date";
-  return null;
-}
-
 /**
  * The date the decision screen should name.
- * A statement marker that matches the purchase is the statement due date.
- * The earliest later movement is a settlement, not that due date.
+ * A card plan names the statement whose amount is the purchase. That due date is not
+ * the earliest later movement, and it is not the scenario's as-of date.
+ * Any other plan names the purchase date.
  */
 function fundingDate(analysis: FundingAnalysis): { label: string; value: string | null } {
   const chosen =
     analysis.candidates.find((candidate) => candidate.id === analysis.recommendedCandidateId) ??
     null;
-  return { label: "Funding needed", value: whenNeeded(chosen) };
+  const purchase = analysis.timeline.markers.find(
+    (marker) => marker.kind === "purchase" && marker.amountCents === analysis.purchaseAmountCents,
+  );
+  const statement = analysis.timeline.markers.find(
+    (marker) => marker.kind === "statement" && marker.amountCents === analysis.purchaseAmountCents,
+  );
+  if (chosen?.checkoutMethod === "card" && statement) {
+    return { label: "Statement due", value: formatScenarioDate(statement.date) };
+  }
+  if (purchase) {
+    return { label: "Funding needed", value: formatScenarioDate(purchase.date) };
+  }
+  const checkout = chosen?.flows.find((flow) => flow.phase === "checkout");
+  if (checkout) return { label: "Funding needed", value: formatScenarioDate(checkout.date) };
+  const covering = chosen?.flows.find((flow) => flow.amountCents === analysis.purchaseAmountCents);
+  if (covering) return { label: "Funding needed", value: formatScenarioDate(covering.date) };
+  return { label: "Funding needed", value: null };
 }
 
 function whySentence(

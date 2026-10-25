@@ -10,11 +10,12 @@ import type {
 import type { FlowSelection, PlacedFlow } from "@/components/jeronimo/flow/layout";
 import {
   formatCents,
+  formatDisplayCents,
   formatScenarioDate,
   phaseLabel,
   publishedCostLines,
 } from "@/components/jeronimo/motion/format";
-import { plainSentence } from "@/components/jeronimo/state/plainCopy";
+import { holdingWithKind, plainSentence } from "@/components/jeronimo/state/plainCopy";
 import { AnimatedNumber } from "@/components/jeronimo/motion/AnimatedNumber";
 
 /**
@@ -63,12 +64,14 @@ function NodeDetail({ node }: { node: FundingAnalysisNode }) {
       <p className="font-mono text-[11px] uppercase tracking-[0.14em] text-muted">
         {node.locked ? "Protected" : "Account"}
       </p>
-      <h3 className="mt-1 text-base font-semibold tracking-tight text-ink">{node.label}</h3>
+      <h3 className="mt-1 text-base font-semibold tracking-tight text-ink">
+        {node.kind === "holding" ? holdingWithKind(node.label) : node.label}
+      </h3>
       {node.locked ? (
         <p className="mt-1 text-sm text-ink">Protected. Excluded from funding.</p>
       ) : null}
-      <p className="mt-3">
-        <AnimatedNumber amountCents={node.balanceCents} className="text-lg" />
+      <p className="mt-3 font-mono text-lg tabular-nums text-ink">
+        {node.locked ? "Excluded" : formatDisplayCents(node.balanceCents)}
       </p>
     </div>
   );

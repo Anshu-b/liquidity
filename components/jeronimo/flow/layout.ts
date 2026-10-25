@@ -10,7 +10,11 @@ import type {
   FundingAnalysisNode,
   FundingFlow,
 } from "@/lib/contracts/fundingAnalysis";
-import { formatCents, formatScenarioDate } from "@/components/jeronimo/motion/format";
+import {
+  formatDisplayCents,
+  formatScenarioDate,
+  movementWhen,
+} from "@/components/jeronimo/motion/format";
 import type { DiagramTone } from "@/components/jeronimo/motion/truth";
 import { diagramTone, resolveCandidate } from "@/components/jeronimo/motion/truth";
 
@@ -153,7 +157,7 @@ export function layoutCapitalFlow(
     if (reason === null) drawable.push(flow);
     else excludedFlows.push({ flow, reason });
   }
-  const placedNodes = placeNodes(analysis.nodes, drawable);
+  const placedNodes = placeNodes(diagramNodes(analysis.nodes, drawable), drawable);
   const height = diagramHeight(placedNodes);
   const maxAmount = drawable.reduce((max, flow) => Math.max(max, flow.amountCents), 0);
   const placed = placeFlows(drawable, placedNodes, maxAmount);
@@ -192,19 +196,25 @@ export function placeDepartingFlows(
  * @param flow - The published movement.
  * @param nodes - Nodes keyed by id.
  * @param labels - Optional spoken names keyed by node id. A missing id falls back to the node label.
- * @returns A sentence that says "At checkout" or "Later, on Oct 24, not at checkout", plus the amount and the endpoints. The date is a scenario label, not an ISO string.
+ * @param asOfDate - Scenario date `YYYY-MM-DD`. A later movement on or before this date is named `On Oct 24`, not `Later`.
+ * @returns A sentence that says "At checkout" or "Later, on Nov 18, not at checkout", plus the amount and the endpoints. The date is a scenario label, not an ISO string.
  * Side effects: none. Formatting throws if `amountCents` is not a safe integer.
  */
 export function flowAccessibleName(
   flow: FundingFlow,
   nodes: ReadonlyMap<string, FundingAnalysisNode>,
   labels?: ReadonlyMap<string, string>,
+  asOfDate?: string,
 ): string {
   const from = labels?.get(flow.fromNode) ?? nodes.get(flow.fromNode)?.label ?? flow.fromNode;
   const to = labels?.get(flow.toNode) ?? nodes.get(flow.toNode)?.label ?? flow.toNode;
-  const amount = formatCents(flow.amountCents);
+  const amount = formatDisplayCents(flow.amountCents);
   if (flow.phase === "checkout") {
     return `At checkout, ${amount} from ${from} to ${to} on ${formatScenarioDate(flow.date)}`;
+  }
+  const when = movementWhen(flow.phase, flow.date, asOfDate ?? flow.date);
+  if (when.startsWith("On ")) {
+    return `${when}, not at checkout, ${amount} from ${from} to ${to}`;
   }
   return `Later, on ${formatScenarioDate(flow.date)}, not at checkout, ${amount} from ${from} to ${to}`;
 }
@@ -220,6 +230,19 @@ function exclusionReason(
   if (from.locked || to.locked) return "locked";
   if (flow.phase === "checkout" && from.kind === "holding") return "checkout-sale";
   return null;
+}
+
+/** Nodes the diagram draws: locked holdings, plus both ends of a flow that can be drawn or chipped. */
+function diagramNodes(
+  nodes: readonly FundingAnalysisNode[],
+  flows: readonly FundingFlow[],
+): FundingAnalysisNode[] {
+  const used = new Set<string>();
+  for (const flow of flows) {
+    used.add(flow.fromNode);
+    used.add(flow.toNode);
+  }
+  return nodes.filter((node) => node.locked || used.has(node.id));
 }
 
 function columnFor(node: FundingAnalysisNode, flows: readonly FundingFlow[]): FlowColumn {
@@ -290,15 +313,16 @@ function placeFlows(
     const ordinal = gutter ? gutterOrdinal++ : 0;
     const geometry = curve(from, to, nodes, ordinal);
     const forward = to.x > from.x + DIAGRAM.nodeW * 0.5;
+    const label = labelPoint(geometry.d, nodes, flow.amountCents);
     const blocked =
       !forward ||
       pathCrossesNode(geometry.d, from.node.id, to.node.id, nodes) ||
-      crossesDrawn(geometry.d, drawn);
+      crossesDrawn(geometry.d, drawn) ||
+      labelHitsNode(label, flow.amountCents, nodes);
     if (blocked) {
       chipFlows.push(flow);
       continue;
     }
-    const label = labelPoint(geometry.d, from.node.id, to.node.id, nodes);
     drawn.push({
       key,
       flow,
@@ -334,10 +358,11 @@ function pathCrossesNode(
     const end = points[index + 1]!;
     for (const node of nodes) {
       if (node.node.id === fromId || node.node.id === toId) continue;
-      const left = node.x - DIAGRAM.nodeW / 2 + 6;
-      const right = node.x + DIAGRAM.nodeW / 2 - 6;
-      const top = node.y - DIAGRAM.nodeH / 2 + 6;
-      const bottom = node.y + DIAGRAM.nodeH / 2 - 6;
+      const pad = 4;
+      const left = node.x - DIAGRAM.nodeW / 2 - pad;
+      const right = node.x + DIAGRAM.nodeW / 2 + pad;
+      const top = node.y - DIAGRAM.nodeH / 2 - pad;
+      const bottom = node.y + DIAGRAM.nodeH / 2 + pad;
       for (let step = 0; step <= 8; step += 1) {
         const t = step / 8;
         const x = start.x + (end.x - start.x) * t;
@@ -408,7 +433,7 @@ const LABEL_OFFSET = 16;
  * Amount anchor. The longest segment wins. The label sits 16px off that segment
  * toward the side with more room, and stays on the segment when both offsets hit a card.
  */
-function labelPoint(d: string, fromId: string, toId: string, nodes: readonly PlacedNode[]): Point {
+function labelPoint(d: string, nodes: readonly PlacedNode[], amountCents: number): Point {
   const points = polyline(d);
   let best = points[0] ?? { x: 0, y: 0 };
   let bestLength = -1;
@@ -428,26 +453,44 @@ function labelPoint(d: string, fromId: string, toId: string, nodes: readonly Pla
       { x: mid.x - px * LABEL_OFFSET, y: mid.y - py * LABEL_OFFSET },
     ];
     best = candidates
-      .map((point) => ({ point, clearance: labelClearance(point, fromId, toId, nodes) }))
+      .map((point) => ({
+        point,
+        clearance: labelClearance(point, amountCents, nodes),
+      }))
       .sort((left, right) => right.clearance - left.clearance)[0]!.point;
   }
   return { x: n(best.x), y: n(best.y) };
 }
 
-function labelClearance(
-  point: Point,
-  fromId: string,
-  toId: string,
-  nodes: readonly PlacedNode[],
-): number {
+function labelBox(amountCents: number): { halfW: number; halfH: number } {
+  const text = formatDisplayCents(amountCents);
+  return { halfW: Math.max(44, text.length * 7.2) / 2, halfH: 8 };
+}
+
+/** True when the amount label's box intersects any card, including the path's own ends. */
+function labelHitsNode(point: Point, amountCents: number, nodes: readonly PlacedNode[]): boolean {
+  return labelClearance(point, amountCents, nodes) < 2;
+}
+
+function labelClearance(point: Point, amountCents: number, nodes: readonly PlacedNode[]): number {
   if (point.y < HEADER_FLOOR) return -1000;
+  const box = labelBox(amountCents);
   let nearest = 1000;
   for (const node of nodes) {
-    if (node.node.id === fromId || node.node.id === toId) continue;
     const left = node.x - DIAGRAM.nodeW / 2;
     const right = node.x + DIAGRAM.nodeW / 2;
     const top = node.y - DIAGRAM.nodeH / 2;
     const bottom = node.y + DIAGRAM.nodeH / 2;
+    const labelLeft = point.x - box.halfW;
+    const labelRight = point.x + box.halfW;
+    const labelTop = point.y - box.halfH;
+    const labelBottom = point.y + box.halfH;
+    const xOverlap = Math.min(labelRight, right) - Math.max(labelLeft, left);
+    const yOverlap = Math.min(labelBottom, bottom) - Math.max(labelTop, top);
+    if (xOverlap > 0 && yOverlap > 0) {
+      nearest = Math.min(nearest, -Math.min(xOverlap, yOverlap));
+      continue;
+    }
     const dx = point.x < left ? left - point.x : point.x > right ? point.x - right : 0;
     const dy = point.y < top ? top - point.y : point.y > bottom ? point.y - bottom : 0;
     const distance =
@@ -479,12 +522,37 @@ const COLUMN_X = [
   DIAGRAM.colX.later,
 ] as const;
 
+/**
+ * Forward route that stays at the source's height until it is under the destination,
+ * then enters from below. Used when the destination sits above the source, so the
+ * amount is not forced into the 14px gap between cards.
+ * Returns null when that shape still runs through a card.
+ */
+function openApproach(
+  from: PlacedNode,
+  to: PlacedNode,
+  nodes: readonly PlacedNode[],
+): { x: number; y: number }[] | null {
+  if (to.x <= from.x + DIAGRAM.nodeW * 0.5) return null;
+  if (to.y > from.y - DIAGRAM.nodeH / 2) return null;
+  const start = edgePoint(from, "right", 0);
+  const end = { x: to.x, y: to.y + DIAGRAM.nodeH / 2 };
+  const points = dedupePoints([start, { x: end.x, y: start.y }, end]);
+  const [first, ...rest] = points;
+  if (!first) return null;
+  const d = `M ${n(first.x)} ${n(first.y)}${rest.map((point) => ` L ${n(point.x)} ${n(point.y)}`).join("")}`;
+  if (pathCrossesNode(d, from.node.id, to.node.id, nodes)) return null;
+  return points;
+}
+
 function routeAround(
   from: PlacedNode,
   to: PlacedNode,
   nodes: readonly PlacedNode[],
   ordinal: number,
 ): { x: number; y: number }[] {
+  const open = openApproach(from, to, nodes);
+  if (open) return open;
   const nudge = ((ordinal % 3) - 1) * 4;
   const fromIdx = nearestColumn(from.x);
   const toIdx = nearestColumn(to.x);
