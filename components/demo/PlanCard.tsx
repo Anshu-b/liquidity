@@ -3,6 +3,7 @@
  * Funding identity and the work rows that make it up.
  */
 import { MoneyFigure } from "@/components/demo/MoneyFigure";
+import { CountUpMoney, ThinkingTrail } from "@/components/motion";
 import { panelClass, eyebrowClass } from "@/components/demo/chrome";
 import type { AutopilotModel } from "@/components/demo/view-model/types";
 import { Badge } from "@/components/ui";
@@ -32,13 +33,22 @@ export function PlanCard({ autopilot }: { autopilot: AutopilotModel }) {
           </h3>
         </div>
         <div data-testid="funding-total">
-          <MoneyFigure
+          <CountUpMoney
             amountCents={autopilot.net.amountCents}
             size="lg"
             label="Net savings contribution"
           />
         </div>
       </div>
+      <ThinkingTrail
+        active={autopilot.net.amountCents === null}
+        label="Recomputing the funding plan"
+        steps={[
+          "The paycheck delay is recorded",
+          "optimizeFunding is running",
+          "The new total stays unpublished until it returns",
+        ]}
+      />
       <p className="mt-2 text-sm text-muted">{autopilot.net.note}</p>
       <dl className="mt-4 grid gap-3 sm:grid-cols-3">
         {autopilot.horizon.map((item) => (

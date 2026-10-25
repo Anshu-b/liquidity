@@ -367,6 +367,7 @@ function buildAutopilot(input: LiveScreenInput): AutopilotModel {
           : decision === "rejected"
             ? "This proposal was rejected."
             : null,
+      approved: decision === "approved",
     },
     creao: recoveryCreao(delayed, input.recovery),
     replanPulse: chrome.replanPulse,
@@ -555,13 +556,21 @@ function buildAsk(input: LiveScreenInput): DemoScreenModel["ask"] {
         { id: "drop", label: "What if markets drop 25%?" },
       ];
   const selected = input.chrome.askPromptId;
+  const thinking = input.chrome.askBusy === true;
   const quote = input.chrome.assistant?.promptId === selected ? input.chrome.assistant : null;
   const facts = plan?.explanationFacts.slice(0, 3) ?? [];
   const provenance = quote?.provenance ?? "fixture";
   return {
     prompts,
     selectedId: selected,
-    answerTitle: selected ? (quote ? `Claude · ${provenance}` : "Quoted from the engine") : null,
+    thinking,
+    answerTitle: thinking
+      ? null
+      : selected
+        ? quote
+          ? `Claude · ${provenance}`
+          : "Quoted from the engine"
+        : null,
     answerBody: selected
       ? (quote?.answer ??
         (facts.join(" ") || "The engine has not published explanation facts for this prompt yet."))
@@ -615,6 +624,7 @@ function guardrailModel(
     }),
     draft: chrome.guardrailDraft ?? null,
     notice: chrome.guardrailNotice ?? null,
+    phase: chrome.guardrailPhase ?? "idle",
   };
 }
 

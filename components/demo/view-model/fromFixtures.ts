@@ -298,6 +298,7 @@ function buildAutopilot(input: DemoScreenInput): AutopilotModel {
           : state.alex.decision === "rejected"
             ? "This proposal was rejected."
             : null,
+      approved: state.alex.decision === "approved",
     },
     creao: {
       pending: delayed,
@@ -882,6 +883,7 @@ function buildAsk(input: DemoScreenInput): AskModel {
     answerBody: answer?.body ?? null,
     evidence: answer?.evidence ?? [],
     disclaimer: CLAUDE_DISCLAIMER,
+    thinking: false,
   };
 }
 

@@ -24,34 +24,33 @@ export interface HeroFigures {
  */
 export function Hero({ figures }: { figures: HeroFigures }) {
   return (
-    <section
-      id="product"
-      className="mx-auto grid w-full max-w-[1280px] items-center gap-12 px-4 py-16 sm:px-6 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,0.85fr)] lg:py-24"
-    >
-      <div>
-        <h1 className="max-w-3xl font-serif text-[clamp(2.75rem,6vw,5.25rem)] leading-[1.02] tracking-tight text-ink">
-          The smartest money is the money you don&apos;t have to move.
-        </h1>
-        <p className="mt-6 max-w-xl text-lg leading-relaxed text-muted">
-          Liquidity tracks the money available to you, protects tomorrow&apos;s obligations, and
-          finds your least-cost way to pay.
-        </p>
-        <div className="mt-8 flex flex-wrap gap-3">
-          <ButtonLink href="/demo">Try interactive demo</ButtonLink>
-          <ButtonLink href="/#how-it-works" variant="secondary">
-            See how it works
-          </ButtonLink>
+    <section id="product" className="hero-wash">
+      <div className="mx-auto grid w-full max-w-[1280px] items-center gap-12 px-4 py-16 sm:px-6 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,0.85fr)] lg:py-24">
+        <div className="hero-rise">
+          <h1 className="max-w-3xl font-serif text-[clamp(2.75rem,6vw,5.25rem)] leading-[1.02] tracking-tight text-ink">
+            The smartest money is the money you don&apos;t have to move.
+          </h1>
+          <p className="mt-6 max-w-xl text-lg leading-relaxed text-muted">
+            Liquidity tracks the money available to you, protects tomorrow&apos;s obligations, and
+            finds your least-cost way to pay.
+          </p>
+          <div className="mt-8 flex flex-wrap gap-3">
+            <ButtonLink href="/demo">Try interactive demo</ButtonLink>
+            <ButtonLink href="/#how-it-works" variant="secondary">
+              See how it works
+            </ButtonLink>
+          </div>
+          <p className="mt-6 text-sm text-muted">No login · Fictional data · No real money moves</p>
         </div>
-        <p className="mt-6 text-sm text-muted">No login · Fictional data · No real money moves</p>
+        <Illustration figures={figures} />
       </div>
-      <Illustration figures={figures} />
     </section>
   );
 }
 
 function Illustration({ figures }: { figures: HeroFigures }) {
   return (
-    <figure className="rounded-[20px] border border-line bg-surface p-4 shadow-sm sm:p-5">
+    <figure className="glass-card hero-rise rounded-[20px] border border-line p-4 sm:p-5">
       <figcaption className="flex items-center justify-between gap-3 font-mono text-[11px] uppercase tracking-[0.14em] text-muted">
         <span>Next obligation</span>
         <span>Fictional · illustration</span>

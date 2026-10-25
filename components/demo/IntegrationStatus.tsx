@@ -4,6 +4,7 @@
  * verified live call, which this fixture screen never has.
  */
 import type { ProviderHealth } from "@/lib/contracts";
+import { LivePulse } from "@/components/motion";
 import { StatusPill, type StatusTone } from "@/components/ui";
 
 const NAMES: Record<ProviderHealth["name"], string> = {
@@ -39,7 +40,9 @@ export function IntegrationStatus({
     <div className="flex flex-col gap-1">
       <div className="flex items-center justify-between gap-3">
         <span className={nameClass}>{NAMES[health.name]}</span>
-        <StatusPill label={presentation.label} tone={presentation.tone} />
+        <LivePulse active={health.provenance === "live" && health.liveCallVerified}>
+          <StatusPill label={presentation.label} tone={presentation.tone} />
+        </LivePulse>
       </div>
       <p className={bodyClass}>{health.purpose}</p>
       <p className={bodyClass}>Provenance: {health.provenance === "live" ? "live" : "fixture"}</p>

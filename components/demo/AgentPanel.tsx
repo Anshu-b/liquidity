@@ -3,7 +3,7 @@
  * CREAO chip and the safe-to-spend gap.
  * Pending is never styled as a completed run.
  */
-import { MoneyFigure } from "@/components/demo/MoneyFigure";
+import { CountUpMoney, StaggerItem, StaggerList, ThinkingTrail } from "@/components/motion";
 import { panelClass, eyebrowClass } from "@/components/demo/chrome";
 import type { AutopilotModel } from "@/components/demo/view-model/types";
 import { Badge } from "@/components/ui";
@@ -13,7 +13,7 @@ import { Badge } from "@/components/ui";
  *
  * @param props - Autopilot slice.
  * @returns Two stacked panels.
- * Side effects: none.
+ * Side effects: none beyond the entrance animation on the recovery fields.
  */
 export function AgentPanel({ autopilot }: { autopilot: AutopilotModel }) {
   return (
@@ -24,7 +24,7 @@ export function AgentPanel({ autopilot }: { autopilot: AutopilotModel }) {
           <Badge tone="neutral">Not computed</Badge>
         </div>
         <div className="mt-3">
-          <MoneyFigure
+          <CountUpMoney
             amountCents={autopilot.safeToSpend.amount.amountCents}
             size="lg"
             label="Safe to spend"
@@ -62,36 +62,62 @@ function creaoTone(creao: AutopilotModel["creao"]): "risk" | "positive" | "neutr
 
 /**
  * @param props.creao - Chip fields. Empty when the run has no proposal yet.
- * @returns The six fields, or nothing when they are absent.
- * Side effects: none.
+ * @returns The six fields, staggered in, or a thinking trail while they are absent.
+ * Side effects: an entrance animation. Reduced motion shows the fields at once.
  */
 function RecoveryFields({ creao }: { creao: AutopilotModel["creao"] }) {
   const rows = [
-    creao.failureCause ? { label: "Failure", text: creao.failureCause } : null,
-    creao.comparison ? { label: "Comparison", text: creao.comparison } : null,
+    creao.failureCause ? { label: "Failure", text: creao.failureCause, proposed: false } : null,
+    creao.comparison ? { label: "Comparison", text: creao.comparison, proposed: false } : null,
     creao.proposal && creao.proposal !== creao.body
-      ? { label: "Proposal", text: creao.proposal }
+      ? { label: "Proposal", text: creao.proposal, proposed: false }
       : null,
-    creao.nextQuestion ? { label: "Next question", text: creao.nextQuestion } : null,
-    creao.proposedCandidateId ? { label: "Candidate", text: creao.proposedCandidateId } : null,
+    creao.evidence && creao.evidence.length > 0
+      ? { label: "Evidence", text: creao.evidence.join(", "), proposed: false }
+      : null,
+    creao.nextQuestion
+      ? { label: "Next question", text: creao.nextQuestion, proposed: false }
+      : null,
+    creao.proposedCandidateId
+      ? { label: "Proposed candidate", text: creao.proposedCandidateId, proposed: true }
+      : null,
   ].filter((row) => row !== null);
-  if (rows.length === 0 && !creao.evidence && !creao.warnings) return null;
+  if (rows.length === 0 && !creao.warnings) {
+    return (
+      <ThinkingTrail
+        active={creao.pending}
+        label="CREAO investigating"
+        steps={[
+          "The plan changed",
+          "Waiting for the recovery read",
+          "Approval does not wait on this chip",
+        ]}
+      />
+    );
+  }
   return (
-    <div className="mt-3 flex flex-col gap-2 text-sm text-muted">
-      {rows.map((row) => (
-        <p key={row.label}>
-          <span className="font-medium text-ink">{row.label}. </span>
-          {row.text}
-        </p>
-      ))}
-      {creao.evidence && creao.evidence.length > 0 ? (
-        <p>
-          <span className="font-medium text-ink">Evidence. </span>
-          {creao.evidence.join(", ")}
-        </p>
-      ) : null}
+    <div className="mt-3">
+      <StaggerList key={rows.map((row) => row.label).join("|")} className="flex flex-col gap-2">
+        {rows.map((row) => (
+          <StaggerItem
+            key={row.label}
+            className={
+              row.proposed
+                ? "rounded-xl border border-forest bg-mint/50 px-3 py-2 text-sm text-ink"
+                : "text-sm text-muted"
+            }
+          >
+            <p>
+              <span className="font-medium text-ink">{row.label}. </span>
+              {row.text}
+            </p>
+          </StaggerItem>
+        ))}
+      </StaggerList>
       {creao.warnings?.map((warning) => (
-        <p key={warning}>{warning}</p>
+        <p key={warning} className="mt-2 text-sm text-muted">
+          {warning}
+        </p>
       ))}
     </div>
   );

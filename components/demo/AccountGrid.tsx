@@ -3,6 +3,7 @@
  * Four account tiles for Alex.
  */
 import { MoneyFigure } from "@/components/demo/MoneyFigure";
+import { StaggerItem, StaggerList } from "@/components/motion";
 import { panelClass, eyebrowClass } from "@/components/demo/chrome";
 import type { AccountCardModel } from "@/components/demo/view-model/types";
 
@@ -15,9 +16,9 @@ import type { AccountCardModel } from "@/components/demo/view-model/types";
  */
 export function AccountGrid({ accounts }: { accounts: AccountCardModel[] }) {
   return (
-    <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+    <StaggerList className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
       {accounts.map((account) => (
-        <li key={account.id} className={`${panelClass} p-4`}>
+        <StaggerItem key={account.id} className={`${panelClass} p-4`}>
           <div className="flex items-start justify-between gap-3">
             <h3 className="text-sm font-medium text-ink">{account.name}</h3>
             <span className={`${eyebrowClass} text-right`}>{account.badge}</span>
@@ -26,8 +27,8 @@ export function AccountGrid({ accounts }: { accounts: AccountCardModel[] }) {
             <MoneyFigure amountCents={account.amountCents} size="md" label={account.name} />
           </div>
           <p className="mt-2 text-sm leading-snug text-muted">{account.caption}</p>
-        </li>
+        </StaggerItem>
       ))}
-    </ul>
+    </StaggerList>
   );
 }

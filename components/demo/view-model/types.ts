@@ -111,6 +111,8 @@ export interface RecommendationModel {
   approveLabel: string;
   approveDisabled: boolean;
   disabledReason: string | null;
+  /** True after the person approves. Execution is still withheld. */
+  approved: boolean;
 }
 
 export interface AutopilotModel {
@@ -235,6 +237,8 @@ export interface GuardrailModel {
   holdings: GuardrailHoldingModel[];
   draft: GuardrailDraftModel | null;
   notice: string | null;
+  /** `working` disables the controls. `error` marks the notice as an alert. */
+  phase: "idle" | "working" | "error";
 }
 
 export interface AuditRowModel {
@@ -282,6 +286,8 @@ export interface AskModel {
   /** Draft from the assistant. Absent when the sentence was not a restriction. */
   policyDraft?: GuardrailDraftModel | null;
   notice?: string | null;
+  /** True while an assistant request is in flight. The answer is not ready. */
+  thinking: boolean;
 }
 
 export interface ApprovalCheckModel {
