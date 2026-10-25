@@ -10,8 +10,11 @@ import { motion } from "framer-motion";
 import type { FundingAnalysis, FundingAnalysisCandidate } from "@/lib/contracts/fundingAnalysis";
 import { Shake } from "@/components/motion/Shake";
 import { sequenceOrder } from "@/components/jeronimo/analysis/order";
-import { formatCents } from "@/components/jeronimo/motion/format";
-import { candidateTitle, plainSentence } from "@/components/jeronimo/state/plainCopy";
+import {
+  candidateCostLabel,
+  candidateTitle,
+  plainSentence,
+} from "@/components/jeronimo/state/plainCopy";
 import {
   DURATION,
   EASING,
@@ -147,7 +150,7 @@ export function AnalysisSequence({
                       {candidateTitle(candidate)}
                     </h3>
                     <p className="font-mono text-sm tabular-nums text-ink">
-                      {total === null ? "Not computed" : formatCents(total)}
+                      {candidateCostLabel(total, candidate.feasible)}
                     </p>
                   </div>
                   {emphasis === "needs-approval" ? (
@@ -202,7 +205,7 @@ export function AnalysisSequence({
                         {candidateTitle(candidate)}
                       </h3>
                       <p className="font-mono text-sm tabular-nums text-ink">
-                        {total === null ? "Not computed" : formatCents(total)}
+                        {candidateCostLabel(total, candidate.feasible)}
                       </p>
                     </div>
                     {candidate.rejectionReasons.length > 0 ? (

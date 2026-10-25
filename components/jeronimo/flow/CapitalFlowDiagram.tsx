@@ -184,8 +184,7 @@ export function CapitalFlowDiagram({
     const timer = window.setTimeout(() => setBudgetSettled(true), budgetMs);
     return () => window.clearTimeout(timer);
   }, [instant, layoutKey]);
-  const settled =
-    instant || settleCount === 0 || budgetSettled || settledIds.size >= settleCount;
+  const settled = instant || settleCount === 0 || budgetSettled || settledIds.size >= settleCount;
   const visibleNames = new Map(
     layout.nodes.map((placed) => [placed.node.id, visibleNodeName(placed.node, analysis)]),
   );
@@ -217,7 +216,7 @@ export function CapitalFlowDiagram({
       className="flex h-full min-h-0 flex-col overflow-hidden rounded-2xl border border-line bg-surface text-ink"
       onKeyDown={onKeyDown}
     >
-      <div className="shrink-0 px-4 pt-1 sm:px-5">
+      <div className="shrink-0 px-4 sm:px-5">
         <p className="font-mono text-[11px] uppercase tracking-[0.14em] text-muted">
           Funding movement
         </p>
@@ -244,7 +243,7 @@ export function CapitalFlowDiagram({
           : null}
       </div>
       <div
-        className="relative mx-2 mt-1 sm:mx-4"
+        className="relative mx-2 sm:mx-4"
         style={{ aspectRatio: `${layout.width} / ${layout.height}` }}
         role="group"
         aria-label="Funding sources, checkout, and later movements"
@@ -365,7 +364,6 @@ export function CapitalFlowDiagram({
           A sale is not drawn at checkout.
         </p>
       ) : null}
-      {layout.excludedFlows.length === 0 ? <div className="h-2" /> : null}
       <div className="mt-auto">
         <FlowInspector
           selection={selected}
@@ -583,7 +581,7 @@ function FlowLedger({
     later.reduce((sum, placed) => sum + placed.flow.amountCents, 0) +
     laterListed.reduce((sum, flow) => sum + flow.amountCents, 0);
   return (
-    <div className="shrink-0 px-4 pb-1 sm:px-5" data-testid="flow-labels">
+    <div className="shrink-0 px-4 sm:px-5" data-testid="flow-labels">
       {later.length > 0 || laterListed.length > 0 ? (
         <div data-testid="later-funding">
           <p className="text-sm text-ink">

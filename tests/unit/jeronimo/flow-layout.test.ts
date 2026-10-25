@@ -80,7 +80,8 @@ describe("capital flow layout", () => {
     const checkout = layout.flows.filter((flow) => flow.flow.phase === "checkout");
     expect(layout.tone).toBe("needs_approval");
     expect(later.some((flow) => flow.flow.fromNode === "jeronimo-drop" && flow.gutter)).toBe(true);
-    expect(later.some((flow) => flow.flow.fromNode === "jeronimo-orch")).toBe(true);
+    expect(layout.chipFlows.some((flow) => flow.fromNode === "jeronimo-orch")).toBe(true);
+    expect(later.some((flow) => flow.flow.fromNode === "jeronimo-orch")).toBe(false);
     expect(later.every((flow) => flow.flow.fromNode !== "jeronimo-nvda")).toBe(true);
     expect(checkout.map((flow) => flow.flow.fromNode)).toEqual(["jeronimo-card"]);
     expect(checkout.every((flow) => !flow.gutter)).toBe(true);

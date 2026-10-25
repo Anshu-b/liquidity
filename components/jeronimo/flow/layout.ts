@@ -396,7 +396,8 @@ function segmentsCross(a1: Point, a2: Point, b1: Point, b2: Point): boolean {
 }
 
 function overlapSpan(a1: number, a2: number, b1: number, b2: number): boolean {
-  const overlap = Math.min(Math.max(a1, a2), Math.max(b1, b2)) - Math.max(Math.min(a1, a2), Math.min(b1, b2));
+  const overlap =
+    Math.min(Math.max(a1, a2), Math.max(b1, b2)) - Math.max(Math.min(a1, a2), Math.min(b1, b2));
   return overlap > 1;
 }
 
@@ -433,7 +434,12 @@ function labelPoint(d: string, fromId: string, toId: string, nodes: readonly Pla
   return { x: n(best.x), y: n(best.y) };
 }
 
-function labelClearance(point: Point, fromId: string, toId: string, nodes: readonly PlacedNode[]): number {
+function labelClearance(
+  point: Point,
+  fromId: string,
+  toId: string,
+  nodes: readonly PlacedNode[],
+): number {
   if (point.y < HEADER_FLOOR) return -1000;
   let nearest = 1000;
   for (const node of nodes) {

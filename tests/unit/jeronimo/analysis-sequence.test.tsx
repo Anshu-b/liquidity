@@ -6,6 +6,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { AnalysisSequence } from "@/components/jeronimo/analysis/AnalysisSequence";
 import { formatCents } from "@/components/jeronimo/motion/format";
+import { candidateTitle } from "@/components/jeronimo/state/plainCopy";
 import { RECOMMENDATION_LAYOUT_ID } from "@/components/jeronimo/motion/tokens";
 import { cardThenSellFixture, debitFixture } from "@/tests/unit/jeronimo/fixtures";
 
@@ -67,6 +68,13 @@ describe("AnalysisSequence", () => {
     expect(rows[1]?.getAttribute("data-layout-id")).toBe(RECOMMENDATION_LAYOUT_ID);
     expect(rows[1]?.textContent).toContain("Needs approval");
     expect(rows[1]?.textContent).toContain(formatCents(5_915));
+    expect(rows.map((row) => row.querySelector("h3")?.textContent)).toEqual(
+      rows.map((row) => {
+        const id = row.getAttribute("data-candidate-id");
+        const candidate = cardThenSellFixture.candidates.find((item) => item.id === id);
+        return candidate ? candidateTitle(candidate) : "";
+      }),
+    );
     expect(container.textContent).not.toContain("funded");
     expect(container.textContent).not.toContain("Recommended");
   });
@@ -76,7 +84,8 @@ describe("AnalysisSequence", () => {
     const row = container.querySelector("[data-candidate-id='debit-now']");
     expect(row?.getAttribute("data-emphasis")).toBe("none");
     expect(row?.getAttribute("data-layout-id")).toBeNull();
-    expect(row?.textContent).toContain("Not computed");
+    expect(row?.textContent).toContain("No complete plan");
+    expect(row?.textContent).not.toContain("Not computed");
     expect(row?.textContent).toContain(
       "Savings cannot settle before Oct 26. The earliest settlement is Oct 27, which is after the payment needs the cash.",
     );

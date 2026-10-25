@@ -10,6 +10,7 @@ import type { FundingAnalysis } from "@/lib/contracts/fundingAnalysis";
 import { CountUpMoney } from "@/components/motion";
 import { Badge } from "@/components/ui";
 import { formatCents, publishedCostLines } from "@/components/jeronimo/motion/format";
+import { candidateCostLabel } from "@/components/jeronimo/state/plainCopy";
 import { AnalysisSequence } from "@/components/jeronimo/analysis/AnalysisSequence";
 import { CapitalFlowSlot, type EngineSelection } from "@/components/jeronimo/shell/slots";
 import { TwistTransition } from "@/components/jeronimo/twist/TwistTransition";
@@ -179,7 +180,7 @@ function CandidateList({ view }: { view: RecommendationView }) {
             </Badge>
           </div>
           <p className="mt-1 text-xs text-muted">
-            {candidate.costCents === null ? "Not computed" : plainDollars(candidate.costCents)}
+            {candidateCostLabel(candidate.costCents, candidate.feasible)}
             {candidate.summary ? ` · ${candidate.summary}` : ""}
           </p>
         </li>

@@ -70,7 +70,9 @@ describe("CapitalFlowDiagram", () => {
     ).toBe(true);
     expect(later.every((button) => button.textContent?.includes("Later"))).toBe(true);
     expect(later.some((button) => button.getAttribute("aria-label")?.includes("DROP"))).toBe(true);
-    expect(later.some((button) => button.getAttribute("aria-label")?.includes("ORCH"))).toBe(true);
+    expect(
+      container.querySelector("[data-chip-only][data-flow-key='flow-orch-1215']")?.textContent,
+    ).toContain("ORCH");
     expect(container.querySelector("button[data-phase='checkout'][aria-label*='DROP']")).toBeNull();
   });
 
@@ -84,7 +86,7 @@ describe("CapitalFlowDiagram", () => {
     expect(onSelect).toHaveBeenCalledWith({ type: "node", id: "jeronimo-nvda" });
     expect(container.textContent).toContain("Protected. Excluded from funding.");
 
-    const later = container.querySelector("button[data-flow-key='flow-orch-1215']");
+    const later = container.querySelector("button[data-flow-key='flow-drop-1215']");
     await act(async () => {
       later?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
     });

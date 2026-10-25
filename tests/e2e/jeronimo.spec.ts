@@ -279,7 +279,8 @@ function devIndicatorIssues() {
   const portal = document.querySelector("nextjs-portal");
   if (!portal) return [];
   const host = portal.getBoundingClientRect();
-  if (host.width > 2 || host.height > 2) return [`portal ${Math.round(host.width)}x${Math.round(host.height)}`];
+  if (host.width > 2 || host.height > 2)
+    return [`portal ${Math.round(host.width)}x${Math.round(host.height)}`];
   const root = portal.shadowRoot;
   if (!root) return [];
   const visible = [];
