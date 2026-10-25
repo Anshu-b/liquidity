@@ -1146,7 +1146,7 @@ arithmetic is in `lib/finance/README.md`. No contract type was added.
 140. **The pairing popover names the screen on display.** Jeronimo, and the `alex` screen, say
      "Jeronimo's sample workspace" and list checking, savings, a card, and a brokerage account.
      Ishayu, and the `jordan` screen, say "Ishayu's sample workspace" and list checking, savings, a
-     brokerage account, crypto, and a line of credit. The custom sandbox says "your sandbox" and
+     brokerage account, crypto, and a line of credit. The custom sandbox says "Your sandbox" and
      lists checking, savings, a card, and a brokerage account. Each sentence ends with "Your real
      accounts are never connected." The popover does not contain Alex or Jordan. `personaId` on the
      pair routes stays `alex` or `jordan`. `screen="custom"` still opens the card-and-brokerage
@@ -1157,7 +1157,7 @@ arithmetic is in `lib/finance/README.md`. No contract type was added.
      the page moves down instead of sitting under the card. At 1440×900 it stays off the balance
      bars, the diagram nodes, the strategy cards, and the funding line. The expiry reads
      `Expires in N min.` A failed copy is muted helper text. Jeronimo and Ishayu do not mount a
-     floating persona switch. The header switch on the custom sandbox stays. That header also has
-     Reset to presets, which restores the default situation, including the name Judge and checking
-     of $8,500. The landing illustration shows whole dollars, and its caption says it uses fictional
+     floating persona switch. The header switch on the custom sandbox stays. Reset to defaults
+     clears the saved edit and plans the preset again, including the name Judge and checking of
+     $8,500. The landing illustration shows whole dollars, and its caption says it uses fictional
      sample numbers. `app/favicon.ico` answers `/favicon.ico`.

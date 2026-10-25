@@ -27,7 +27,7 @@ describe("pairing screen", () => {
     const ishayu =
       "Ishayu's sample workspace. It has checking, savings, a brokerage account, crypto, and a line of credit. Your real accounts are never connected.";
     const sandbox =
-      "your sandbox. It has checking, savings, a card, and a brokerage account. Your real accounts are never connected.";
+      "Your sandbox. It has checking, savings, a card, and a brokerage account. Your real accounts are never connected.";
     expect(pairingNote("jeronimo", "alex")).toBe(jeronimo);
     expect(pairingNote("alex", "alex")).toBe(jeronimo);
     expect(pairingNote("ishayu", "jordan")).toBe(ishayu);

@@ -8,7 +8,6 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { DemoModeSwitch } from "@/components/custom-situation/DemoModeSwitch";
 import { ExtensionConnect } from "@/components/demo/ExtensionConnect";
-import { Button } from "@/components/ui";
 import { SituationForm } from "@/components/custom-situation/SituationForm";
 import { SituationResults } from "@/components/custom-situation/SituationResults";
 import {
@@ -83,7 +82,7 @@ export function CustomSituation({
   const [stress, setStress] = useState(false);
   const [view, setView] = useState<CustomView | null>(null);
   const [viewKey, setViewKey] = useState<string | null>(null);
-  const [pending, setPending] = useState(false);
+  const [pending, setPending] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [serverIssues, setServerIssues] = useState<FieldIssue[]>([]);
   if (client && !seeded) {
@@ -128,9 +127,9 @@ export function CustomSituation({
     if (!ready || invalid) return;
     const controller = new AbortController();
     const key = requestKey;
+    setPending(true);
+    setError(null);
     const timer = window.setTimeout(() => {
-      setPending(true);
-      setError(null);
       void fetch("/api/custom/analyze", {
         method: "POST",
         headers: { "content-type": "application/json" },
@@ -173,7 +172,17 @@ export function CustomSituation({
   function apply(next: CustomSituation) {
     setServerIssues([]);
     setStress(false);
+    setError(null);
+    setPending(true);
     setSituation(next);
+  }
+
+  /** Drops the saved edit, then plans the preset situation. */
+  function resetToDefaults() {
+    window.localStorage.removeItem(CUSTOM_SITUATION_STORAGE_KEY);
+    storedRaw = null;
+    storedValue = null;
+    apply(defaultSituation());
   }
 
   return (
@@ -188,17 +197,9 @@ export function CustomSituation({
           <h2 className="font-serif text-xl leading-tight">Try your own situation</h2>
         </div>
         <DemoModeSwitch current="custom" />
-        <div className="flex shrink-0 items-start gap-4">
-          <Button
-            type="button"
-            variant="secondary"
-            data-testid="reset-presets"
-            onClick={() => apply(defaultSituation())}
-          >
-            Reset to presets
-          </Button>
+        <div className="flex shrink-0 items-center gap-4">
           <ExtensionConnect screen="custom" />
-          <p className="pt-2 text-sm text-muted">Fictional sandbox</p>
+          <p className="text-sm text-muted">Fictional sandbox</p>
         </div>
       </header>
       <div className="grid min-h-0 flex-1 grid-cols-[420px_minmax(0,1fr)] grid-rows-[minmax(0,1fr)]">
@@ -210,7 +211,7 @@ export function CustomSituation({
             setSituation(next);
           }}
           onPreset={(id) => apply(presetSituation(id))}
-          onReset={() => apply(defaultSituation())}
+          onReset={resetToDefaults}
         />
         <SituationResults
           view={shownView}

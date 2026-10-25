@@ -35,7 +35,7 @@ const SCREEN_NOTE: Record<PairingScreen, string> = {
   jordan:
     "Ishayu's sample workspace. It has checking, savings, a brokerage account, crypto, and a line of credit. Your real accounts are never connected.",
   custom:
-    "your sandbox. It has checking, savings, a card, and a brokerage account. Your real accounts are never connected.",
+    "Your sandbox. It has checking, savings, a card, and a brokerage account. Your real accounts are never connected.",
 };
 
 /**

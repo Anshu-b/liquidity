@@ -37,8 +37,9 @@ test("the custom sandbox popover describes your sandbox", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   const paired = await pairFrom(page, "/demo?studio=custom", "custom");
   await expect(page.getByTestId("extension-pair-note")).toHaveText(
-    "your sandbox. It has checking, savings, a card, and a brokerage account. Your real accounts are never connected.",
+    "Your sandbox. It has checking, savings, a card, and a brokerage account. Your real accounts are never connected.",
   );
+  await expect(page.getByTestId("extension-pair-note")).toHaveText(/^Your sandbox\./);
   expect(paired.personaId).toBe("alex");
   await expect(page.getByTestId("recommendation")).toBeVisible({ timeout: 30_000 });
   await expect(page.getByTestId("flow-node").first()).toBeVisible();
@@ -290,12 +291,19 @@ async function contentOverlaps(page: Page): Promise<string[]> {
         targets.push([name, boxOf(element)]);
       }
     }
+    for (const element of document.querySelectorAll(
+      "[data-testid='studio-chips'] > *, [data-snapshot], [data-testid='safe-to-spend']",
+    )) {
+      targets.push(["chips", boxOf(element)]);
+    }
     if (targets.length === 0) return ["no content targets"];
     const controls: [string, DOMRect][] = [["popover", popBox]];
-    for (const element of document.querySelectorAll("[data-testid='demo-mode-switch']")) {
-      controls.push(["switch", element.getBoundingClientRect()]);
-    }
     const hits: string[] = [];
+    for (const element of document.querySelectorAll("[data-testid='demo-mode-switch']")) {
+      const box = element.getBoundingClientRect();
+      controls.push(["switch", box]);
+      if (intersects(popBox, box)) hits.push("popover:switch");
+    }
     for (const [control, controlBox] of controls) {
       for (const [name, target] of targets) {
         if (intersects(controlBox, target)) hits.push(`${control}:${name}`);
