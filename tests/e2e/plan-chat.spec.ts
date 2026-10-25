@@ -53,11 +53,12 @@ test("custom sandbox refuses off-topic and sensitive questions", async ({ page }
   test.setTimeout(60_000);
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/demo?studio=custom");
-  const toggle = page.getByTestId("plan-chat-toggle");
-  if ((await toggle.count()) === 0) {
+  const sandbox = page.getByTestId("custom-situation");
+  if ((await sandbox.count()) === 0) {
     test.skip(true, "Custom sandbox is not on this build.");
     return;
   }
+  await expect(sandbox).toBeVisible();
   await askBoth(page);
 });
 
