@@ -5,6 +5,7 @@
  * A Convex deployment resets the cookie sessions and does not delete other people's rows.
  */
 import { cookies } from "next/headers";
+import { rejectScopedExtensionBearer } from "@/app/api/_lib/extensionGuard";
 import { discardProcessGateway, getGateway } from "@/app/api/_lib/gateway";
 import { jsonError, jsonOk, newRequestId } from "@/app/api/_lib/http";
 import { discardSharedMemory } from "@/app/api/_lib/memoryGateway";
@@ -25,9 +26,10 @@ const PERSONAS: DemoPersonaId[] = ["alex", "jordan"];
  * Side effects: memory mode drops every in-memory session. HTTP mode resets
  *   each persona in the cookie jar.
  */
-export async function POST(): Promise<Response> {
+export async function POST(request: Request): Promise<Response> {
   const requestId = newRequestId();
   try {
+    rejectScopedExtensionBearer(request);
     const gateway = await getGateway();
     if (gateway.mode === "memory") {
       discardSharedMemory();

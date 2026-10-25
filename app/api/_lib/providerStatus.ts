@@ -7,6 +7,9 @@ import type { ProviderHealth } from "@/lib/contracts";
 import { providerHealthSchema } from "@/lib/contracts";
 import { isAuth0Configured } from "@/lib/auth/auth0";
 import { getAdapters } from "@/app/api/_lib/adapters";
+import { createAlpacaMarketAdapter } from "@/lib/providers";
+
+const MARKET_PURPOSE = "Read-only Alpaca daily bars. No order is placed.";
 
 /**
  * Reads health from every adapter.
@@ -22,10 +25,64 @@ export async function readAdapterHealth(): Promise<ProviderHealth[]> {
     adapters.creao.healthCheck(),
     adapters.nessie.healthCheck(),
     adapters.crs.healthCheck(),
-    adapters.market.healthCheck(),
+    alpacaMarketHealth(),
     adapters.fhfa.healthCheck(),
   ]);
   return [...rows, auth0Health()];
+}
+
+/**
+ * Maps the Alpaca gate onto the `market` row.
+ *
+ * The cut `MarketPricesAdapter` never reads `LIQUIDITY_ENABLE_LIVE_MARKET_DATA`.
+ * This row does. `live` is set only after a daily bar was stored in this process.
+ *
+ * @returns Provider health named `market`. A closed gate is `not_configured`
+ *   with provenance `fixture`. An open gate with no successful read is
+ *   `connected` and still `fixture`.
+ * Side effects: none. Alpaca `healthCheck` does not call the network.
+ */
+async function alpacaMarketHealth(): Promise<ProviderHealth> {
+  const report = await createAlpacaMarketAdapter().healthCheck();
+  return {
+    name: "market",
+    status: report.status,
+    purpose: MARKET_PURPOSE,
+    liveCallVerified: report.liveCallVerified,
+    provenance: report.provenance,
+    ...(report.fallbackReason ? { fallbackReason: report.fallbackReason } : {}),
+  };
+}
+
+/**
+ * Promotes Claude when this process has the key and a stored run already completed.
+ *
+ * @param rows - Adapter health. A missing key stays `not_configured`.
+ * @param stored - Session rows derived from provider runs. Only a completed
+ *   Claude run with `lastVerifiedAt` counts.
+ * @returns The same rows. Claude's provenance becomes `live` only when `stored`
+ *   recorded a completed call. A degraded or unconfigured adapter row is unchanged.
+ *   This does not invent a timestamp.
+ * Side effects: none.
+ */
+export function applyStoredClaudeVerification(
+  rows: readonly ProviderHealth[],
+  stored: readonly ProviderHealth[],
+): ProviderHealth[] {
+  const prior = stored.find((row) => row.name === "claude");
+  return rows.map((row) => {
+    if (row.name !== "claude") return row;
+    if (row.status !== "connected" || row.liveCallVerified || row.provenance === "live") return row;
+    if (!prior?.liveCallVerified || !prior.lastVerifiedAt) return row;
+    return {
+      name: row.name,
+      status: row.status,
+      purpose: row.purpose,
+      provenance: "live",
+      liveCallVerified: true,
+      lastVerifiedAt: prior.lastVerifiedAt,
+    };
+  });
 }
 
 /**
@@ -46,7 +103,9 @@ export async function workspaceProviderStatuses(
 ): Promise<ProviderHealth[]> {
   try {
     const rows = await readAdapterHealth();
-    return rows.map((row) => providerHealthSchema.parse(row));
+    return applyStoredClaudeVerification(rows, stored).map((row) =>
+      providerHealthSchema.parse(row),
+    );
   } catch {
     return stored;
   }

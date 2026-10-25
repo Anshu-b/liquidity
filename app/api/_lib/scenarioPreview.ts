@@ -80,13 +80,21 @@ export function clampLabChanges(
       }
       return { ...change, checkingFloorCents: applied };
     }
-    if (change.type === "expense" || change.type === "purchase") {
+    if (change.type === "expense") {
       const requested = change.amountCents;
-      const applied = clamp(requested, change.type === "purchase" ? 1 : 0, 600_000);
+      const applied = clamp(requested, 0, 600_000);
       if (applied !== requested) {
         clamps.push({ field: `changes[${index}].amountCents`, requested, applied });
       }
       return { ...change, amountCents: applied };
+    }
+    if (change.type === "purchase") {
+      const requested = change.purchase.amountCents;
+      const applied = clamp(requested, 1, 600_000);
+      if (applied !== requested) {
+        clamps.push({ field: `changes[${index}].purchase.amountCents`, requested, applied });
+      }
+      return { ...change, purchase: { ...change.purchase, amountCents: applied } };
     }
     return { ...change };
   });
@@ -213,7 +221,7 @@ function assertDates(changes: readonly ProposedChange[], asOf: IsoDate, previewD
       change.type === "expense"
         ? change.dueOn
         : change.type === "purchase"
-          ? change.purchaseOn
+          ? change.purchase.intendedPurchaseOn
           : null;
     if (date && (date < asOf || date > end)) {
       throw new RouteFailure("INVALID_INPUT", `Date ${date} is outside the preview horizon.`);

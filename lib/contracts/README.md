@@ -19,6 +19,7 @@ is `2026-10-24.1`.
 | `audit.ts`        | Audit events and provider runs.                                                |
 | `providers.ts`    | Adapter interfaces, tool names, timeouts.                                      |
 | `errors.ts`       | API error envelope.                                                            |
+| `extension.ts`    | Purchase drafts, purchase-impact results, and extension pairing payloads.      |
 | `api.ts`          | HTTP request and response schemas.                                             |
 | `schemas.ts`      | Barrel of every Zod schema.                                                    |
 | `index.ts`        | Public barrel.                                                                 |

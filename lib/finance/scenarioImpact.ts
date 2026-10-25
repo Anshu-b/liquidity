@@ -18,6 +18,7 @@ import type {
   Policy,
   Property,
   ProposedChange,
+  PurchaseDraft,
   PurchaseEffect,
   ScenarioAssumption,
   ScenarioImpact,
@@ -373,13 +374,59 @@ function applyApr(draft: Draft, rate: AnnualRate, accountId: string | undefined)
   );
 }
 
+function notePurchaseDraft(draft: Draft, purchase: PurchaseDraft): void {
+  if (purchase.taxAndShippingIncluded === "unknown") {
+    draft.warnings.push("tax_and_shipping_unknown");
+    draft.assumptions.push(
+      assumption(
+        "tax-and-shipping-unknown",
+        "The reviewed amount does not say whether tax and shipping are included. None were added.",
+        "unavailable",
+      ),
+    );
+  } else if (purchase.taxAndShippingIncluded === false) {
+    draft.warnings.push("tax_and_shipping_excluded");
+    draft.assumptions.push(
+      assumption(
+        "tax-and-shipping-excluded",
+        "The reviewed amount excludes tax and shipping. They were not added.",
+        "estimated",
+      ),
+    );
+  }
+  if (purchase.confidence === "needs_confirmation") {
+    draft.warnings.push("amount_needs_confirmation");
+    draft.assumptions.push(
+      assumption(
+        "amount-needs-confirmation",
+        "The reviewed amount was flagged as needing confirmation. The cents were not replaced.",
+        "estimated",
+      ),
+    );
+  }
+  if (purchase.amountKind === "item_price" || purchase.amountKind === "subtotal") {
+    draft.assumptions.push(
+      assumption(
+        "purchase-amount-kind",
+        `The reviewed amount is a ${purchase.amountKind === "item_price" ? "item price" : "subtotal"}. It was not expanded into a checkout total.`,
+        "estimated",
+      ),
+    );
+  }
+}
+
 function applyPurchase(
   draft: Draft,
   change: Extract<ProposedChange, { type: "purchase" }>,
   asOf: IsoDate,
   horizonEnd: IsoDate,
 ): void {
-  const purchaseOn = parseDate(change.purchaseOn);
+  const reviewed = change.purchase;
+  const amountCents = reviewed.amountCents;
+  const purchaseOn = parseDate(reviewed.intendedPurchaseOn);
+  const merchant = reviewed.merchant;
+  const payBy = change.paymentMethod === "checking" ? "debit" : change.paymentMethod;
+  notePurchaseDraft(draft, reviewed);
   assertInHorizon(purchaseOn, asOf, horizonEnd, "Purchase date");
   const existingObligations = draft.obligations.map((obligation) => ({
     id: obligation.id,
@@ -387,10 +434,38 @@ function applyPurchase(
     dueDate: obligation.dueDate,
     title: obligation.title,
   }));
-  if (change.method === "debit") {
-    const title = cleanLabel(change.merchant, "Debit purchase");
+  if (!payBy) {
+    draft.warnings.push("payment_method_required");
+    draft.assumptions.push(
+      assumption(
+        "payment-method-required",
+        "No checking or credit-card method was selected, so the purchase was not applied.",
+        "unavailable",
+      ),
+    );
+    draft.purchase = {
+      method: "unspecified",
+      applied: false,
+      affordability: "insufficient_data",
+      rejectionReasons: ["payment_method_required"],
+      cardCapacity: "unknown",
+      immediate: {},
+      paymentTiming: {
+        existingStatementDueCents: null,
+        existingStatementDueOn: null,
+        existingStatementUnchanged: true,
+        projectedPurchasePayableOn: null,
+        timingConfidence: "unknown",
+      },
+      newObligationId: null,
+      existingObligations,
+    };
+    return;
+  }
+  if (payBy === "debit") {
+    const title = cleanLabel(merchant, "Debit purchase");
     applyDebit(draft, {
-      amountCents: change.amountCents,
+      amountCents,
       purchaseOn,
       title,
       idPrefix: "scn-debit",
@@ -406,7 +481,7 @@ function applyPurchase(
       affordability: "tradeoffs",
       rejectionReasons: applied ? [] : ["checking_account_missing"],
       cardCapacity: "not_applicable",
-      immediate: applied ? { debitCashDeltaCents: cents(-change.amountCents) } : {},
+      immediate: applied ? { debitCashDeltaCents: cents(-amountCents) } : {},
       paymentTiming: {
         existingStatementDueCents: null,
         existingStatementDueOn: null,
@@ -421,7 +496,7 @@ function applyPurchase(
       draft.assumptions.push(
         assumption(
           "debit-purchase-leaves-checking-on-purchase-date",
-          `Debit ${title} removes ${change.amountCents} cents from checking on ${purchaseOn} and does not create a card bill.`,
+          `Debit ${title} removes ${amountCents} cents from checking on ${purchaseOn} and does not create a card bill.`,
           "estimated",
         ),
       );
@@ -443,7 +518,7 @@ function applyPurchase(
     draft.purchase = rejectedCard(existingObligations, ["credit_card_missing"], issued, "unknown");
     return;
   }
-  const capacity = cardCapacity(card, change.amountCents);
+  const capacity = cardCapacity(card, amountCents);
   if (capacity.derived && capacity.capacity !== "unknown") {
     draft.assumptions.push(
       assumption(
@@ -526,7 +601,7 @@ function applyPurchase(
     const id = scopedId(
       "scn-card",
       stableHash({
-        amount: change.amountCents,
+        amount: amountCents,
         purchaseOn,
         cardId: card.id,
       }),
@@ -537,8 +612,8 @@ function applyPurchase(
       {
         id,
         type: "credit_card_statement",
-        title: cleanLabel(change.merchant, "Card purchase"),
-        amountCents: cents(change.amountCents),
+        title: cleanLabel(merchant, "Card purchase"),
+        amountCents: cents(amountCents),
         dueDate: timing.payableOn,
         status: "upcoming",
         verified: timing.confidence === "confirmed",
@@ -561,10 +636,10 @@ function applyPurchase(
     if (account.id !== card.id) return account;
     const next: FinancialAccount = { ...account };
     if (account.currentBalanceCents !== undefined) {
-      next.currentBalanceCents = cents(account.currentBalanceCents + change.amountCents);
+      next.currentBalanceCents = cents(account.currentBalanceCents + amountCents);
     }
     if (capacity.available !== null) {
-      next.availableCreditCents = cents(capacity.available - change.amountCents);
+      next.availableCreditCents = cents(capacity.available - amountCents);
     }
     return next;
   });
@@ -576,9 +651,7 @@ function applyPurchase(
     rejectionReasons: [],
     cardCapacity: capacity.capacity,
     immediate:
-      capacity.available === null
-        ? {}
-        : { cardAvailableCreditDeltaCents: cents(-change.amountCents) },
+      capacity.available === null ? {} : { cardAvailableCreditDeltaCents: cents(-amountCents) },
     paymentTiming: {
       existingStatementDueCents: issued.length ? cents(issuedTotal) : null,
       existingStatementDueOn: issuedDue,

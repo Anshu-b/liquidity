@@ -297,6 +297,8 @@ describe("convex functions without a deployment", () => {
       evidence: ["payroll-delayed"],
       nextQuestion: "Recompute now?",
       proposedCandidateId: "checking-then-savings",
+      recommendedCandidateId: "checking-then-savings",
+      recommendationSource: "creao",
     });
     expect(live).toMatchObject({ ok: true, kept: false });
     const emailed = await t.mutation(api.providers.saveRecoveryResult, {
@@ -328,7 +330,46 @@ describe("convex functions without a deployment", () => {
       provenance: "live",
       failureCause: "Payroll was delayed.",
       proposedCandidateId: "checking-then-savings",
+      recommendedCandidateId: "checking-then-savings",
+      recommendationSource: "creao",
     });
     expect(JSON.stringify(read)).not.toContain("example.com");
+    const engine = await t.mutation(api.providers.saveRecoveryResult, {
+      ...auth,
+      recoveryRunId: "creao-engine-1",
+      providerRunId: "provider-run-1",
+      status: "completed",
+      provenance: "live",
+      evidenceRefs: ["payroll-delayed"],
+      failureCause: "Payroll was delayed.",
+      comparison: "Waiting misses the date.",
+      proposal: "Recompute the savings candidate.",
+      evidence: ["payroll-delayed"],
+      nextQuestion: "Recompute now?",
+      recommendedCandidateId: "checking-then-savings",
+      recommendationSource: "engine",
+    });
+    expect(engine).toMatchObject({ ok: true, kept: false });
+    const engineRead = await t.query(api.providers.readRecoveryResult, {
+      ...auth,
+      recoveryRunId: "creao-engine-1",
+    });
+    expect(engineRead.result).toMatchObject({
+      recommendationSource: "engine",
+      recommendedCandidateId: "checking-then-savings",
+    });
+    expect(engineRead.result?.proposedCandidateId).toBeUndefined();
+    const mismatched = await t.mutation(api.providers.saveRecoveryResult, {
+      ...auth,
+      recoveryRunId: "creao-mismatch-1",
+      providerRunId: "provider-run-1",
+      status: "completed",
+      provenance: "live",
+      evidenceRefs: [],
+      proposedCandidateId: "checking-then-savings",
+      recommendedCandidateId: "checking-then-savings",
+      recommendationSource: "engine",
+    });
+    expect(mismatched).toMatchObject({ ok: false, code: "INVALID_INPUT" });
   });
 });

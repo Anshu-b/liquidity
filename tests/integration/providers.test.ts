@@ -124,18 +124,36 @@ describe("provider wiring", () => {
   it("reports fixture provenance and keeps cut adapters unconfigured", async () => {
     delete (globalThis as Record<string, unknown>)[ADAPTER_KEY];
     process.env.LIQUIDITY_PROVIDER_MODE = "fixture";
-    const rows = await readAdapterHealth();
-    expect(rows.map((row) => row.name).sort()).toEqual(
-      ["auth0", "claude", "creao", "crs", "fhfa", "market", "nessie"].sort(),
-    );
-    for (const row of rows) {
-      expect(row.provenance).toBe("fixture");
-      expect(row.liveCallVerified).toBe(false);
-      expect(row.status).not.toBe("connected");
+    const alpacaKeys = [
+      "LIQUIDITY_ENABLE_LIVE_MARKET_DATA",
+      "ALPACA_API_KEY_ID",
+      "ALPACA_API_SECRET_KEY",
+    ] as const;
+    const saved = alpacaKeys.map((key) => [key, process.env[key]] as const);
+    for (const key of alpacaKeys) delete process.env[key];
+    try {
+      const rows = await readAdapterHealth();
+      expect(rows.map((row) => row.name).sort()).toEqual(
+        ["auth0", "claude", "creao", "crs", "fhfa", "market", "nessie"].sort(),
+      );
+      for (const row of rows) {
+        expect(row.provenance).toBe("fixture");
+        expect(row.liveCallVerified).toBe(false);
+        expect(row.status).not.toBe("connected");
+      }
+      expect(rows.find((row) => row.name === "crs")?.status).toBe("not_configured");
+      const market = rows.find((row) => row.name === "market");
+      expect(market?.status).toBe("not_configured");
+      expect(market?.provenance).toBe("fixture");
+      expect(market?.purpose).toMatch(/Alpaca/);
+      expect(market?.fallbackReason ?? "").not.toMatch(/cut/i);
+      expect(rows.find((row) => row.name === "fhfa")?.status).toBe("not_configured");
+    } finally {
+      for (const [key, value] of saved) {
+        if (value === undefined) delete process.env[key];
+        else process.env[key] = value;
+      }
     }
-    expect(rows.find((row) => row.name === "crs")?.status).toBe("not_configured");
-    expect(rows.find((row) => row.name === "market")?.status).toBe("not_configured");
-    expect(rows.find((row) => row.name === "fhfa")?.status).toBe("not_configured");
   });
 
   it("does not post a fixture transfer or ledger fixture activity", async () => {

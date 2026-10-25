@@ -575,60 +575,185 @@ arithmetic is in `lib/finance/README.md`. No contract type was added.
     deployment. It does not run `npx convex deploy`. Decision 55's background loop remains, and it
     is no longer the only writer.
 
+87. **CREAO recovery artifacts are any JSON file, and a null candidate is not an engine id.** On a
+    completed run every JSON artifact counts, by content type or by a `.json` extension. The name
+    and title only order that list. Matching is case-insensitive, and hyphen, underscore, and space
+    are the same character. Names containing `liquidity`, `recovery`, `investigat`, or the work item
+    id come first. At most five artifacts are downloaded. The first body that parses and matches the
+    six-field schema is the proposal. A code fence, or a nest under `result`, `output`, or
+    `response`, is unwrapped. `result.text` is still not logged or stored; it is only parsed for
+    that object. A redirect to S3 is still followed with no `Authorization` header. A completed run
+    with no JSON artifact yet stays `running` for five polls, as in decision 79. A downloaded JSON
+    body that is not a proposal, and whose `result.text` is not one either, is still an immediate
+    fixture. Decision 86's cold read still uses the stored `externalReference`, `after()`, and one
+    status poll. `proposedCandidateId` stays CREAO's value when it is in `approvedCandidateIds`.
+    When CREAO sends null, omits the id, or names an id that decision 80 drops, and that list is not
+    empty, `recommendedCandidateId` is the first approved id. That list is the engine's ranking,
+    winner first. `recommendationSource` is `creao` or `engine`. The engine id is not written into
+    `proposedCandidateId`. The recovery panel says "CREAO pick" or "Engine pick". The strategy card
+    highlight from decision 85 still uses CREAO's `proposedCandidateId` only. The thinking trail and
+    stagger stay. `CONTRACT_SCHEMA_VERSION` stays `2026-10-24.1` because the fields are optional.
+    The stored recovery row keeps the pair so a later read does not have to call CREAO again.
+
+## Extension purchase contracts
+
+88. **Purchase drafts are additive and USD-only.** `PurchaseDraft`, `PurchaseImpactResult`, and the
+    pairing response schemas live in `lib/contracts/extension.ts`. `FundingPlan` is unchanged, so
+    `CONTRACT_SCHEMA_VERSION` stays `2026-10-24.1`. Amounts are positive integer cents capped at
+    `25000000` (`$250,000.00`). `currency` is the literal `USD`; the schema does not convert another
+    currency. `siteOrigin` is an origin with no path or query. `http` is allowed only for
+    `localhost` and `127.0.0.1`. Merchant and title text reject markup and runs of 13 or more digits
+    so a card number cannot ride along as a product name.
+
+89. **`NOT_IMPLEMENTED` is HTTP 501 and is not retryable.** Purchase impact uses it when the shared
+    scenario evaluator is not wired. The body is the normal error envelope. The handler must not
+    substitute a `PurchaseImpactResult`. `apiErrorBody` does not mark this code retryable.
+
+## Extension shell and pairing
+
+90. **Pairing codes last five minutes and capabilities last one hour.** A code is eight characters
+    from an alphabet without `I`, `O`, `0`, or `1`, shown as `XXXX-XXXX`. It is single-use. The
+    capability scope is the literal `purchase_impact` for the demo session that minted the code.
+    Convex stores SHA-256 of the code and of the bearer token. The plaintext is returned once and is
+    not written to the audit log. A replay, an expired code, and an unknown code share the message
+    "Pairing code is not valid." A revoked or expired capability shares "Extension capability is not
+    valid." One session may mint five codes per ten minutes. One extension origin may attempt eight
+    exchanges per ten minutes. The denied exchange is counted.
+
+91. **An `Authorization: Bearer` header is 403 on every existing route.** The check runs before the
+    demo cookie is read and before any mutation, including `POST /api/demo/reset`, so the token
+    cannot discard in-memory sessions. The token is not looked up on those routes and is not copied
+    into the error. `POST /api/purchase-impact` accepts the cookie or a bearer token, and a bearer
+    token does not fall through to the cookie. `POST /api/extension/pair/start` rejects a bearer so
+    the extension cannot mint codes for itself.
+
+92. **Host permissions are the demo origin and the local Next server.** The manifest allows
+    `https://liquidity-ten-eosin.vercel.app/*`, `http://127.0.0.1:3000/*`, and
+    `http://localhost:3000/*`. It does not request `<all_urls>`. `activeTab` and `scripting` run
+    after a click. `storage` holds the backend choice in `chrome.storage.local` and the capability,
+    reviewed draft, and click selection in `chrome.storage.session`. The local choice is not a
+    secret.
+
+93. **Purchase impact stays 501 until a later phase wires the evaluator.** The handler validates
+    `PurchaseImpactRequest` and then returns `NOT_IMPLEMENTED`. It does not call
+    `evaluateScenarioImpact` even if that export is present, because a mismatched call could be
+    shown as a forecast. The popup renders dollars only when the body matches
+    `purchaseImpactResultSchema`. Anything else, including 501, is an error sentence. The sentence
+    says no preview was invented.
+
+94. **Two extension indexes do not lead with the demo session.** `by_code_hash` and `by_token_hash`
+    look up a secret the caller presents before the session id is known.
+    `extensionRateHits.sessionId` is a hash bucket for the extension origin, not a demo session.
+    Other mutable rows still lead with `sessionId`. Pairing and disconnect append audit events and
+    do not bump `snapshotVersion`.
+
+95. **The unpacked extension id comes from the manifest public key.** The id is
+    `dbiapegagmglnolinhecelcjklpobnkj`. The private key is not in the repository. Rotating the key
+    changes the id and the `LIQUIDITY_EXTENSION_ORIGINS` entry. The public key is not a credential.
+
+96. **The extension origin allowlist fails closed.** Empty `LIQUIDITY_EXTENSION_ORIGINS` denies
+    every origin. An entry containing `*` is dropped. An entry must be `chrome-extension://` plus 32
+    characters from `a` to `p`. CORS echoes that origin only, with `Vary: Origin`, and never `*`.
+    The Convex `completeExtensionPairing` mutation checks the same origin shape and does not read
+    the env allowlist. A caller who already has the pairing code and can invoke that public mutation
+    directly can redeem it. The Next route is the allowlist boundary for this app. This change does
+    not run `npx convex deploy`. On a deployment that does not export the new functions, pairing
+    fails rather than pretending the code was accepted.
+
+97. **Click-to-select does not analyze, and reopening the popup does not either.** The injected
+    listener calls `preventDefault` so the click does not activate a buy button. It writes the
+    outcome to `chrome.storage.session` and does not write HTML into the page. The popup restores
+    that review with `pendingAnalyze` false and `result` null. Analyze runs only from the button.
+    Two failed or 501 impact calls do not append a transaction, a work item, or a balance change.
+
+98. **The extractor does not convert currency and does not guess between close prices.** A non-USD
+    amount, or USD mixed with another currency, produces no draft. Two different USD amounts whose
+    scores are within 20, and that are not a clear total, produce no draft. The person clicks one
+    price or types one. The contract rejects more than `25000000` cents.
+
+99. **Stylesheet-only hiding is not detected.** A price is skipped when the element or an ancestor
+    has the `hidden` attribute, `aria-hidden="true"`, or an inline `display: none` or
+    `visibility: hidden`. A class such as `sr-only` is not computed. Form controls are skipped
+    entirely. Their `.value` is not read, so a promo field, a card number, a CVV, or a password
+    cannot become the amount or the title. The person still reviews the amount before Analyze.
+
+100.  **Extension tests run inside `pnpm test`.** They use jsdom and the in-memory gateway. They are
+      not a live Chrome pass and not a provider pass. `pnpm ext:build` writes `extension/dist` and
+      does not run `next build`. The root `tsconfig.json` excludes `extension/` so the Next program
+      does not compile the popup. `pnpm typecheck` also runs `tsc -p extension`.
+
+101.  **The extension's scenario date is the UTC calendar day.** `intendedPurchaseOn` is
+      `Date.toISOString().slice(0, 10)`. It is not the laptop's local zone. The field stays a
+      `YYYY-MM-DD` scenario date.
+
 ## Scenario preview (X1a)
 
-87. **The experience addendum is stored verbatim.** `docs/ADDENDUM_EXPERIENCE_EXTENSION.md` is the
-    owner's second addendum, prettier-ignored like the plan. `docs/experience-gap-map.md` is the
-    preflight against this repo, not against the spec's hoped-for file names. Phases 3 through 6
-    (explainability, activity replay, the extension, purchase-impact HTTP) are other agents. This
-    work does not add `reasonCode`, `components/demo/explain`, `components/demo/activity`,
-    `app/api/activity`, `extension/`, or `app/api/extension`.
+102. **The experience addendum is stored verbatim.** `docs/ADDENDUM_EXPERIENCE_EXTENSION.md` is the
+     owner's second addendum, prettier-ignored like the plan. `docs/experience-gap-map.md` is the
+     preflight against this repo, not against the spec's hoped-for file names. Explainability and
+     activity replay remain other agents. This scenario-preview work does not add `reasonCode`,
+     `components/demo/explain`, `components/demo/activity`, or `app/api/activity`. The extension
+     folder and the 501 purchase-impact route are the extension phase (decisions 88–101) and are
+     left as that phase wrote them.
 
-88. **`evaluateScenarioImpact` is the shared dry-run, exported from `@/lib/finance`.** It wraps
-    `optimizeFunding`, `projectDailyBalances`, and `evaluateFeasibility`. It does not mutate its
-    arguments, read the clock, or write a plan. Plan `createdAt` is `{asOfDate}T00:00:00.000Z`. The
-    same inputs return the same JSON. `scenarioHash` covers the inputs and the two forecast hashes.
-    HTTP request ids are outside it. The wire types live in `lib/contracts/scenarioPreview.ts`.
-    `CONTRACT_SCHEMA_VERSION` stays `2026-10-24.1` because no stored document changed. The precise
-    rules are `docs/scenario-evaluator.md`.
+103. **`evaluateScenarioImpact` is the shared dry-run, exported from `@/lib/finance`.** It wraps
+     `optimizeFunding`, `projectDailyBalances`, and `evaluateFeasibility`. It does not mutate its
+     arguments, read the clock, or write a plan. Plan `createdAt` is `{asOfDate}T00:00:00.000Z`. The
+     same inputs return the same JSON. `scenarioHash` covers the inputs and the two forecast hashes.
+     HTTP request ids are outside it. The wire types live in `lib/contracts/scenarioPreview.ts`.
+     `CONTRACT_SCHEMA_VERSION` stays `2026-10-24.1` because no stored document changed. The precise
+     rules are `docs/scenario-evaluator.md`.
 
-89. **A 7- or 30-day chart slices a 60-day engine run.** `HorizonDays` stays `60 | 180`. Adding `7`
-    and `30` to that enum would be a stored-horizon change. `previewHorizonDays` only filters
-    returned rows. The inclusive slice of 30 days is 31 rows.
+104. **A 7- or 30-day chart slices a 60-day engine run.** `HorizonDays` stays `60 | 180`. Adding `7`
+     and `30` to that enum would be a stored-horizon change. `previewHorizonDays` only filters
+     returned rows. The inclusive slice of 30 days is 31 rows.
 
-90. **A credit-card purchase is not added to an issued statement, and it is not also a debit.** Cash
-    does not leave on the purchase date. The new repayment is one later `credit_card_statement`
-    obligation. When the close is already behind the purchase, or a statement obligation already
-    exists, the payable date is the card's `dueDate` plus 30 calendar days, verification
-    `estimated`, assumption `estimated-card-cycle-30-days`. A missing due date does not get an
-    invented one. A purchase on or before a known close, with no issued statement, uses that
-    statement's due date. Debit spend is one checking outflow on the purchase date (a future
-    `expense` transaction, or an as-of obligation because an as-of transaction is already inside the
-    opening balance). It does not change the card.
+105. **A credit-card purchase is not added to an issued statement, and it is not also a debit.**
+     Cash does not leave on the purchase date. The new repayment is one later
+     `credit_card_statement` obligation. When the close is already behind the purchase, or a
+     statement obligation already exists, the payable date is the card's `dueDate` plus 30 calendar
+     days, verification `estimated`, assumption `estimated-card-cycle-30-days`. A missing due date
+     does not get an invented one. A purchase on or before a known close, with no issued statement,
+     uses that statement's due date. Debit spend is one checking outflow on the purchase date (a
+     future `expense` transaction, or an as-of obligation because an as-of transaction is already
+     inside the opening balance). It does not change the card.
 
-91. **Known available credit is a field, not a guess.** Use `availableCreditCents` when present. If
-    it is absent and both limit and current balance exist, available credit is limit minus current
-    balance. Otherwise capacity is `unknown`, affordability is `insufficient_data`, and no limit is
-    invented. A purchase above known available credit is not applied, and the lanes match the
-    no-purchase preview. `borrowing_apr` changes only an account that already has an APR. No
-    hypothetical facility is created. `0.25` remains the recorded demo stress, not a lab slider
-    value.
+106. **Known available credit is a field, not a guess.** Use `availableCreditCents` when present. If
+     it is absent and both limit and current balance exist, available credit is limit minus current
+     balance. Otherwise capacity is `unknown`, affordability is `insufficient_data`, and no limit is
+     invented. A purchase above known available credit is not applied, and the lanes match the
+     no-purchase preview. `borrowing_apr` changes only an account that already has an APR. No
+     hypothetical facility is created. `0.25` remains the recorded demo stress, not a lab slider
+     value.
 
-92. **`POST /api/scenario-preview` is read-only and session scoped.** It requires the demo cookie,
-    checks `expectedSnapshotVersion`, echoes `clientNonce`, and does not call `storePlan` or
-    `injectScenario`. Recorded scenario events are applied before the evaluator, so a lab delay
-    stacks on a delay the session already stored. On a fresh Alex session, eight days still matches
-    the delayed oracle. `alex_lab` clamps the checking floor to $500–$3,000 and an expense or
-    purchase to $6,000 and reports the clamp. Stale versions are `409`. Invalid dates and negative
-    amounts are `400`. Thirty previews per session per 10 seconds is `429`.
+107. **`POST /api/scenario-preview` is read-only and session scoped.** It requires the demo cookie,
+     checks `expectedSnapshotVersion`, echoes `clientNonce`, and does not call `storePlan` or
+     `injectScenario`. Recorded scenario events are applied before the evaluator, so a lab delay
+     stacks on a delay the session already stored. On a fresh Alex session, eight days still matches
+     the delayed oracle. `alex_lab` clamps the checking floor to $500–$3,000 and an expense or
+     purchase to $6,000 and reports the clamp. Stale versions are `409`. Invalid dates and negative
+     amounts are `400`. Thirty previews per session per 10 seconds is `429`.
 
-93. **The optimized lane is omitted when the hypothetical plan is infeasible.** A conditional plan
-    is still returned and has to be described as conditional. There is no repaired lane without a
-    feasible plan. Baseline for an untouched Alex snapshot is the canonical `optimizeFunding`
-    forecast, including the $1,519 savings transfer. The $3,709 figure is that same engine after an
-    eight-day payroll move. Neither number is a constant in the evaluator.
+108. **The optimized lane is omitted when the hypothetical plan is infeasible.** A conditional plan
+     is still returned and has to be described as conditional. There is no repaired lane without a
+     feasible plan. Baseline for an untouched Alex snapshot is the canonical `optimizeFunding`
+     forecast, including the $1,519 savings transfer. The $3,709 figure is that same engine after an
+     eight-day payroll move. Neither number is a constant in the evaluator.
 
-94. **Chart account switching reads server fields only.** `selectForecastAccount` chooses
-    `checkingClosingCents` or `savingsClosingCents` and the matching floor. It does not project.
-    `shouldApplyPreviewResponse` discards a response whose nonce or snapshot version is stale. Both
-    helpers are presentation. They do not import the engine into a second money type.
+109. **Chart account switching reads server fields only.** `selectForecastAccount` chooses
+     `checkingClosingCents` or `savingsClosingCents` and the matching floor. It does not project.
+     `shouldApplyPreviewResponse` discards a response whose nonce or snapshot version is stale. Both
+     helpers are presentation. They do not import the engine into a second money type.
+
+110. **A purchase change carries `PurchaseDraft`, and `toPurchaseImpactResult` fills
+     `PurchaseImpactResult`.** The change is
+     `{ type: "purchase", purchase: PurchaseDraft, paymentMethod?, cardAccountId? }`.
+     `paymentMethod: "checking"` is the debit path. `credit_card` is the card path. An omitted
+     method does not move cash and sets affordability `insufficient_data` with rejection
+     `payment_method_required`. Draft fields that are not money (amount kind, tax and shipping,
+     confidence) become assumptions or warning codes. They do not change the cents.
+     `toPurchaseImpactResult(impact, requestId)` echoes the draft, copies the evaluator's cents, and
+     parses `purchaseImpactResultSchema`. Forecast rows above 120 are dropped from that payload with
+     warning `forecast_truncated`. `requestId` is not hashed. The function does not write and does
+     not read the clock. `POST /api/purchase-impact` stays `501` (decision 93) until a later phase
+     calls these two functions. This change does not edit `extension/` or `app/api/purchase-impact`.

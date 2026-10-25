@@ -144,6 +144,10 @@ export interface AutopilotModel {
     evidence?: string[];
     nextQuestion?: string;
     proposedCandidateId?: string;
+    /** Id to show. An engine id is not `proposedCandidateId`. */
+    recommendedCandidateId?: string;
+    /** `creao` is CREAO's id. `engine` is the app default. */
+    recommendationSource?: "engine" | "creao";
     warnings?: string[];
   };
   replanPulse: boolean;

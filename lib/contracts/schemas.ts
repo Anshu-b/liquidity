@@ -74,6 +74,24 @@ export {
 } from "@/lib/contracts/providers";
 export { apiErrorCodeSchema, apiErrorBodySchema } from "@/lib/contracts/errors";
 export {
+  purchaseAmountKindSchema,
+  extractionMethodSchema,
+  extractionConfidenceSchema,
+  purchaseLineSchema,
+  purchaseDraftSchema,
+  purchasePaymentMethodSchema,
+  purchaseImpactRequestSchema,
+  purchaseAffordabilitySchema,
+  purchaseAssumptionSchema,
+  purchaseCandidateSummarySchema,
+  purchaseImpactResultSchema,
+  extensionScopeSchema,
+  extensionPairStartResponseSchema,
+  extensionPairCompleteRequestSchema,
+  extensionPairCompleteResponseSchema,
+  extensionDisconnectResponseSchema,
+} from "@/lib/contracts/extension";
+export {
   assetRuleSchema,
   policyScopeSchema,
   assetInstrumentKindSchema,

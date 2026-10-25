@@ -64,19 +64,34 @@ minimum closing checking minus that lane's floor, in cents.
 
 ## Proposed changes
 
-| `type`           | Fields                                                                               | Effect                                                                                                                                        |
-| ---------------- | ------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------- |
-| `payroll_delay`  | `days` 0–14, optional `inflowId`                                                     | Adds calendar days to `expectedOn`. Does not set `verified` or `receivedOn`. `0` is a no-op. Omitted id moves the earliest unverified inflow. |
-| `checking_floor` | `checkingFloorCents`                                                                 | Replaces the floor for the hypothetical only.                                                                                                 |
-| `savings_floor`  | `savingsFloorCents`                                                                  | Same, for savings.                                                                                                                            |
-| `expense`        | `amountCents`, `dueOn`, optional `title`                                             | A checking debit. `0` adds nothing.                                                                                                           |
-| `market_stress`  | `dropRatio` `0` \| `0.1` \| `0.2` \| `0.3`                                           | Haircut for this draft. `0.25` is the recorded demo event, not a lab value.                                                                   |
-| `borrowing_apr`  | `annualRate` in `0..1`, optional `accountId`                                         | Changes APR only on an account that already has one. Otherwise warning `borrowing_apr_not_configured`. No facility is created.                |
-| `purchase`       | `amountCents`, `purchaseOn`, `method`, optional `cardAccountId`, optional `merchant` | Debit or credit card. One per call.                                                                                                           |
+| `type`           | Fields                                                                           | Effect                                                                                                                                        |
+| ---------------- | -------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| `payroll_delay`  | `days` 0–14, optional `inflowId`                                                 | Adds calendar days to `expectedOn`. Does not set `verified` or `receivedOn`. `0` is a no-op. Omitted id moves the earliest unverified inflow. |
+| `checking_floor` | `checkingFloorCents`                                                             | Replaces the floor for the hypothetical only.                                                                                                 |
+| `savings_floor`  | `savingsFloorCents`                                                              | Same, for savings.                                                                                                                            |
+| `expense`        | `amountCents`, `dueOn`, optional `title`                                         | A checking debit. `0` adds nothing.                                                                                                           |
+| `market_stress`  | `dropRatio` `0` \| `0.1` \| `0.2` \| `0.3`                                       | Haircut for this draft. `0.25` is the recorded demo event, not a lab value.                                                                   |
+| `borrowing_apr`  | `annualRate` in `0..1`, optional `accountId`                                     | Changes APR only on an account that already has one. Otherwise warning `borrowing_apr_not_configured`. No facility is created.                |
+| `purchase`       | `purchase` (`PurchaseDraft`), optional `paymentMethod`, optional `cardAccountId` | One reviewed draft per call. `checking` is a debit. `credit_card` is a card. An omitted method is not applied.                                |
 
 ## Purchase semantics
 
-Debit (`method: "debit"`):
+The purchase change carries a `PurchaseDraft` from `lib/contracts/extension.ts`. The cents are
+`purchase.amountCents`. The date is `purchase.intendedPurchaseOn`. The merchant is
+`purchase.merchant`. `paymentMethod: "checking"` is the debit path below.
+`paymentMethod: "credit_card"` is the card path. When `paymentMethod` is omitted, cash and the card
+do not change, affordability is `insufficient_data`, and the rejection is `payment_method_required`.
+
+`taxAndShippingIncluded` and `confidence` add assumptions and warning codes. They do not change the
+cents. An item price or a subtotal is not expanded into a checkout total.
+
+`toPurchaseImpactResult(impact, requestId)` copies that preview into `PurchaseImpactResult`.
+`requestId` is not hashed. Forecast arrays longer than 120 rows are cut, with warning
+`forecast_truncated`. The function parses `purchaseImpactResultSchema` and throws `invalid_scenario`
+when the preview has no purchase draft or the payload does not match. `POST /api/purchase-impact`
+stays `501` until a later phase calls these two functions. This module does not mount that route.
+
+Debit (`paymentMethod: "checking"`):
 
 - Checking loses `amountCents` on `purchaseOn`. `immediate.debitCashDeltaCents` is the negative of
   that amount.
@@ -86,7 +101,7 @@ Debit (`method: "debit"`):
   as-of date is already in the opening balance and would be ignored.
 - The cash leaves once.
 
-Credit card (`method: "credit_card"`):
+Credit card (`paymentMethod: "credit_card"`):
 
 - Checking does not move on the purchase date.
 - The issued `credit_card_statement` amounts are not increased. `existingStatementUnchanged` is

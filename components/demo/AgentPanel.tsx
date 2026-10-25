@@ -78,9 +78,7 @@ function RecoveryFields({ creao }: { creao: AutopilotModel["creao"] }) {
     creao.nextQuestion
       ? { label: "Next question", text: creao.nextQuestion, proposed: false }
       : null,
-    creao.proposedCandidateId
-      ? { label: "Proposed candidate", text: creao.proposedCandidateId, proposed: true }
-      : null,
+    pickRow(creao),
   ].filter((row) => row !== null);
   if (rows.length === 0 && !creao.warnings) {
     return (
@@ -121,4 +119,25 @@ function RecoveryFields({ creao }: { creao: AutopilotModel["creao"] }) {
       ))}
     </div>
   );
+}
+
+/**
+ * @param creao - Chip fields.
+ * @returns The labeled pick. An engine id is never titled as CREAO's.
+ * Side effects: none.
+ */
+function pickRow(
+  creao: AutopilotModel["creao"],
+): { label: string; text: string; proposed: boolean } | null {
+  if (creao.recommendationSource === "engine" && creao.recommendedCandidateId) {
+    return { label: "Engine pick", text: creao.recommendedCandidateId, proposed: false };
+  }
+  if (creao.recommendationSource === "creao") {
+    const id = creao.proposedCandidateId ?? creao.recommendedCandidateId;
+    if (id) return { label: "CREAO pick", text: id, proposed: true };
+  }
+  if (creao.proposedCandidateId && creao.recommendationSource !== "engine") {
+    return { label: "CREAO pick", text: creao.proposedCandidateId, proposed: true };
+  }
+  return null;
 }

@@ -1,0 +1,96 @@
+# Liquidity Everywhere
+
+Toolbar popup for a hypothetical purchase-impact preview. It does not check out, place an order, or
+move money. The website stays three pages. Pairing starts from **Connect Chrome extension** on
+`/demo`.
+
+## Install the unpacked extension
+
+From the repository root:
+
+```bash
+pnpm install
+pnpm ext:build
+```
+
+`pnpm ext:build` writes `extension/dist`. It does not run the Next.js build.
+
+1. Open `chrome://extensions`.
+2. Turn on Developer mode.
+3. Choose **Load unpacked** and select the `extension/dist` folder.
+4. Pin **Liquidity Everywhere**.
+
+Reload the unpacked extension after the next build.
+
+## Stable extension id
+
+`extension/manifest.json` includes a public `key`. Chrome derives the same unpacked id from that key
+on every machine:
+
+`dbiapegagmglnolinhecelcjklpobnkj`
+
+The private key is not in this repository. Replacing the `key` changes the id. Set the server
+allowlist to the origin, not to a secret:
+
+```bash
+LIQUIDITY_EXTENSION_ORIGINS=chrome-extension://dbiapegagmglnolinhecelcjklpobnkj
+```
+
+An empty allowlist denies every extension origin. A `*` entry is ignored. The value is not a
+credential and must not be committed with other real environment values. `.env.example` leaves it
+empty.
+
+## Backend
+
+The popup defaults to `https://liquidity-ten-eosin.vercel.app`. **This computer** calls
+`http://127.0.0.1:3000`. The manifest allows that production origin and port 3000 on `localhost` and
+`127.0.0.1` only. The choice is stored in `chrome.storage.local`. It is not a secret.
+
+For local pairing, run the site with the memory gateway and the allowlist:
+
+```bash
+LIQUIDITY_CONVEX_DRIVER=memory \
+LIQUIDITY_EXTENSION_ORIGINS=chrome-extension://dbiapegagmglnolinhecelcjklpobnkj \
+pnpm dev
+```
+
+Open `http://127.0.0.1:3000/demo`, choose **Connect Chrome extension**, and type the code into the
+popup within about five minutes. The code is single-use. The popup then holds a bearer token in
+`chrome.storage.session` for about one hour. That token can call purchase impact for that fictional
+workspace. It cannot call approve, reset, plan, or any other mutating route.
+
+Production pairing also needs the Convex functions in `convex/extension.ts` on the deployment the
+site uses. This package does not deploy them. Until they are pushed, the live pair route fails
+instead of inventing a code.
+
+## Permissions
+
+| Permission  | Why it is there                                                                        |
+| ----------- | -------------------------------------------------------------------------------------- |
+| `activeTab` | Read the tab the person invoked the popup on. Not every site, all the time.            |
+| `scripting` | Run the extractor or the one-click price selector after a click.                       |
+| `storage`   | Remember the backend choice, the capability, and the in-progress review.               |
+| Host access | Call only the Liquidity backend listed above. Shopping sites are not host permissions. |
+
+The extractor reads visible text and JSON-LD. It does not read input values, including card numbers,
+CVV, or passwords. It does not send the page to a model.
+
+## Using the popup
+
+1. Pair with a code from `/demo`.
+2. Open a product or cart page and click the toolbar icon.
+3. Review the merchant, title, and USD amount. Edit them, choose **Select a price**, or type the
+   amount.
+4. Click **Analyze impact**.
+
+The screen always shows: **Hypothetical preview — no money moved or purchase placed.**
+
+Analyze calls `POST /api/purchase-impact`. This build returns `501` until a later change wires the
+scenario evaluator. The popup shows that error. It does not fill in a sample forecast. Closing the
+popup and opening it again restores the review and does not send another analysis.
+
+## What is not in the client
+
+No API keys, no demo cookie, and no Convex deploy key. The demo cookie is HttpOnly on the website.
+The extension sees only the pairing code the person types and the bearer token the complete route
+returns once.

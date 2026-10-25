@@ -9,11 +9,17 @@ import {
   annualRate,
   cents,
   isoDate,
+  purchaseImpactResultSchema,
   scenarioImpactSchema,
   type ProposedChange,
 } from "@/lib/contracts";
 import { alexPersona } from "@/lib/demo/personas";
-import { evaluateScenarioImpact, FinanceError, type ScenarioSnapshot } from "@/lib/finance";
+import {
+  evaluateScenarioImpact,
+  FinanceError,
+  toPurchaseImpactResult,
+  type ScenarioSnapshot,
+} from "@/lib/finance";
 import { decide, delayInflow } from "@/tests/unit/support";
 
 function alexSnapshot(): ScenarioSnapshot {
@@ -33,6 +39,29 @@ function alexSnapshot(): ScenarioSnapshot {
 
 function preview(changes: ProposedChange[] = [], snapshot: ScenarioSnapshot = alexSnapshot()) {
   return evaluateScenarioImpact(snapshot, changes, alexPersona.policy, alexPersona.asOfDate);
+}
+
+function buy(
+  amountCents: number,
+  purchaseOn: ReturnType<typeof isoDate>,
+  paymentMethod?: "checking" | "credit_card",
+  merchant = "Corner store",
+): Extract<ProposedChange, { type: "purchase" }> {
+  return {
+    type: "purchase",
+    ...(paymentMethod ? { paymentMethod } : {}),
+    purchase: {
+      merchant,
+      siteOrigin: "https://example.com",
+      amountCents,
+      currency: "USD",
+      amountKind: "user_entered",
+      taxAndShippingIncluded: true,
+      extractionMethod: "manual",
+      confidence: "high",
+      intendedPurchaseOn: purchaseOn,
+    },
+  };
 }
 
 function savingsRaised(actions: readonly { kind: string; amountCents: number }[]): number {
@@ -163,15 +192,7 @@ describe("T18 card purchase after statement close", () => {
       ),
     };
     const impact = preview(
-      [
-        {
-          type: "purchase",
-          amountCents: 25_000,
-          purchaseOn: isoDate("2026-10-28"),
-          method: "credit_card",
-          merchant: "Corner store",
-        },
-      ],
+      [buy(25_000, isoDate("2026-10-28"), "credit_card", "Corner store")],
       snapshot,
     );
     expect(impact.purchase?.applied).toBe(true);
@@ -192,12 +213,7 @@ describe("T19 card available credit", () => {
         account.id === "alex-card" ? { ...account, availableCreditCents: cents(1_000) } : account,
       ),
     };
-    const purchase: ProposedChange = {
-      type: "purchase",
-      amountCents: 25_000,
-      purchaseOn: isoDate("2026-10-28"),
-      method: "credit_card",
-    };
+    const purchase = buy(25_000, isoDate("2026-10-28"), "credit_card");
     const denied = preview([purchase], snapshot);
     const clean = preview([], snapshot);
     expect(denied.purchase?.applied).toBe(false);
@@ -227,14 +243,8 @@ describe("T20 debit versus credit", () => {
     const on = isoDate("2026-10-28");
     const amount = 20_000;
     const base = preview([], snapshot);
-    const debit = preview(
-      [{ type: "purchase", amountCents: amount, purchaseOn: on, method: "debit" }],
-      snapshot,
-    );
-    const credit = preview(
-      [{ type: "purchase", amountCents: amount, purchaseOn: on, method: "credit_card" }],
-      snapshot,
-    );
+    const debit = preview([buy(amount, on, "checking")], snapshot);
+    const credit = preview([buy(amount, on, "credit_card")], snapshot);
     const debitDelta = delta(debit, base);
     const creditDelta = delta(credit, base);
     const purchaseIndex = base.lanes.disrupted.findIndex((day) => day.date === on);
@@ -272,8 +282,8 @@ describe("scenario rejections", () => {
   it("rejects a second purchase, a bad date, and an unconfigured facility invention", () => {
     expect(() =>
       preview([
-        { type: "purchase", amountCents: 100, purchaseOn: isoDate("2026-10-28"), method: "debit" },
-        { type: "purchase", amountCents: 100, purchaseOn: isoDate("2026-10-29"), method: "debit" },
+        buy(100, isoDate("2026-10-28"), "checking"),
+        buy(100, isoDate("2026-10-29"), "checking"),
       ]),
     ).toThrow(FinanceError);
     expect(() =>
@@ -288,6 +298,50 @@ describe("scenario rejections", () => {
         (action) => !action.kind.startsWith("hypothetical_"),
       ),
     ).toBe(true);
+  });
+});
+
+describe("purchase impact result", () => {
+  it("echoes the PurchaseDraft and the checking cash delta", () => {
+    const change = buy(20_000, isoDate("2026-10-28"), "checking");
+    const impact = preview([change]);
+    const result = toPurchaseImpactResult(impact, "req-purchase-1");
+    expect(purchaseImpactResultSchema.parse(result)).toBeTruthy();
+    expect(result.purchase).toEqual(change.purchase);
+    expect(result.requestId).toBe("req-purchase-1");
+    expect(result.workspaceVersion).toBe(impact.snapshotVersion);
+    expect(result.immediate.debitCashDeltaCents).toBe(-20_000);
+    expect(result.immediate.cardAvailableCreditDeltaCents).toBeUndefined();
+    expect(result.affordability).toBe(impact.purchase?.affordability);
+    expect(result.candidateSummaries[0]?.reasonCode).toBeUndefined();
+    expect(result.withPurchaseForecast.length).toBeLessThanOrEqual(120);
+    expect(JSON.stringify(toPurchaseImpactResult(impact, "req-purchase-1"))).toBe(
+      JSON.stringify(result),
+    );
+  });
+
+  it("leaves cash unchanged when the payment method is omitted", () => {
+    const open = preview([buy(20_000, isoDate("2026-10-28"))]);
+    const clean = preview([]);
+    expect(open.purchase?.applied).toBe(false);
+    expect(open.purchase?.affordability).toBe("insufficient_data");
+    expect(open.purchase?.rejectionReasons).toContain("payment_method_required");
+    expect(open.lanes.disrupted.map((day) => day.checkingClosingCents)).toEqual(
+      clean.lanes.disrupted.map((day) => day.checkingClosingCents),
+    );
+    const result = toPurchaseImpactResult(open, "req-purchase-2");
+    expect(result.immediate.debitCashDeltaCents).toBeUndefined();
+    expect(result.warningCodes).toContain("payment_method_required");
+  });
+
+  it("truncates a 180-day forecast to the extension limit", () => {
+    const snapshot: ScenarioSnapshot = { ...alexSnapshot(), horizonDays: 180 };
+    const impact = preview([buy(20_000, isoDate("2026-10-28"), "checking")], snapshot);
+    expect(impact.lanes.disrupted.length).toBeGreaterThan(120);
+    const result = toPurchaseImpactResult(impact, "req-purchase-3");
+    expect(result.baselineForecast).toHaveLength(120);
+    expect(result.withPurchaseForecast).toHaveLength(120);
+    expect(result.warningCodes).toContain("forecast_truncated");
   });
 });
 

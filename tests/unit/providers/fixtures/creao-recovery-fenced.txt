@@ -1,0 +1,10 @@
+```json
+{
+  "failureCause": "Payroll was delayed.",
+  "comparison": "Waiting keeps the due date missed.",
+  "proposal": "Ask the engine to recompute the approved savings candidate.",
+  "evidence": ["payroll-delayed"],
+  "nextQuestion": "Should the engine recompute candidate cand-1?",
+  "proposedCandidateId": "cand-1"
+}
+```

@@ -24,5 +24,6 @@ export * from "@/lib/contracts/audit";
 export * from "@/lib/contracts/providers";
 export * from "@/lib/contracts/errors";
 export * from "@/lib/contracts/assetPolicies";
+export * from "@/lib/contracts/extension";
 export * from "@/lib/contracts/scenarioPreview";
 export * from "@/lib/contracts/api";

@@ -12,6 +12,7 @@ import { horizonDaysSchema, verificationSchema } from "@/lib/contracts/enums";
 import { centsSchema } from "@/lib/contracts/money";
 import { annualRateSchema } from "@/lib/contracts/money";
 import { idSchema } from "@/lib/contracts/common";
+import { purchaseDraftSchema, purchasePaymentMethodSchema } from "@/lib/contracts/extension";
 import {
   dailyForecastSchema,
   excludedInstrumentSchema,
@@ -82,11 +83,14 @@ export const proposedChangeSchema = z.discriminatedUnion("type", [
   z
     .object({
       type: z.literal("purchase"),
-      amountCents: z.number().int().positive().max(10_000_000),
-      purchaseOn: isoDateSchema,
-      method: z.union([z.literal("debit"), z.literal("credit_card")]),
+      /** Reviewed extension draft. Cents, USD, and the scenario date live here. */
+      purchase: purchaseDraftSchema,
+      /**
+       * `checking` leaves cash on `intendedPurchaseOn`.
+       * `credit_card` does not. Omitted means the method is unknown and the purchase is not applied.
+       */
+      paymentMethod: purchasePaymentMethodSchema.optional(),
       cardAccountId: idSchema.optional(),
-      merchant: z.string().min(1).max(80).optional(),
     })
     .strict(),
 ]);
@@ -131,7 +135,7 @@ export type ScenarioMarker = z.infer<typeof scenarioMarkerSchema>;
 /** Card or debit timing for one purchase change. Cash figures are cents. */
 export const purchaseEffectSchema = z
   .object({
-    method: z.enum(["debit", "credit_card"]),
+    method: z.enum(["debit", "credit_card", "unspecified"]),
     /** False when the method was rejected. The lanes then omit that purchase. */
     applied: z.boolean(),
     affordability: z.enum(["covered", "tradeoffs", "not_safely_funded", "insufficient_data"]),
