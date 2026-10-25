@@ -35,7 +35,11 @@ import {
 } from "@/lib/contracts/funding";
 import { workItemSchema } from "@/lib/contracts/work";
 import { auditEventSchema } from "@/lib/contracts/audit";
-import { providerHealthSchema } from "@/lib/contracts/providers";
+import {
+  providerHealthSchema,
+  recommendationSourceSchema,
+  refineRecoveryRecommendation,
+} from "@/lib/contracts/providers";
 import { assetPolicyDraftResponseSchema, assetPolicySchema } from "@/lib/contracts/assetPolicies";
 
 const requestIdSchema = z.string().min(8).max(200);
@@ -325,7 +329,15 @@ export const recoveryStatusResponseSchema = z
     evidence: z.array(z.string().min(1)).optional(),
     /** Recovery Investigator field. Omitted until a proposal is parsed. */
     nextQuestion: z.string().min(1).optional(),
+    /** CREAO's approved id. Absent when CREAO sent null or an id that was dropped. */
     proposedCandidateId: idSchema.optional(),
+    /**
+     * Id the panel shows. The engine's top approved candidate when CREAO did not
+     * name one. Never copied into `proposedCandidateId`.
+     */
+    recommendedCandidateId: idSchema.optional(),
+    /** `creao` or `engine`. Set only together with `recommendedCandidateId`. */
+    recommendationSource: recommendationSourceSchema.optional(),
     /** Set when a returned candidate id was dropped because it was not approved. */
     warnings: z.array(z.string().min(1)).max(8).optional(),
     evidenceRefs: z.array(z.string()),
@@ -333,7 +345,8 @@ export const recoveryStatusResponseSchema = z
     provenance: responseProvenanceSchema.optional(),
     fallbackReason: z.string().min(1).optional(),
   })
-  .strict();
+  .strict()
+  .superRefine(refineRecoveryRecommendation);
 
 /** See `recoveryStatusResponseSchema`. */
 export type RecoveryStatusResponse = z.infer<typeof recoveryStatusResponseSchema>;
@@ -357,10 +370,15 @@ export const storedRecoveryResultSchema = z
     evidence: z.array(z.string().min(1)).optional(),
     nextQuestion: z.string().min(1).optional(),
     proposedCandidateId: idSchema.optional(),
+    /** App-side id to show. `engine` is not CREAO's `proposedCandidateId`. */
+    recommendedCandidateId: idSchema.optional(),
+    /** `creao` when the recommended id is CREAO's. `engine` when the app filled it. */
+    recommendationSource: recommendationSourceSchema.optional(),
     warnings: z.array(z.string().min(1)).max(8).optional(),
     fallbackReason: z.string().min(1).optional(),
   })
-  .strict();
+  .strict()
+  .superRefine(refineRecoveryRecommendation);
 
 /** See `storedRecoveryResultSchema`. */
 export type StoredRecoveryResult = z.infer<typeof storedRecoveryResultSchema>;

@@ -1,0 +1,8 @@
+{
+  "failureCause": "Payroll was delayed.",
+  "comparison": "Waiting keeps the due date missed.",
+  "proposal": "Ask the engine to recompute the approved savings candidate.",
+  "evidence": ["payroll-delayed"],
+  "nextQuestion": "Which approved candidate should the engine recompute?",
+  "proposedCandidateId": null
+}

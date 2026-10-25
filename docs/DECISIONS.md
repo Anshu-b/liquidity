@@ -574,3 +574,23 @@ arithmetic is in `lib/finance/README.md`. No contract type was added.
     `next build --webpack`. The live host is a Vercel CLI deploy pointed at the Convex dev
     deployment. It does not run `npx convex deploy`. Decision 55's background loop remains, and it
     is no longer the only writer.
+
+87. **CREAO recovery artifacts are any JSON file, and a null candidate is not an engine id.** On a
+    completed run every JSON artifact counts, by content type or by a `.json` extension. The name
+    and title only order that list. Matching is case-insensitive, and hyphen, underscore, and space
+    are the same character. Names containing `liquidity`, `recovery`, `investigat`, or the work item
+    id come first. At most five artifacts are downloaded. The first body that parses and matches the
+    six-field schema is the proposal. A code fence, or a nest under `result`, `output`, or
+    `response`, is unwrapped. `result.text` is still not logged or stored; it is only parsed for
+    that object. A redirect to S3 is still followed with no `Authorization` header. A completed run
+    with no JSON artifact yet stays `running` for five polls, as in decision 79. A downloaded JSON
+    body that is not a proposal, and whose `result.text` is not one either, is still an immediate
+    fixture. Decision 86's cold read still uses the stored `externalReference`, `after()`, and one
+    status poll. `proposedCandidateId` stays CREAO's value when it is in `approvedCandidateIds`.
+    When CREAO sends null, omits the id, or names an id that decision 80 drops, and that list is not
+    empty, `recommendedCandidateId` is the first approved id. That list is the engine's ranking,
+    winner first. `recommendationSource` is `creao` or `engine`. The engine id is not written into
+    `proposedCandidateId`. The recovery panel says "CREAO pick" or "Engine pick". The strategy card
+    highlight from decision 85 still uses CREAO's `proposedCandidateId` only. The thinking trail and
+    stagger stay. `CONTRACT_SCHEMA_VERSION` stays `2026-10-24.1` because the fields are optional.
+    The stored recovery row keeps the pair so a later read does not have to call CREAO again.
