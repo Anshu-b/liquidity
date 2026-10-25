@@ -10,7 +10,7 @@
  * A money slot with `amountCents: null` is unpublished. Components say so.
  * They do not substitute a designer estimate.
  */
-import type { DemoPersonaId, ProviderHealth } from "@/lib/contracts";
+import type { DemoPersonaId, ProviderHealth, StrategyComparison } from "@/lib/contracts";
 import type { DemoSection } from "@/components/demo/state/types";
 
 /** Where a published cent figure came from. */
@@ -147,6 +147,10 @@ export interface AutopilotModel {
     warnings?: string[];
   };
   replanPulse: boolean;
+  /** Engine comparison. Absent on the fixture screen. */
+  explanation?: StrategyComparison;
+  /** Lets the panel ask Claude to rephrase facts. Absent when no plan is loaded. */
+  explainContext?: { snapshotVersion: number; planId: string };
 }
 
 export interface AssetCardModel {
@@ -202,6 +206,9 @@ export interface CapitalModel {
   askPromptId: string;
   /** Present on the live Capital Studio. The fixture fallback omits it. */
   guardrails?: GuardrailModel;
+  /** Engine comparison for the funding candidates. Absent on the fixture screen. */
+  explanation?: StrategyComparison;
+  explainContext?: { snapshotVersion: number; planId: string };
 }
 
 /** One confirmed restriction, already scoped to this session. */
@@ -319,6 +326,8 @@ export interface DemoScreenModel {
   horizonLabel: string;
   fictional: true;
   snapshotVersion: number;
+  /** When true, Activity polls `GET /api/activity`. The fixture screen omits it. */
+  activityFeed?: boolean;
   section: DemoSection;
   providers: ProviderHealth[];
   navCounts: { autopilot: number; capital: number; activity: number; ask: number };

@@ -81,6 +81,11 @@ export { estimatePropertyValue } from "@/lib/finance/valuation";
 export type { Valuation } from "@/lib/finance/valuation";
 export { explanationFacts } from "@/lib/finance/explain";
 export type { ExplanationContext } from "@/lib/finance/explain";
+export {
+  compareStrategyCandidates,
+  explainBlockedSales,
+  explainLiquidationRanking,
+} from "@/lib/finance/strategyComparison";
 export { buildBaseline } from "@/lib/finance/baselines";
 export { assessSafeToSpend } from "@/lib/finance/safeSpend";
 export type { SafeToSpendAssessment } from "@/lib/finance/safeSpend";

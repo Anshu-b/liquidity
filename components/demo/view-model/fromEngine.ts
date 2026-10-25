@@ -205,6 +205,7 @@ export function buildLiveScreenModel(input: LiveScreenInput): DemoScreenModel {
       chrome.personaId === "jordan" && input.jordan
         ? input.jordan.snapshot.snapshotVersion
         : alex.snapshot.snapshotVersion,
+    activityFeed: true,
     section: chrome.section,
     providers: input.providers,
     navCounts: {
@@ -371,6 +372,8 @@ function buildAutopilot(input: LiveScreenInput): AutopilotModel {
     },
     creao: recoveryCreao(delayed, input.recovery),
     replanPulse: chrome.replanPulse,
+    ...(alex.plan.comparison ? { explanation: alex.plan.comparison } : {}),
+    explainContext: { snapshotVersion: alex.snapshot.snapshotVersion, planId: plan.id },
   };
 }
 
@@ -463,6 +466,11 @@ function buildCapital(input: LiveScreenInput): CapitalModel {
     },
     askPromptId: "line",
     guardrails: guardrailModel(bundle.snapshot, input.chrome),
+    ...(bundle.plan.comparison ? { explanation: bundle.plan.comparison } : {}),
+    explainContext: {
+      snapshotVersion: bundle.snapshot.snapshotVersion,
+      planId: plan.id,
+    },
   };
 }
 

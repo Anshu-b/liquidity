@@ -9,6 +9,7 @@ import { PortfolioGuardrails } from "@/components/demo/PortfolioGuardrails";
 import { MoneyFigure } from "@/components/demo/MoneyFigure";
 import { CountUpMoney } from "@/components/motion";
 import { StrategyComparison } from "@/components/demo/StrategyComparison";
+import { StrategyExplanation } from "@/components/demo/explain";
 import { ValuationBadge } from "@/components/demo/ValuationBadge";
 import { eyebrowClass, panelClass } from "@/components/demo/chrome";
 import type { DemoAction } from "@/components/demo/state/types";
@@ -123,6 +124,9 @@ export function CapitalStudioSection({
           </form>
         </header>
         <StrategyComparison strategies={capital.strategies} heading="Ways to fund the need" />
+        {capital.explanation ? (
+          <StrategyExplanation comparison={capital.explanation} context={capital.explainContext} />
+        ) : null}
         {capital.guardrails ? (
           <PortfolioGuardrails guardrails={capital.guardrails} dispatch={dispatch} />
         ) : null}

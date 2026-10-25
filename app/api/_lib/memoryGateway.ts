@@ -9,6 +9,7 @@
 import { defineTestApp } from "convex-test";
 import schema from "@/convex/schema";
 import * as actions from "@/convex/actions";
+import * as activity from "@/convex/activity";
 import * as assetPolicies from "@/convex/assetPolicies";
 import * as audit from "@/convex/audit";
 import * as personas from "@/convex/personas";
@@ -19,6 +20,7 @@ import * as sessions from "@/convex/sessions";
 import * as workspace from "@/convex/workspace";
 import type { AuditEvent, DemoPersonaId, FundingAction } from "@/lib/contracts";
 import {
+  activitySourcesSchema,
   assetPolicyDraftSchema,
   assetPolicySchema,
   auditEventSchema,
@@ -31,6 +33,7 @@ import { parseGatewayWorkspace } from "@/app/api/_lib/parseWorkspace";
 
 const { api, createTest } = defineTestApp({ schema }).defineModules({
   actions,
+  activity,
   assetPolicies,
   audit,
   personas,
@@ -172,6 +175,15 @@ function bindMemory(client: TestClient): ConvexGateway {
           events: auditEventSchema.array().parse(parsed.events) as AuditEvent[],
           chainIntact: parsed.chainIntact,
         };
+      } catch (error) {
+        rethrowGateway(error);
+      }
+    },
+
+    async listActivitySources(session) {
+      try {
+        const raw: unknown = await client.query(api.activity.listActivitySources, session);
+        return activitySourcesSchema.parse(raw);
       } catch (error) {
         rethrowGateway(error);
       }
