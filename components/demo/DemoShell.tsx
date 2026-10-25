@@ -140,7 +140,7 @@ export function DemoShell({
             </li>
           ))}
         </ul>
-        <div className="flex-1 px-4 py-5 pb-28 sm:px-6 lg:px-8">{children}</div>
+        <div className="demo-stage flex-1 px-4 py-5 pb-28 sm:px-6 lg:px-8">{children}</div>
       </div>
     </div>
   );

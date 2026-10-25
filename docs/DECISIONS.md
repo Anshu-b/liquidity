@@ -525,3 +525,30 @@ arithmetic is in `lib/finance/README.md`. No contract type was added.
     The screen shows "Not verified" until the call succeeds and "Connected" only when
     `liveCallVerified` is true. Decision 47's "stays degraded until explain" is superseded for the
     configured-key case. A missing key stays `not_configured`.
+
+## Guardrail and liquidation UI (A4)
+
+83. **The presenter path stays nine steps.** Protected assets, the confirmation card, the sale
+    comparison, and the holding badge stay inside Capital Studio. `/demo?presenter=1` still opens on
+    Alex. The Jordan beat in `docs/DEMO_SCRIPT.md` names the panels; the bar does not gain a click,
+    so the spoken path stays inside two minutes. Provenance badges say fixture or live in words. A
+    missing provenance is shown as fixture and is never called a live quote. Policy and sale codes
+    render as sentences from `components/demo/policyCopy.ts`. Ask’s explanation rewrite, the
+    `/how-built` technical description, an owner review, and three continuous Playwright runs are
+    outside this change.
+
+84. **Motion is presentation and stays off the presenter click path.** Count-up, stagger, the replan
+    morph, the thinking trail, the live-provider pulse, the approval flash, and the blocked leg
+    shake live in `components/motion`. They do not change `optimizeFunding`, a policy, or a sale.
+    The first paint shows the engine figure. A later change counts for 680ms.
+    `prefers-reduced-motion` snaps to the final value and skips shake, stagger, and confetti.
+    Provider pills pulse only when provenance is live and the call is verified. Fixture pills stay
+    still. The nine presenter steps are unchanged. `docs/MOTION.md` lists each piece and where it is
+    used.
+
+85. **The recovery panel keeps the six fields and reveals them.** `failureCause`, `comparison`,
+    `proposal`, `evidence`, `nextQuestion`, and `proposedCandidateId` still come from the recovery
+    read. While they are absent and the chip is pending, the panel shows a thinking trail and does
+    not claim that no request was sent. When the fields arrive they stagger in. The proposed
+    candidate row is marked in words, and the strategy card with that plan id gets the same label.
+    The highlight does not approve the plan or submit an order.

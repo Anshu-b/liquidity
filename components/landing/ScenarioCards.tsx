@@ -39,7 +39,7 @@ export function ScenarioCards({ facts }: { facts: ScenarioFacts }) {
         Built for the month, and for the big move.
       </h2>
       <div className="mt-8 grid gap-4 lg:grid-cols-2">
-        <article className="rounded-2xl border border-line bg-surface p-6">
+        <article className="glass-card hero-rise rounded-2xl border border-line p-6">
           <p className="font-mono text-[11px] uppercase tracking-[0.14em] text-forest">Autopilot</p>
           <h3 className="mt-3 text-2xl font-semibold tracking-tight text-ink">
             Month-to-month autopilot
@@ -53,7 +53,10 @@ export function ScenarioCards({ facts }: { facts: ScenarioFacts }) {
             {formatUsd(cents(facts.onTimeCents))} → {formatUsd(cents(facts.delayedCents))}
           </p>
         </article>
-        <article className="rounded-2xl border border-line bg-surface p-6">
+        <article
+          className="glass-card hero-rise rounded-2xl border border-line p-6"
+          style={{ animationDelay: "80ms" }}
+        >
           <p className="font-mono text-[11px] uppercase tracking-[0.14em] text-forest">
             Capital Studio
           </p>
