@@ -3,6 +3,7 @@
  * Demo chrome. Sidebar on a wide screen, scrolling tabs on a narrow one.
  */
 import { Logo } from "@/components/brand/Logo";
+import { ExtensionConnect } from "@/components/demo/ExtensionConnect";
 import { IntegrationStatus } from "@/components/demo/IntegrationStatus";
 import { PersonaSwitch } from "@/components/demo/PersonaSwitch";
 import { ScenarioToolbar } from "@/components/demo/ScenarioToolbar";
@@ -106,6 +107,7 @@ export function DemoShell({
             >
               {provenanceLabel(model.providers)}
             </span>
+            <ExtensionConnect />
             <PersonaSwitch
               personaId={model.personaId}
               onSelect={(personaId) => dispatch({ type: "set-persona", personaId })}

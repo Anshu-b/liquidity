@@ -1,0 +1,27 @@
+{
+  "manifest_version": 3,
+  "name": "Liquidity Everywhere",
+  "version": "0.1.0",
+  "description": "Hypothetical purchase-impact preview for a fictional Liquidity workspace. No checkout and no money movement.",
+  "action": {
+    "default_title": "Liquidity purchase preview",
+    "default_popup": "popup.html",
+    "default_icon": {
+      "16": "icons/16.png",
+      "32": "icons/32.png"
+    }
+  },
+  "icons": {
+    "16": "icons/16.png",
+    "32": "icons/32.png",
+    "48": "icons/48.png",
+    "128": "icons/128.png"
+  },
+  "permissions": ["activeTab", "scripting", "storage"],
+  "host_permissions": [
+    "https://liquidity-ten-eosin.vercel.app/*",
+    "http://127.0.0.1:3000/*",
+    "http://localhost:3000/*"
+  ],
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA/LWq9YTozDWXl8IEjUeZwXPhESzfFiDFG+YkiHQRazvM6WXewRJRNtMaVINXD08eROuY2AT3k52thiO34o+2wf5mS8UhEc6dD2qYUgCEwAtTj05em+NC8VA/Ta+FwL0Q4MPeJV9FSIOjOIDtT0DcZN34ZL1Of1B05JZiwe52dTRJ5Lqc1vzl6H8R1tzLtvKejclNrQBR5lD2K0DHkSDOLy9RJcvJGPlIQQiussI4XlVovHs80K5/q/FYdY58VcDmnqEkdyO2UjE5eSH4CUyWKN6WjzFYvaSbu1Bq3yJlOYMF7LLu1VSBZRtBl5/CXQSMOD6mzvLzZf0GkxpLxl9s7wIDAQAB"
+}

@@ -608,3 +608,80 @@ arithmetic is in `lib/finance/README.md`. No contract type was added.
 89. **`NOT_IMPLEMENTED` is HTTP 501 and is not retryable.** Purchase impact uses it when the shared
     scenario evaluator is not wired. The body is the normal error envelope. The handler must not
     substitute a `PurchaseImpactResult`. `apiErrorBody` does not mark this code retryable.
+
+## Extension shell and pairing
+
+90. **Pairing codes last five minutes and capabilities last one hour.** A code is eight characters
+    from an alphabet without `I`, `O`, `0`, or `1`, shown as `XXXX-XXXX`. It is single-use. The
+    capability scope is the literal `purchase_impact` for the demo session that minted the code.
+    Convex stores SHA-256 of the code and of the bearer token. The plaintext is returned once and is
+    not written to the audit log. A replay, an expired code, and an unknown code share the message
+    "Pairing code is not valid." A revoked or expired capability shares "Extension capability is not
+    valid." One session may mint five codes per ten minutes. One extension origin may attempt eight
+    exchanges per ten minutes. The denied exchange is counted.
+
+91. **An `Authorization: Bearer` header is 403 on every existing route.** The check runs before the
+    demo cookie is read and before any mutation, including `POST /api/demo/reset`, so the token
+    cannot discard in-memory sessions. The token is not looked up on those routes and is not copied
+    into the error. `POST /api/purchase-impact` accepts the cookie or a bearer token, and a bearer
+    token does not fall through to the cookie. `POST /api/extension/pair/start` rejects a bearer so
+    the extension cannot mint codes for itself.
+
+92. **Host permissions are the demo origin and the local Next server.** The manifest allows
+    `https://liquidity-ten-eosin.vercel.app/*`, `http://127.0.0.1:3000/*`, and
+    `http://localhost:3000/*`. It does not request `<all_urls>`. `activeTab` and `scripting` run
+    after a click. `storage` holds the backend choice in `chrome.storage.local` and the capability,
+    reviewed draft, and click selection in `chrome.storage.session`. The local choice is not a
+    secret.
+
+93. **Purchase impact stays 501 until a later phase wires the evaluator.** The handler validates
+    `PurchaseImpactRequest` and then returns `NOT_IMPLEMENTED`. It does not call
+    `evaluateScenarioImpact` even if that export is present, because a mismatched call could be
+    shown as a forecast. The popup renders dollars only when the body matches
+    `purchaseImpactResultSchema`. Anything else, including 501, is an error sentence. The sentence
+    says no preview was invented.
+
+94. **Two extension indexes do not lead with the demo session.** `by_code_hash` and `by_token_hash`
+    look up a secret the caller presents before the session id is known.
+    `extensionRateHits.sessionId` is a hash bucket for the extension origin, not a demo session.
+    Other mutable rows still lead with `sessionId`. Pairing and disconnect append audit events and
+    do not bump `snapshotVersion`.
+
+95. **The unpacked extension id comes from the manifest public key.** The id is
+    `dbiapegagmglnolinhecelcjklpobnkj`. The private key is not in the repository. Rotating the key
+    changes the id and the `LIQUIDITY_EXTENSION_ORIGINS` entry. The public key is not a credential.
+
+96. **The extension origin allowlist fails closed.** Empty `LIQUIDITY_EXTENSION_ORIGINS` denies
+    every origin. An entry containing `*` is dropped. An entry must be `chrome-extension://` plus 32
+    characters from `a` to `p`. CORS echoes that origin only, with `Vary: Origin`, and never `*`.
+    The Convex `completeExtensionPairing` mutation checks the same origin shape and does not read
+    the env allowlist. A caller who already has the pairing code and can invoke that public mutation
+    directly can redeem it. The Next route is the allowlist boundary for this app. This change does
+    not run `npx convex deploy`. On a deployment that does not export the new functions, pairing
+    fails rather than pretending the code was accepted.
+
+97. **Click-to-select does not analyze, and reopening the popup does not either.** The injected
+    listener calls `preventDefault` so the click does not activate a buy button. It writes the
+    outcome to `chrome.storage.session` and does not write HTML into the page. The popup restores
+    that review with `pendingAnalyze` false and `result` null. Analyze runs only from the button.
+    Two failed or 501 impact calls do not append a transaction, a work item, or a balance change.
+
+98. **The extractor does not convert currency and does not guess between close prices.** A non-USD
+    amount, or USD mixed with another currency, produces no draft. Two different USD amounts whose
+    scores are within 20, and that are not a clear total, produce no draft. The person clicks one
+    price or types one. The contract rejects more than `25000000` cents.
+
+99. **Stylesheet-only hiding is not detected.** A price is skipped when the element or an ancestor
+    has the `hidden` attribute, `aria-hidden="true"`, or an inline `display: none` or
+    `visibility: hidden`. A class such as `sr-only` is not computed. Form controls are skipped
+    entirely. Their `.value` is not read, so a promo field, a card number, a CVV, or a password
+    cannot become the amount or the title. The person still reviews the amount before Analyze.
+
+100.  **Extension tests run inside `pnpm test`.** They use jsdom and the in-memory gateway. They are
+      not a live Chrome pass and not a provider pass. `pnpm ext:build` writes `extension/dist` and
+      does not run `next build`. The root `tsconfig.json` excludes `extension/` so the Next program
+      does not compile the popup. `pnpm typecheck` also runs `tsc -p extension`.
+
+101.  **The extension's scenario date is the UTC calendar day.** `intendedPurchaseOn` is
+      `Date.toISOString().slice(0, 10)`. It is not the laptop's local zone. The field stays a
+      `YYYY-MM-DD` scenario date.
