@@ -32,7 +32,7 @@ const draft = purchaseDraftSchema.parse({
 describe("popup review model", () => {
   it("shows the paired persona name, including a custom display name", () => {
     expect(personaName("alex", null)).toBe("Alex");
-    expect(personaName("jordan", null)).toBe("Jordan");
+    expect(personaName("jordan", null)).toBe("Ishayu");
     expect(personaName("jeronimo", null)).toBe("Jeronimo");
     expect(personaName("ishayu", null)).toBe("Ishayu");
     expect(personaName("judge", null)).toBe("Judge");

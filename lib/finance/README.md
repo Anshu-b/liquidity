@@ -171,40 +171,35 @@ conditional lane ($5,380 checking) and is not part of the identity.
 The November 13 paycheck and the $1,519 / $3,709 totals are not constants in the optimizer. They
 fall out of the gap walk above.
 
-## Jordan's strategy costs
+## Ishayu's strategy costs
 
-There is no cost oracle. These are the numbers `optimizeFunding` returns for the committed Jordan
-seed, repayment window 6 × 30 = 180 days, trade date 2026-12-17, settlement 2026-12-18 (the Friday
-before the Monday 2026-12-21 buffer on the Wednesday 2026-12-23 purchase).
+There is no cost oracle. These are the numbers `optimizeFunding` returns for the committed seed
+(persona id `jordan`, display name Ishayu), repayment window 6 × 30 = 180 days. Checking and savings
+sit on their floors, so no cash action is priced. The high-yield savings APY is 4.3% and is not
+drawn. The tuition gap is $40,000.
 
-External need at the real floor is $38,000. Checking surplus of $2,000 is a `checking_cash` action,
-so the actions sum to the $40,000 purchase. Savings above the floor contribute $3,000 and have no
-APY, so forgone yield is not priced.
+| Candidate                      |         Modeled cost | What the cents are                                                        |
+| ------------------------------ | -------------------: | ------------------------------------------------------------------------- |
+| Securities line alone (chosen) | $1,873.97 (`187397`) | 9.5% simple interest on a $40,000 draw for 180 days                       |
+| Hybrid: half sold, half drawn  | $1,992.99 (`199299`) | $936.99 interest on a $20,000 draw plus $1,056.00 short-term tax on lot B |
+| Cash and lot B                 | $2,112.00 (`211200`) | 22% tax on the $9,600 short-term gain in a $40,000 sale of lot B          |
+| Highest-tax lot A              | $4,840.00 (`484000`) | 22% tax on the $22,000 short-term gain in a $40,000 sale of lot A         |
 
-| Candidate                                   |         Modeled cost | What the cents are                                                                 |
-| ------------------------------------------- | -------------------: | ---------------------------------------------------------------------------------- |
-| Cash + crypto + partial lot B (chosen)      |    $170.00 (`17000`) | 15% tax on the gain in a $17,000 slice of lot B, after $18,000 of zero-gain crypto |
-| Cash + specific lot B                       |    $350.00 (`35000`) | 15% tax on a $35,000 slice of lot B                                                |
-| Hybrid: half the remainder sold, half drawn |    $994.86 (`99486`) | $819.86 interest on a $17,500 draw plus $175.00 tax                                |
-| Cash + existing line                        | $1,639.73 (`163973`) | 9.5% simple interest on a $35,000 draw for 180 days                                |
-| Existing line for the external $38,000      | $1,780.27 (`178027`) | 9.5% × $38,000 × 180/365                                                           |
-| Highest-tax lot A                           | $1,875.00 (`187500`) | 15% tax on a $35,000 slice of lot A                                                |
-
-Crypto wins on cost. Risk is the tie-break after cost, so `crypto_volatility` does not push the $170
-plan behind the $350 securities-only plan. The securities-only plan is still in `candidates`. Under
-a caller-supplied 25% mark haircut, lot B's stressed proceeds fall below its unstressed basis,
-illustrative tax on that sale is $0, and the securities-only plan ranks first because it ties the
-crypto plan on cost and has the lower risk category. The $38,000 line still clears the stressed
-covenant: collateral $145,000 × 0.75 × 0.50 is about $54,375 of capacity. The hypothetical HELOC is
+The line wins because $1,873.97 of interest is less than $2,112.00 of tax on the cheaper lot, and
+less than the blend. Risk flags (`variable_rate`, `collateral_call_risk`) are not a cost. Under a
+caller-supplied 25% mark haircut, lot B's stressed proceeds fall to about the basis, illustrative
+tax on that sale is $0, and that sale ranks first. The $40,000 line still clears the stressed
+covenant and stays at $1,873.97. Capacity at today's marks is the $60,000 limit. After the 25%
+collateral haircut it is `floor(0.5 × 0.75 × $145,000) = $54,375`. The hypothetical HELOC is
 excluded with the disclosure `Not an existing facility—requires application`. Property equity stays
 $400,000 of wealth (`estimatePropertyValue`) and is not an action.
 
 ### Assumptions behind those cents
 
 - Long-term gains are taxed at 15% and short-term gains at 22%, in separate buckets. A lot is
-  long-term when the trade date is more than 365 calendar days after `acquiredOn`. Both of Jordan's
-  lots qualify. This is an illustration, not a tax opinion. Assumption ids:
-  `illustrative-ltcg-15pct`, `illustrative-stcg-22pct`.
+  long-term when the trade date is more than 365 calendar days after `acquiredOn`. Ishayu's lots
+  were acquired in 2026, so the tuition sale is short-term. This is an illustration, not a tax
+  opinion. Assumption ids: `illustrative-ltcg-15pct`, `illustrative-stcg-22pct`.
 - A loss offsets gains only inside its own bucket. A negative bucket contributes $0. It is not a
   cash refund. Id: `capital-loss-does-not-create-a-refund`.
 - Basis for a partial sale is `remainingBasis × quantity / lotQuantity`, half away from zero. A full

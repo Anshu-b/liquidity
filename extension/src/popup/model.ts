@@ -36,7 +36,7 @@ export function personaName(personaId: string, displayName?: string | null): str
   if (named) return named;
   const known: Record<string, string> = {
     alex: "Alex",
-    jordan: "Jordan",
+    jordan: "Ishayu",
     jeronimo: "Jeronimo",
     ishayu: "Ishayu",
     judge: "Judge",

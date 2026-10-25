@@ -87,7 +87,7 @@ describe("engine golden path through the memory gateway", () => {
     expect(audited.snapshot.workItems.some((item) => item.state === "POSTED")).toBe(false);
   });
 
-  it("prices Jordan's chosen plan at $170", async () => {
+  it("prices Ishayu's chosen plan at the securities-line interest", async () => {
     const gateway = createMemoryGateway({ isolated: true });
     const created = await gateway.createSession("jordan");
     if (!created.ok) throw new Error(created.message);
@@ -103,6 +103,6 @@ describe("engine golden path through the memory gateway", () => {
       },
       0,
     );
-    expect(plan.plan.estimatedCostCents).toBe(17_000);
+    expect(plan.plan.estimatedCostCents).toBe(187_397);
   });
 });

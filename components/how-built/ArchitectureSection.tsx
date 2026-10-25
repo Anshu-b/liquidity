@@ -8,7 +8,7 @@ const STEPS = [
   {
     kicker: "Surfaces",
     title: "Web app and extension",
-    body: "Three pages. /demo is the party story, and Jordan opens Capital Studio. The extension pairs with a one-time code, then asks what a purchase would do.",
+    body: "Three pages. /demo is the party story, and Ishayu opens Capital Studio. The extension pairs with a one-time code, then asks what a purchase would do.",
   },
   {
     kicker: "Server",
@@ -31,7 +31,7 @@ const ROUTES = [
   ["POST /api/jeronimo/analyze", "The /demo party story. Read-only, on the server fixture."],
   [
     "POST /api/capital-studio",
-    "Jordan, at /demo?persona=jordan. Returns the picture. It does not store a plan.",
+    "Ishayu, at /demo?persona=ishayu. /demo?persona=jordan is the same screen. Returns the picture. It does not store a plan.",
   ],
   ["POST /api/purchase-impact", "The extension, after a pairing code. Read-only."],
   ["POST /api/plan", "Still runs the engine and storePlan for a session. /demo does not call it."],

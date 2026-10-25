@@ -2,13 +2,13 @@
 
 Liquidity is a Cal Hacks 13.0 prototype. It decides which pool of money should fund an upcoming
 obligation, when to move it, and when to leave it alone. The default demo is Jeronimo's party story.
-Capital Studio is the larger funding comparison (Jordan Lee). Alex Morgan remains a fixture for the
-landing illustration and the engine identities, not a demo screen. A deterministic TypeScript engine
-owns every dollar figure. Language models may explain a result. They may not calculate the
+Capital Studio is Ishayu's tuition comparison (seed id `jordan`). Alex Morgan remains a fixture for
+the landing illustration and the engine identities, not a demo screen. A deterministic TypeScript
+engine owns every dollar figure. Language models may explain a result. They may not calculate the
 authoritative amount or move money.
 
 The app shell, shared types, design tokens, and demo fixtures are in place. `/`, `/demo`, and
-`/how-built` are built. `/demo` is Jeronimo's party story. Capital Studio is the Jordan query.
+`/how-built` are built. `/demo` is Jeronimo's party story. Capital Studio is the Ishayu query.
 Nothing here moves real money.
 
 The public demo is <https://liquidity-app.biz>. The worked examples are at
@@ -23,11 +23,11 @@ are in [`docs/DECISIONS.md`](docs/DECISIONS.md). Who may edit which files is in
 
 `pnpm dev` serves three pages with no credentials and no database:
 
-| Route        | What it is                                                                                                                                                                  |
-| ------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `/`          | Product landing page. Fraunces headline. Illustration numbers come from Alex's fixture.                                                                                     |
-| `/demo`      | Jeronimo's party story. `?persona=jordan` and `?studio=jordan` open Capital Studio. `?present=1` walks Jeronimo's stages. `?persona=alex` and `?presenter=1` open Jeronimo. |
-| `/how-built` | Architecture essay. Every sponsor card says not configured.                                                                                                                 |
+| Route        | What it is                                                                                                                                                                                                                      |
+| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `/`          | Product landing page. Fraunces headline. Illustration numbers come from Alex's fixture.                                                                                                                                         |
+| `/demo`      | Jeronimo's party story. `?persona=ishayu` and `?studio=ishayu` open Capital Studio. `?persona=jordan` and `?studio=jordan` are aliases. `?present=1` walks Jeronimo's stages. `?persona=alex` and `?presenter=1` open Jeronimo. |
+| `/how-built` | Architecture essay. Every sponsor card says not configured.                                                                                                                                                                     |
 
 There is no login. There is no API route yet. The pages do not read `.env`.
 
@@ -119,10 +119,10 @@ Scenario dates are `YYYY-MM-DD`. The demo clock is `2026-10-24`.
 
 Alex, on time, needs **$1,519** from savings, including an early **$625** top-up that must settle
 before **October 29**. If the October 30 paycheck misses the November 5 card statement, the savings
-need is **$3,709**, and the plan stays feasible. Jordan needs **$40,000** in 60 days and has a
-fictional securities-backed line at **9.5%**. Those figures are checked by `pnpm test` and
-`pnpm validate-seeds`. They are not computed by `lib/finance` yet. Jordan's optimal cost is
-deliberately absent.
+need is **$3,709**, and the plan stays feasible. Ishayu needs **$40,000** of spring tuition in 60
+days and has a fictional securities-backed line at **9.5%**. The engine's chosen modeled cost on
+that seed is **$1,873.97** of interest. The seed id stays `jordan`, and `costOracle` stays null.
+Those identities are checked by `pnpm test` and `pnpm validate-seeds`.
 
 Personas are fictional. Do not add real bank exports, CSVs, statements, or secrets. `.gitignore`
 rejects the usual export extensions.
@@ -138,10 +138,11 @@ rejects the usual export extensions.
 
 ## Demo routes
 
-`/demo` is Jeronimo's party story. Capital Studio is `/demo?persona=jordan` and
-`/demo?studio=jordan`. `?present=1` walks Jeronimo's stages with the arrow keys. `?persona=alex` and
-`?presenter=1` open that same Jeronimo story. The header links to Jordan. It does not link to Alex
-or a Presentation control.
+`/demo` is Jeronimo's party story. Capital Studio is `/demo?persona=ishayu` and
+`/demo?studio=ishayu`. `/demo?persona=jordan` and `/demo?studio=jordan` open the same screen.
+`?present=1` walks Jeronimo's stages with the arrow keys. `?persona=alex` and `?presenter=1` open
+that same Jeronimo story. The header links to Ishayu. It does not link to Alex or a Presentation
+control.
 
 The spoken path is [`docs/DEMO_SCRIPT.md`](docs/DEMO_SCRIPT.md).
 

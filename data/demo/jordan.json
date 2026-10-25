@@ -1,10 +1,10 @@
 {
   "schemaVersion": "2026-10-24.1",
   "id": "jordan",
-  "displayName": "Jordan Lee",
+  "displayName": "Ishayu",
   "scenarioLabel": "Scenario B",
   "asOfDate": "2026-10-24",
-  "summary": "Capital Studio. A fictional homeowner needs $40,000 on 2026-12-23 (60 days out) and can repay over 6 months. Protected cash above reserves is $5,000. Securities are $145,000 across two lots. Crypto is $18,000 of scenario marks. Property equity is $400,000 and is not spendable. An existing fictional securities-backed line has a $60,000 limit at 9.5% variable APR and a 50% LTV covenant. No HELOC is approved.",
+  "summary": "Spring tuition. Ishayu, a fictional international student, owes $40,000 on 2026-12-23. A confirmed internship stipend arrives on 2027-02-20, after the bursar's deadline, so it can repay a loan and cannot pay the bill. Checking $4,000 and high-yield savings $8,000 are fully reserved. Securities are $145,000 in two short-term lots with unrealized gains. Crypto is $18,000 of short-term scenario marks. Family-home equity is $400,000 and is not spendable. An existing fictional securities-backed line has a $60,000 limit at 9.5% variable APR and a 50% LTV covenant. No HELOC is approved.",
   "accounts": [
     {
       "id": "jordan-checking",
@@ -28,6 +28,7 @@
       "kind": "savings",
       "name": "Savings",
       "balanceCents": 800000,
+      "apy": 0.043,
       "institution": "Fictional Community Bank",
       "observation": {
         "origin": "scenario",
@@ -108,9 +109,9 @@
       "lots": [
         {
           "id": "jordan-lot-a",
-          "acquiredOn": "2021-04-12",
+          "acquiredOn": "2026-03-02",
           "quantity": "100",
-          "remainingCostBasisCents": 4500000,
+          "remainingCostBasisCents": 3150000,
           "eligibleForSpecificIdentification": true
         }
       ],
@@ -132,9 +133,9 @@
       "lots": [
         {
           "id": "jordan-lot-b",
-          "acquiredOn": "2023-08-01",
+          "acquiredOn": "2026-06-01",
           "quantity": "100",
-          "remainingCostBasisCents": 7000000,
+          "remainingCostBasisCents": 5700000,
           "eligibleForSpecificIdentification": true
         }
       ],
@@ -156,9 +157,9 @@
       "lots": [
         {
           "id": "jordan-lot-btc",
-          "acquiredOn": "2022-02-01",
+          "acquiredOn": "2026-04-01",
           "quantity": "0.20000000",
-          "remainingCostBasisCents": 1200000,
+          "remainingCostBasisCents": 240000,
           "eligibleForSpecificIdentification": false
         }
       ],
@@ -180,9 +181,9 @@
       "lots": [
         {
           "id": "jordan-lot-eth",
-          "acquiredOn": "2022-02-01",
+          "acquiredOn": "2026-04-01",
           "quantity": "2.00000000",
-          "remainingCostBasisCents": 600000,
+          "remainingCostBasisCents": 120000,
           "eligibleForSpecificIdentification": false
         }
       ],
@@ -215,17 +216,25 @@
     {
       "id": "jordan-purchase",
       "type": "purchase",
-      "title": "Capital need",
+      "title": "Spring semester tuition",
       "amountCents": 4000000,
       "dueDate": "2026-12-23",
       "status": "upcoming",
       "verified": true
     }
   ],
-  "inflows": [],
+  "inflows": [
+    {
+      "id": "jordan-stipend",
+      "title": "Confirmed internship stipend",
+      "amountCents": 4200000,
+      "expectedOn": "2027-02-20",
+      "verified": true
+    }
+  ],
   "policy": {
-    "checkingFloorCents": 200000,
-    "savingsFloorCents": 500000,
+    "checkingFloorCents": 400000,
+    "savingsFloorCents": 800000,
     "requireApprovalForEveryTransfer": true,
     "allowSales": true,
     "allowBorrowing": true,

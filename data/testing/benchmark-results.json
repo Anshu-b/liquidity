@@ -11,7 +11,7 @@
     "alexForecastHash": "0272829d03dee1c2",
     "delayedForecastHash": "7e415bd243d44a11",
     "hashesDiffer": true,
-    "elapsedMs": 20.468,
+    "elapsedMs": 32.437,
     "onTimeSavingsTransferCents": 151900,
     "delayedSavingsTransferCents": 370900
   },
@@ -23,7 +23,7 @@
       "estimatedCostCents": 15,
       "savingsTransferCents": 151900,
       "floorBreaches": 0,
-      "elapsedMs": 4.392,
+      "elapsedMs": 15.563,
       "baselines": [
         {
           "id": "checking_only",
@@ -53,7 +53,7 @@
       "estimatedCostCents": 39,
       "savingsTransferCents": 370900,
       "floorBreaches": 0,
-      "elapsedMs": 5.001,
+      "elapsedMs": 8.809,
       "baselines": [
         {
           "id": "checking_only",
@@ -80,10 +80,10 @@
       "id": "jordan",
       "status": "needs_approval",
       "feasible": true,
-      "estimatedCostCents": 17000,
-      "savingsTransferCents": 300000,
+      "estimatedCostCents": 187397,
+      "savingsTransferCents": 0,
       "floorBreaches": 0,
-      "elapsedMs": 8.324,
+      "elapsedMs": 9.484,
       "baselines": [
         {
           "id": "checking_only",
@@ -110,9 +110,9 @@
       "status": "needs_approval",
       "feasible": true,
       "estimatedCostCents": 0,
-      "savingsTransferCents": 300000,
+      "savingsTransferCents": 0,
       "floorBreaches": 0,
-      "elapsedMs": 5.178,
+      "elapsedMs": 7.553,
       "baselines": [
         {
           "id": "checking_only",
@@ -141,7 +141,7 @@
       "estimatedCostCents": 0,
       "savingsTransferCents": 0,
       "floorBreaches": 0,
-      "elapsedMs": 2.942,
+      "elapsedMs": 8.754,
       "baselines": [
         {
           "id": "checking_only",
@@ -172,7 +172,7 @@
       "estimatedCostCents": 0,
       "savingsTransferCents": 0,
       "floorBreaches": 0,
-      "elapsedMs": 1.804,
+      "elapsedMs": 4.834,
       "baselines": [
         {
           "id": "checking_only",
@@ -203,7 +203,7 @@
       "estimatedCostCents": 411,
       "savingsTransferCents": 0,
       "floorBreaches": 0,
-      "elapsedMs": 2.894,
+      "elapsedMs": 7.824,
       "baselines": [
         {
           "id": "checking_only",
@@ -232,9 +232,9 @@
       "status": "infeasible",
       "feasible": false,
       "estimatedCostCents": null,
-      "savingsTransferCents": 0,
-      "floorBreaches": 2,
-      "elapsedMs": 1.569,
+      "savingsTransferCents": 500000,
+      "floorBreaches": 4,
+      "elapsedMs": 4.196,
       "baselines": [
         {
           "id": "checking_only",
@@ -262,8 +262,8 @@
       "feasible": false,
       "estimatedCostCents": null,
       "savingsTransferCents": 0,
-      "floorBreaches": 2,
-      "elapsedMs": 1.74,
+      "floorBreaches": 84,
+      "elapsedMs": 2.374,
       "baselines": [
         {
           "id": "checking_only",
@@ -292,7 +292,7 @@
       "estimatedCostCents": 7125,
       "savingsTransferCents": 0,
       "floorBreaches": 0,
-      "elapsedMs": 2.151,
+      "elapsedMs": 2.676,
       "baselines": [
         {
           "id": "checking_only",
@@ -321,7 +321,7 @@
       "estimatedCostCents": 0,
       "savingsTransferCents": 0,
       "floorBreaches": 0,
-      "elapsedMs": 2.391,
+      "elapsedMs": 2.683,
       "baselines": [
         {
           "id": "checking_only",
@@ -350,7 +350,7 @@
       "estimatedCostCents": 0,
       "savingsTransferCents": 0,
       "floorBreaches": 0,
-      "elapsedMs": 2.631,
+      "elapsedMs": 2.009,
       "baselines": [
         {
           "id": "checking_only",
@@ -378,8 +378,8 @@
       "feasible": false,
       "estimatedCostCents": null,
       "savingsTransferCents": 0,
-      "floorBreaches": 2,
-      "elapsedMs": 2.383,
+      "floorBreaches": 6,
+      "elapsedMs": 1.529,
       "baselines": [
         {
           "id": "checking_only",
@@ -408,7 +408,7 @@
       "estimatedCostCents": 0,
       "savingsTransferCents": 0,
       "floorBreaches": 0,
-      "elapsedMs": 3.072,
+      "elapsedMs": 2.185,
       "baselines": [
         {
           "id": "checking_only",
@@ -439,7 +439,7 @@
       "estimatedCostCents": null,
       "savingsTransferCents": 0,
       "floorBreaches": 0,
-      "elapsedMs": 0.267,
+      "elapsedMs": 0.238,
       "baselines": [
         {
           "id": "checking_only",
@@ -468,7 +468,7 @@
       "estimatedCostCents": 0,
       "savingsTransferCents": 0,
       "floorBreaches": 0,
-      "elapsedMs": 3.797,
+      "elapsedMs": 4.791,
       "baselines": [
         {
           "id": "checking_only",
