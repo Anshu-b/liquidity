@@ -1,7 +1,8 @@
 /**
  * @module
- * The two public scenarios, quoted from the fixtures.
+ * The two public scenarios, quoted from the fixtures, plus the judge sandbox.
  */
+import Link from "next/link";
 import { formatIllustrationUsd } from "@/components/landing/format";
 import { ButtonLink } from "@/components/ui";
 
@@ -18,7 +19,8 @@ export interface ScenarioFacts {
  * Jeronimo and Capital Studio teasers.
  *
  * @param props - Facts from the fixtures. No designer estimates.
- * @returns Two cards linking into the kept demos.
+ * @returns Two cards for Jeronimo and Capital Studio, and a text link to the judge sandbox.
+ *   The eyebrow does not say there are only two demos.
  * Side effects: none.
  */
 export function ScenarioCards({ facts }: { facts: ScenarioFacts }) {
@@ -26,10 +28,9 @@ export function ScenarioCards({ facts }: { facts: ScenarioFacts }) {
     <section
       className="mx-auto w-full max-w-[1280px] px-4 py-8 sm:px-6"
       aria-labelledby="scenarios-heading"
+      data-testid="scenario-cards"
     >
-      <p className="font-mono text-[11px] uppercase tracking-[0.14em] text-muted">
-        Two deep scenarios
-      </p>
+      <p className="font-mono text-[11px] uppercase tracking-[0.14em] text-muted">Try it</p>
       <h2
         id="scenarios-heading"
         className="mt-3 max-w-2xl text-3xl font-semibold tracking-tight text-ink sm:text-4xl"
@@ -78,6 +79,15 @@ export function ScenarioCards({ facts }: { facts: ScenarioFacts }) {
           </div>
         </article>
       </div>
+      <p className="mt-6 text-sm text-muted">
+        <Link
+          href="/demo?studio=custom"
+          data-testid="judge-sandbox-link"
+          className="text-forest underline decoration-forest/40 underline-offset-4 hover:decoration-forest"
+        >
+          Or test your own numbers in the judge sandbox
+        </Link>
+      </p>
     </section>
   );
 }

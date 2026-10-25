@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+  <title>Liquidity</title>
+  <rect width="32" height="32" rx="8" fill="#112d2a" />
+  <g
+    transform="translate(6 6)"
+    fill="none"
+    stroke="#b7f0ce"
+    stroke-width="1.75"
+    stroke-linejoin="round"
+    stroke-linecap="round"
+  >
+    <path d="M4 14.5 10 4.5 16 14.5" />
+    <path d="M7.2 11.5h5.6" />
+  </g>
+</svg>

@@ -30,6 +30,7 @@ The card is captioned as an illustration. It is not a live ledger.
 `ScenarioCards` takes `ScenarioFacts`: Jeronimo's invested balance and dinner amount, plus Jordan's
 need, horizon, and APR label. The APR string is formatted in `format.ts` from the decimal rate. Do
 not pass `9.5` when the oracle says `0.095`. The cards link to `/demo` and `/demo?studio=jordan`.
+The eyebrow is "Try it". A line under the cards links to the judge sandbox at `/demo?studio=custom`.
 
 `WorkflowStory`, `TrustSection`, `AudienceFaq`, `ClosingCta`, and `Footer` take no props. Their copy
 is the plan's product story, not a balance.
