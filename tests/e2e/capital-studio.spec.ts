@@ -43,7 +43,9 @@ test("header text stays apart and each flow meets its card and the goal", async 
     await page.goto("/demo?studio=jordan");
     await expect(page.getByText("$1,873.97").first()).toBeVisible({ timeout: 30_000 });
     await expect(page.getByText("Ishayu").first()).toBeVisible();
-    await expect(page.getByTestId("funding-path").first()).toBeVisible();
+    // A single horizontal stroke has an empty layout box, so Playwright calls it
+    // hidden. The span check below is the visibility proof.
+    await expect(page.getByTestId("funding-path").first()).toBeAttached();
     await expect(page.getByText("Capital One Nessie")).toBeHidden();
     await expect(page.getByTestId("heloc-excluded")).toContainText(
       "Not an existing facility—requires application",
