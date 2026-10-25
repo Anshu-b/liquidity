@@ -4,7 +4,10 @@
  */
 import { Logo } from "@/components/brand/Logo";
 import { ExtensionConnect } from "@/components/demo/ExtensionConnect";
-import { IntegrationStatus } from "@/components/demo/IntegrationStatus";
+import {
+  IntegrationPanel,
+  partitionIntegrationProviders,
+} from "@/components/demo/IntegrationStatus";
 import { PersonaSwitch } from "@/components/demo/PersonaSwitch";
 import { ScenarioToolbar } from "@/components/demo/ScenarioToolbar";
 import type { ReactNode } from "react";
@@ -67,9 +70,7 @@ export function DemoShell({
           <p className="font-mono text-[11px] uppercase tracking-[0.14em] text-canvas/60">
             Integrations
           </p>
-          {model.providers.map((health) => (
-            <IntegrationStatus key={health.name} health={health} />
-          ))}
+          <IntegrationPanel providers={model.providers} />
           <p className="pt-2 text-xs leading-relaxed text-canvas/70">
             Fictional demo · sandbox only. No real money moves.
           </p>
@@ -105,7 +106,7 @@ export function DemoShell({
               className="rounded-full border border-line bg-surface px-3 py-1 text-xs text-ink"
               data-testid="provenance-chip"
             >
-              {provenanceLabel(model.providers)}
+              {provenanceLabel(partitionIntegrationProviders(model.providers).used)}
             </span>
             <ExtensionConnect />
             <PersonaSwitch
@@ -135,13 +136,9 @@ export function DemoShell({
             {model.statusNote}
           </p>
         ) : null}
-        <ul className="grid gap-3 border-b border-line px-4 py-3 lg:hidden">
-          {model.providers.map((health) => (
-            <li key={health.name}>
-              <IntegrationStatus health={health} tone="ink" />
-            </li>
-          ))}
-        </ul>
+        <div className="border-b border-line px-4 py-3 lg:hidden">
+          <IntegrationPanel providers={model.providers} tone="ink" />
+        </div>
         <div className="demo-stage flex-1 px-4 py-5 pb-28 sm:px-6 lg:px-8">{children}</div>
       </div>
     </div>

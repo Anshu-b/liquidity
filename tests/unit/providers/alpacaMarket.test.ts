@@ -76,6 +76,66 @@ function adapterFor(
   return { adapter, cache, logs, clock };
 }
 
+describe("Alpaca health", () => {
+  it("stays fixture until a daily bar is stored, including on another adapter sharing the cache", async () => {
+    const fetchImpl = vi.fn(async (url: string) => {
+      const path = new URL(url).pathname;
+      if (path === CRYPTO_BARS_PATH) return json({ bars: {}, next_page_token: null });
+      return json({ bars: { AAPL: bars(30, 100) }, next_page_token: null });
+    });
+    const cache = createAlpacaBarCache();
+    const now = () => new Date("2026-10-24T15:00:00.000Z");
+    const gated = createAlpacaMarketAdapter({
+      env: { ...LIVE_ENV, LIQUIDITY_ENABLE_LIVE_MARKET_DATA: "false" },
+      fetchImpl,
+      cache,
+      now,
+    });
+    expect(await gated.healthCheck()).toMatchObject({
+      status: "not_configured",
+      liveCallVerified: false,
+      provenance: "fixture",
+    });
+
+    const ready = createAlpacaMarketAdapter({ env: LIVE_ENV, fetchImpl, cache, now });
+    const before = await ready.healthCheck();
+    expect(before).toMatchObject({
+      status: "connected",
+      liveCallVerified: false,
+      provenance: "fixture",
+    });
+    expect(before.fallbackReason).toMatch(/No daily-bar read has succeeded/);
+    expect(fetchImpl).not.toHaveBeenCalled();
+
+    await ready.readDailyBars({
+      sessionId: "session-health",
+      asOfDate: AS_OF,
+      instruments: [{ instrumentKey: "US_EQUITY:AAPL", symbol: "AAPL", assetKind: "stock" }],
+    });
+    const other = createAlpacaMarketAdapter({ env: LIVE_ENV, fetchImpl, cache, now });
+    expect(await other.healthCheck()).toMatchObject({
+      status: "connected",
+      liveCallVerified: true,
+      provenance: "live",
+    });
+  });
+
+  it("labels a failed read as fixture and does not mark the call verified", async () => {
+    const fetchImpl = vi.fn(async () => json({ message: "no" }, 401));
+    const { adapter } = adapterFor(fetchImpl);
+    await adapter.readDailyBars({
+      sessionId: "session-fail",
+      asOfDate: AS_OF,
+      instruments: [{ instrumentKey: "US_EQUITY:AAPL", symbol: "AAPL", assetKind: "stock" }],
+    });
+    const health = await adapter.healthCheck();
+    expect(health.status).toBe("degraded");
+    expect(health.liveCallVerified).toBe(false);
+    expect(health.provenance).toBe("fixture");
+    expect(health.fallbackReason).toBeTruthy();
+  });
+});
+
 describe("P12 price feed missing, Alpaca errors, and empty books", () => {
   it("does not call Alpaca when the gate is off or a key is missing", async () => {
     const fetchImpl = vi.fn();

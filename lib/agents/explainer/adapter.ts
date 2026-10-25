@@ -70,6 +70,7 @@ export function createClaudeAdapter(options: AdapterOptions = {}): ClaudeAdapter
   const live = selection.mode === "live" && config.apiKey !== null;
   const apiKey = config.apiKey;
   let verified = false;
+  let failureReason: string | null = null;
 
   function fallback(
     facts: readonly string[],
@@ -99,12 +100,15 @@ export function createClaudeAdapter(options: AdapterOptions = {}): ClaudeAdapter
       if (!live) {
         return health("not_configured", false, "fixture", selection.reason ?? "fixture mode");
       }
+      if (failureReason) {
+        return health("degraded", false, "fixture", failureReason);
+      }
       if (!verified) {
         return health(
           "connected",
           false,
           "fixture",
-          "ANTHROPIC_API_KEY is set. No Messages API call has succeeded in this process.",
+          "API key configured; verified on first explanation",
         );
       }
       return health("connected", true, "live");
@@ -150,14 +154,14 @@ export function createClaudeAdapter(options: AdapterOptions = {}): ClaudeAdapter
           .trim();
         const answer = answerFromModel(text, facts);
         if (!answer) {
-          logFixtureFallback("claude", "explain", "model text failed the citation check", log);
-          return fallback(
-            facts,
-            "unavailable",
-            "Model text cited a dollar amount that is not in the facts.",
-          );
+          const why = "Model text cited a dollar amount that is not in the facts.";
+          logFixtureFallback("claude", "explain", why, log);
+          verified = false;
+          failureReason = why;
+          return fallback(facts, "unavailable", why);
         }
         verified = true;
+        failureReason = null;
         return claudeExplainResultSchema.parse({
           answer: answer.text,
           evidenceRefs: answer.cited,
@@ -170,6 +174,8 @@ export function createClaudeAdapter(options: AdapterOptions = {}): ClaudeAdapter
         const why =
           error instanceof ProviderHttpError ? error.message : "Claude response was not usable.";
         logFixtureFallback("claude", "explain", why, log);
+        verified = false;
+        failureReason = why;
         return fallback(facts, timedOut ? "timed_out" : "unavailable", why);
       }
     },
