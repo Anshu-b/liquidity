@@ -22,27 +22,20 @@ export interface PairingWorkspace {
   fallback: boolean;
 }
 
-const SCREEN_NAME: Record<PairingScreen, string> = {
-  alex: "Alex",
-  jordan: "Jordan",
-  jeronimo: "Jeronimo",
-  ishayu: "Ishayu",
-  custom: "Your situation",
-};
-
 /**
- * Why a screen cannot pair its own books.
- * The workspace name is filled from the code's `personaId`, not from this text.
+ * Judge-facing description of the seeded books.
+ * The words name the screen on display. They do not name the seed id.
  */
-const FALLBACK_REASON: Record<PairingScreen, string | null> = {
-  alex: null,
-  jordan: null,
+const SCREEN_NOTE: Record<PairingScreen, string> = {
   jeronimo:
-    "Jeronimo has no pairing workspace. The closest seeded session is a card, checking, savings, and a brokerage.",
+    "Jeronimo's sample workspace. It has checking, savings, a card, and a brokerage account. Your real accounts are never connected.",
+  alex: "Jeronimo's sample workspace. It has checking, savings, a card, and a brokerage account. Your real accounts are never connected.",
   ishayu:
-    "Ishayu has no pairing workspace. The closest seeded session is this studio's Capital Studio books.",
+    "Ishayu's sample workspace. It has checking, savings, a brokerage account, crypto, and a line of credit. Your real accounts are never connected.",
+  jordan:
+    "Ishayu's sample workspace. It has checking, savings, a brokerage account, crypto, and a line of credit. Your real accounts are never connected.",
   custom:
-    "This sandbox has no pairing workspace yet. The closest seeded session is the purchase-preview workspace.",
+    "Your sandbox. It has checking, savings, a card, and a brokerage account. Your real accounts are never connected.",
 };
 
 /**
@@ -61,9 +54,9 @@ export function parsePairingScreen(value: unknown): PairingScreen | null {
  *
  * @param screen - Who the page is showing.
  * @returns The session to open. `fallback` is true for Jeronimo, Ishayu, and the custom sandbox.
- * Jeronimo is a card-and-cash purchase, closer to Alex than to Jordan's $40,000 studio.
- * Ishayu is the Capital Studio screen, whose only seed is Jordan.
- * The custom sandbox has no seed, so it uses Alex until one exists.
+ * Jeronimo is a card-and-cash purchase, closer to the card-and-brokerage seed than to the $40,000 studio.
+ * Ishayu is the Capital Studio screen. Its seed id is `jordan`.
+ * The custom sandbox has no seed, so it uses the card-and-brokerage seed until one exists.
  * Side effects: none.
  */
 export function pairingWorkspaceForScreen(screen: PairingScreen): PairingWorkspace {
@@ -84,21 +77,27 @@ export function pairingWorkspaceForScreen(screen: PairingScreen): PairingWorkspa
 /**
  * Sentence under the pairing code.
  *
- * @param screen - Who the page is showing.
- * @param personaId - Workspace on the code, from `POST /api/extension/pair/start`.
- * @returns A scope line. When the screen has no seed, it names both the screen and the workspace.
+ * @param screen - Who the page is showing. Jeronimo, Ishayu, and your sandbox are named here.
+ * @param _personaId - Workspace on the code, from `POST /api/extension/pair/start`. The sentence does not print it.
+ * @returns The sample accounts that code can preview. It does not include Alex or Jordan.
  * Side effects: none.
  */
-export function pairingNote(screen: PairingScreen, personaId: DemoPersonaId): string {
-  const mapped = pairingWorkspaceForScreen(screen);
-  const workspace = personaId === "alex" ? "Alex" : "Jordan";
-  const screenName = SCREEN_NAME[screen];
-  if (personaId !== mapped.personaId) {
-    return `This screen is ${screenName}. This code is for ${workspace}'s fictional workspace.`;
-  }
-  if (!mapped.fallback) {
-    return `Scoped to ${workspace}'s fictional workspace.`;
-  }
-  const reason = FALLBACK_REASON[screen];
-  return `This screen is ${screenName}. ${reason} This code is for ${workspace}'s fictional workspace.`;
+export function pairingNote(screen: PairingScreen, _personaId: DemoPersonaId): string {
+  return SCREEN_NOTE[screen];
+}
+
+/**
+ * Relative expiry for the pairing popover.
+ *
+ * @param iso - `expiresAt` from `POST /api/extension/pair/start`, an ISO timestamp.
+ * @param now - Clock in milliseconds. Defaults to `Date.now()`.
+ * @returns `in N min`, or `soon` when `iso` is not a time. A partial minute counts as one.
+ *   It does not include a clock time. Does not throw.
+ * Side effects: none.
+ */
+export function formatPairExpiry(iso: string, now = Date.now()): string {
+  const parsed = Date.parse(iso);
+  if (Number.isNaN(parsed)) return "soon";
+  const minutes = Math.max(1, Math.ceil((parsed - now) / 60_000));
+  return `in ${minutes} min`;
 }

@@ -166,6 +166,7 @@ export function CapitalStudio({
       <header
         className="flex items-start justify-between gap-4 px-6 pt-4"
         data-testid="studio-header"
+        data-pair-avoid
       >
         <div className="min-w-0 flex-1">
           <div
@@ -211,7 +212,11 @@ export function CapitalStudio({
         </div>
       </header>
 
-      <div className="mt-2 flex flex-wrap items-center gap-2 px-6">
+      <div
+        className="mt-2 flex flex-wrap items-center gap-2 px-6"
+        data-testid="studio-chips"
+        data-pair-avoid
+      >
         {(studio?.snapshot ?? []).map((row) => (
           <p
             key={row.id}

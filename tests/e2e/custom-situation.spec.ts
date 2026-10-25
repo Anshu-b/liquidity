@@ -140,6 +140,60 @@ test("the tuition preset borrows and stays truthful", async ({ page }) => {
   await page.screenshot({ path: `${ARTIFACTS}/custom-tuition-1440x900.png` });
 });
 
+test("Reset to defaults clears the saved edit and shows the plan", async ({ page }) => {
+  await page.goto("/demo?studio=custom");
+  const name = page.getByLabel("Persona name");
+  const checking = page.getByLabel("Checking");
+  const headline = page.getByRole("heading", { level: 1 });
+  await expect(name).toHaveValue("Judge");
+  await expect(checking).toHaveValue("8500");
+  await expect(headline).toBeVisible({ timeout: 30_000 });
+  await expect.poll(() => situationParam(page)).toBeTruthy();
+  const preset = await situationParam(page);
+  await name.fill("Edited judge");
+  await checking.fill("100");
+  await expect.poll(() => situationParam(page)).not.toBe(preset);
+  await page.reload();
+  await expect(name).toHaveValue("Edited judge");
+  await expect(checking).toHaveValue("100");
+  await expect(headline).toBeVisible({ timeout: 30_000 });
+  const edited = await situationParam(page);
+  const reset = page.getByRole("button", { name: "Reset to defaults" });
+  await expect(reset).toHaveCount(1);
+  await reset.focus();
+  await page.keyboard.press("Enter");
+  await expect(name).toHaveValue("Judge");
+  await expect(checking).toHaveValue("8500");
+  await expect(headline).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByTestId("recommendation")).toBeVisible();
+  await expect(page.getByTestId("custom-results")).not.toContainText("The engine has not run.");
+  await expect.poll(() => situationParam(page)).not.toBe(edited);
+  await expect.poll(() => storedPersonaName(page)).toBe("Judge");
+  await page.reload();
+  await expect(name).toHaveValue("Judge");
+  await expect(checking).toHaveValue("8500");
+  await expect(headline).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByTestId("recommendation")).toBeVisible();
+  await expect(page.getByTestId("custom-results")).not.toContainText("The engine has not run.");
+  await page.addStyleTag({ content: "nextjs-portal { display: none !important; }" });
+  await page.screenshot({ path: `${ARTIFACTS}/sandbox-reset-1440x900.png` });
+});
+
+async function situationParam(page: import("@playwright/test").Page): Promise<string | null> {
+  return new URL(page.url()).searchParams.get("situation");
+}
+
+async function storedPersonaName(page: import("@playwright/test").Page): Promise<string | null> {
+  return page.evaluate(() => {
+    const raw = window.localStorage.getItem("liquidity.customSituation");
+    if (!raw) return null;
+    const padded = raw.replaceAll("-", "+").replaceAll("_", "/");
+    const pad = padded.length % 4 === 0 ? "" : "=".repeat(4 - (padded.length % 4));
+    const json = JSON.parse(atob(padded + pad)) as { personaName?: string };
+    return json.personaName ?? null;
+  });
+}
+
 test("adding and removing a holding reruns the plan", async ({ page }) => {
   await page.goto("/demo?studio=custom&persona=judge");
   await expect(page.getByTestId("recommendation")).toBeVisible({ timeout: 30_000 });

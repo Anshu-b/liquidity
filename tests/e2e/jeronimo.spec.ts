@@ -2,12 +2,14 @@
  * Jeronimo story against the demo page.
  * The analysis route is stubbed here. No provider is contacted.
  */
+import { mkdirSync } from "node:fs";
 import { expect, test } from "@playwright/test";
 import { INFEASIBLE_HEADLINE } from "@/components/demo/decision/planCopy";
 import { feasibleAnalysis, infeasibleAnalysis } from "@/tests/support/fundingAnalysisSample";
 import { cardThenSellFixture } from "@/tests/unit/jeronimo/fixtures";
 
 test("homepage calls the expense a group dinner", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/");
   await expect(page.getByRole("heading", { name: "The dinner" })).toBeVisible();
   await expect(page.getByText("BJ's Restaurant & Brewhouse").first()).toBeVisible();
@@ -16,6 +18,24 @@ test("homepage calls the expense a group dinner", async ({ page }) => {
   await expect(page.getByText(/\bJordan\b/)).toHaveCount(0);
   await expect(page.getByText(/\bWholesale\b/)).toHaveCount(0);
   await expect(page.getByText(/party supplies/i)).toHaveCount(0);
+  const figure = await page.locator("figure").innerText();
+  expect(figure).toContain("$1,800");
+  expect(figure).toContain("$6,000");
+  expect(figure).toContain("Product illustration using fictional sample numbers");
+  expect(figure).not.toMatch(/\$[\d,]+\.\d{2}/);
+  const scenarios = await page
+    .locator("section")
+    .filter({
+      has: page.getByRole("heading", { name: "Built for the month, and for a tuition bill." }),
+    })
+    .innerText();
+  expect(scenarios).toContain("$18,500");
+  expect(scenarios).toContain("$2,400");
+  expect(scenarios).toContain("$40,000");
+  expect(scenarios).not.toMatch(/\$[\d,]+\.\d{2}/);
+  mkdirSync("/opt/cursor/artifacts", { recursive: true });
+  await page.addStyleTag({ content: "nextjs-portal { display: none !important; }" });
+  await page.screenshot({ path: "/opt/cursor/artifacts/homepage-1440x900.png", fullPage: true });
 });
 
 test("problem, reset, and one fictional disclosure", async ({ page }) => {
