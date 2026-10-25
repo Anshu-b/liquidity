@@ -34,6 +34,12 @@ Agent U mounts them. There is no preview route.
 `FlowSelection` is `{ type: "node"; id: string }` or `{ type: "flow"; id: string }`. A flow id is
 `flowKey(flow)`.
 
+`AnalysisSequence` takes `analysis` and optional `animate`. Rejected rows stay struck through with
+`rejectionReasons`. The recommended row is last. `data-emphasis` is `needs-approval` or
+`recommended` only for that row, and only that row sets `layoutId` to `RECOMMENDATION_LAYOUT_ID`.
+Wrap this list and the recommendation card in `JeronimoLayoutGroup`. An empty `withPlan` does not
+receive that id.
+
 `AnimatedNumber` takes `amountCents: number | null`. Null renders “Not computed”.
 
 `JeronimoLayoutGroup` wraps the analysis sequence and the recommendation card. The winner uses
