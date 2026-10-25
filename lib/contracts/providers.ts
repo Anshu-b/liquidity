@@ -154,6 +154,55 @@ export const creaoIncidentPacketSchema = z
 /** See `creaoIncidentPacketSchema`. */
 export type CreaoIncidentPacket = z.infer<typeof creaoIncidentPacketSchema>;
 
+/** Who chose `recommendedCandidateId`. `engine` is never CREAO's proposal. */
+export const recommendationSourceSchema = z.enum(["engine", "creao"]);
+
+/** See `recommendationSourceSchema`. */
+export type RecommendationSource = z.infer<typeof recommendationSourceSchema>;
+
+/**
+ * Checks that a recovery recommendation is labeled as CREAO's or the engine's.
+ *
+ * @param value - Optional CREAO id, the id to show, and the source of that id.
+ * @param context - Zod issue sink.
+ * @returns Nothing. Adds an issue when the source and id are split, when
+ *   `creao` does not match `proposedCandidateId`, or when `engine` is also
+ *   stored as CREAO's id.
+ * Side effects: none.
+ */
+export function refineRecoveryRecommendation(
+  value: {
+    proposedCandidateId?: string;
+    recommendedCandidateId?: string;
+    recommendationSource?: RecommendationSource;
+  },
+  context: z.RefinementCtx,
+): void {
+  const source = value.recommendationSource;
+  const recommended = value.recommendedCandidateId;
+  if ((source === undefined) !== (recommended === undefined)) {
+    context.addIssue({
+      code: z.ZodIssueCode.custom,
+      message: "recommendedCandidateId and recommendationSource are set together",
+      path: ["recommendationSource"],
+    });
+  }
+  if (source === "creao" && recommended !== value.proposedCandidateId) {
+    context.addIssue({
+      code: z.ZodIssueCode.custom,
+      message: "a CREAO pick uses the same id as proposedCandidateId",
+      path: ["recommendedCandidateId"],
+    });
+  }
+  if (source === "engine" && value.proposedCandidateId !== undefined) {
+    context.addIssue({
+      code: z.ZodIssueCode.custom,
+      message: "an engine pick is not stored as proposedCandidateId",
+      path: ["proposedCandidateId"],
+    });
+  }
+}
+
 /**
  * Handle for an asynchronous CREAO run.
  * `completed` is valid only when the provider returned a real result and the
@@ -178,7 +227,18 @@ export const creaoRunHandleSchema = z
     evidence: z.array(z.string().min(1)).optional(),
     /** One question for the user. */
     nextQuestion: z.string().min(1).optional(),
+    /** CREAO's id when it is one of `approvedCandidateIds`. Never an engine default. */
     proposedCandidateId: idSchema.optional(),
+    /**
+     * Id to show beside the proposal. Matches `proposedCandidateId` when CREAO
+     * named an approved candidate. Otherwise the first approved id from the engine.
+     */
+    recommendedCandidateId: idSchema.optional(),
+    /**
+     * `creao` when the recommended id is CREAO's. `engine` when the app filled
+     * it because CREAO's id was null or dropped. Omitted together with the id.
+     */
+    recommendationSource: recommendationSourceSchema.optional(),
     /** Safe warnings, such as a candidate id that was dropped. Never a secret. */
     warnings: z.array(z.string().min(1)).max(8).optional(),
     evidenceRefs: z.array(z.string()),
@@ -198,6 +258,7 @@ export const creaoRunHandleSchema = z
         path: ["providerStatus"],
       });
     }
+    refineRecoveryRecommendation(handle, context);
   });
 
 /** See `creaoRunHandleSchema`. */

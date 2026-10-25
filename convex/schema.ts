@@ -476,6 +476,8 @@ export default defineSchema({
     evidence: v.optional(v.array(v.string())),
     nextQuestion: v.optional(v.string()),
     proposedCandidateId: v.optional(v.string()),
+    recommendedCandidateId: v.optional(v.string()),
+    recommendationSource: v.optional(v.union(v.literal("engine"), v.literal("creao"))),
     warnings: v.optional(v.array(v.string())),
     fallbackReason: v.optional(v.string()),
     updatedAt: v.string(),
