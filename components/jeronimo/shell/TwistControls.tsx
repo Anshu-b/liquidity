@@ -26,7 +26,9 @@ export function TwistControls({
       <div className="flex items-center justify-between gap-3 rounded-2xl border border-line bg-surface px-3 py-2">
         <div>
           <p className="text-sm font-medium text-ink">Protect NVIDIA</p>
-          <p className="text-xs text-muted">Locked out of a sale</p>
+          <p className="text-xs text-muted">
+            {twist.protectNvda ? "Locked out of a sale" : "This stress test can sell it"}
+          </p>
         </div>
         <button
           type="button"

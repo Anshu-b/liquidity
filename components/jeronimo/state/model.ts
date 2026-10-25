@@ -195,6 +195,28 @@ export function checkingSharePercent(checkingCents: number, portfolioCents: numb
  * @returns The following stage, or `explain` when already there.
  * Side effects: none.
  */
+/**
+ * Whether entering Stress should ask the engine to sell NVIDIA.
+ *
+ * The stress stage is the demo's twist: the never-sell rule starts on, and
+ * opening Stress turns it off so the engine can price that sale. It does not
+ * change a balance by itself.
+ *
+ * @param stage - The stage being opened.
+ * @param protectNvda - True when the current request still blocks NVIDIA.
+ * @param hasAnalysis - True when a plan is already on screen. The first visit
+ *   to Stress before any analysis does not fire a second request.
+ * @returns True when the shell should rerun with NVIDIA sellable.
+ * Side effects: none.
+ */
+export function stressTurnsOffNvdaProtection(
+  stage: StageId,
+  protectNvda: boolean,
+  hasAnalysis: boolean,
+): boolean {
+  return stage === "stress" && protectNvda && hasAnalysis;
+}
+
 export function nextStage(stage: StageId): StageId {
   const index = STAGES.indexOf(stage);
   return STAGES[Math.min(STAGES.length - 1, index + 1)] ?? "explain";

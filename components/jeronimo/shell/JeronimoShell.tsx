@@ -7,6 +7,7 @@
 "use client";
 
 import { useEffect, type KeyboardEvent as ReactKeyboardEvent } from "react";
+import Link from "next/link";
 import { DemoSwitcher } from "@/components/demo/DemoSwitcher";
 import { ExtensionConnect } from "@/components/demo/ExtensionConnect";
 import { PLAN_CHAT_SUGGESTIONS, PlanChat } from "@/components/plan-chat/PlanChat";
@@ -71,11 +72,22 @@ export function JeronimoShell({ demo }: { demo: JeronimoController }) {
       onKeyDown={(event) => onPresentationKey(event, demo)}
     >
       <header className="flex items-center gap-3 px-5 py-2">
-        <div className="shrink-0">
-          <p className="font-mono text-[11px] uppercase tracking-[0.14em] text-muted">Liquidity</p>
-          <p data-testid="fictional-demo" className="text-xs text-muted">
-            Fictional demo
-          </p>
+        <div className="flex shrink-0 items-center gap-3">
+          <div>
+            <Link
+              href="/"
+              data-testid="wordmark"
+              className="font-mono text-[11px] uppercase tracking-[0.14em] text-muted"
+            >
+              Liquidity
+            </Link>
+            <p data-testid="fictional-demo" className="text-xs text-muted">
+              Fictional demo
+            </p>
+          </div>
+          <Link href="/" data-testid="demo-home" className="text-sm text-ink">
+            Home
+          </Link>
         </div>
         <div className="min-w-0 flex-1">
           <StageRail stage={demo.stage} onSelect={demo.goTo} />

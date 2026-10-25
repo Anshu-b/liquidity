@@ -18,11 +18,7 @@ import {
   explainLaterFunding,
   type LaterFundingAccount,
 } from "@/components/jeronimo/flow/laterFunding";
-import {
-  candidateTitle,
-  holdingWithKind,
-  plainSentence,
-} from "@/components/jeronimo/state/plainCopy";
+import { holdingWithKind, plainSentence } from "@/components/jeronimo/state/plainCopy";
 import { FlowInspector } from "@/components/jeronimo/flow/FlowInspector";
 import { DepartingPath, FlowPath } from "@/components/jeronimo/flow/FlowPath";
 import { LockIcon } from "@/components/jeronimo/flow/LockIcon";
@@ -42,6 +38,9 @@ import {
 import { DURATION, motionSeconds } from "@/components/jeronimo/motion/tokens";
 import { diagramMessage, resolveCandidate } from "@/components/jeronimo/motion/truth";
 import { usePrefersReducedMotion } from "@/components/jeronimo/motion/usePrefersReducedMotion";
+import { jeronimoCardFacts } from "@/components/jeronimo/state/cardFacts";
+import { netWorthReport } from "@/components/jeronimo/state/netWorth";
+import { finalStrategy } from "@/components/jeronimo/state/strategy";
 
 /** Props for `CapitalFlowDiagram`. */
 export interface CapitalFlowDiagramProps {
@@ -207,13 +206,21 @@ export function CapitalFlowDiagram({
     layout.nodes.map((placed) => [placed.node.id, spokenNodeName(placed.node, analysis)]),
   );
   for (const placed of layout.nodes) {
-    const room = cardRoomAfterCheckout(placed.node, candidate?.flows ?? []);
-    if (!room) continue;
-    spokenNames.set(
-      placed.node.id,
-      `${placed.node.label}, ${formatDisplayCents(room.availableCents)} available, ${formatDisplayCents(room.leftCents)} left after dinner`,
-    );
+    const caption = cardCaption(placed.node, candidate?.flows ?? []);
+    if (!caption) continue;
+    spokenNames.set(placed.node.id, caption.spoken);
   }
+  const strategy = finalStrategy(analysis);
+  const bridge = cardBridgeCopy(analysis);
+  const cardFacts = analysis.nodes
+    .map((node) => (node.kind === "card" ? jeronimoCardFacts(node.id) : null))
+    .find((facts) => facts !== null);
+  const worth = cardFacts
+    ? netWorthReport(analysis, {
+        owedCents: cardFacts.owedCents,
+        issuedStatementCents: cardFacts.issuedStatementCents,
+      })
+    : null;
   const sourceXs = layout.nodes
     .filter((placed) => placed.column === "source")
     .map((placed) => placed.x);
@@ -246,9 +253,13 @@ export function CapitalFlowDiagram({
         <h2 id={headingId} className="mt-1 text-lg font-semibold tracking-tight">
           Where the money moves
         </h2>
-        {candidate ? <p className="mt-1 text-sm text-ink">{candidateTitle(candidate)}</p> : null}
         {diagramMessage(layout.tone) ? (
           <p className="mt-1 text-sm text-muted">{diagramMessage(layout.tone)}</p>
+        ) : null}
+        {strategy ? (
+          <p className="mt-1 text-sm leading-snug text-ink" data-testid="final-strategy">
+            {strategy.text}
+          </p>
         ) : null}
         <p data-testid="flow-legend" className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-xs">
           <span className="text-forest">Solid green = paid at checkout</span>
@@ -256,6 +267,11 @@ export function CapitalFlowDiagram({
             <span className="text-copper">Dashed copper = paid back later, on the date shown</span>
           ) : null}
         </p>
+        {bridge ? (
+          <p className="mt-1 text-sm leading-snug text-ink" data-testid="card-bridge">
+            {bridge}
+          </p>
+        ) : null}
         {layout.tone === "infeasible"
           ? (candidate
               ? candidate.rejectionReasons
@@ -267,122 +283,131 @@ export function CapitalFlowDiagram({
             ))
           : null}
       </div>
-      <div
-        className="relative mx-2 sm:mx-4"
-        style={{ aspectRatio: `${layout.width} / ${layout.height}` }}
-        role="group"
-        aria-label="Funding sources, checkout, and later movements"
-      >
-        <svg
-          viewBox={`0 0 ${layout.width} ${layout.height}`}
-          className="absolute inset-0 h-full w-full"
-          aria-hidden="true"
+      <div className="relative mx-2 min-h-0 flex-1 sm:mx-4" style={{ containerType: "size" }}>
+        <div
+          className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2"
+          style={{
+            aspectRatio: `${layout.width} / ${layout.height}`,
+            width: `min(100cqw, calc(100cqh * ${layout.width} / ${layout.height}))`,
+            maxWidth: "100%",
+            maxHeight: "100%",
+          }}
+          role="group"
+          aria-label="Funding sources, checkout, and later movements"
         >
-          <text
-            data-diagram-header="true"
-            x={sourceLabelX}
-            y={28}
-            textAnchor="middle"
-            fill="var(--muted)"
-            fontSize="12"
+          <svg
+            viewBox={`0 0 ${layout.width} ${layout.height}`}
+            className="absolute inset-0 h-full w-full"
+            aria-hidden="true"
           >
-            Sources
-          </text>
-          <text
-            data-diagram-header="true"
-            x={DIAGRAM.colX.checkout}
-            y={28}
-            textAnchor="middle"
-            fill="var(--forest)"
-            fontSize="12"
-          >
-            At checkout
-          </text>
-          <text
-            data-diagram-header="true"
-            x={DIAGRAM.colX.later}
-            y={28}
-            textAnchor="middle"
-            fill="var(--copper)"
-            fontSize="12"
-          >
-            Later
-          </text>
-          {departing.map((placed) => (
-            <DepartingPath key={`departing:${placed.key}`} placed={placed} reduced={instant} />
-          ))}
-          {layout.flows.map((placed) => (
-            <FlowPath
-              key={`${layoutKey}:${placed.key}`}
-              placed={placed}
-              tone={layout.tone}
-              reduced={reduced}
-              animate={animate}
-              onSettled={() => markSettled(`flow:${placed.key}`)}
-            />
-          ))}
-          {layout.flows.map((placed) => {
-            const label = formatDisplayCents(placed.flow.amountCents);
-            const boxWidth = Math.max(44, label.length * 7.2);
-            const boxHeight = 16;
+            <text
+              data-diagram-header="true"
+              x={sourceLabelX}
+              y={28}
+              textAnchor="middle"
+              fill="var(--muted)"
+              fontSize="12"
+            >
+              Sources
+            </text>
+            <text
+              data-diagram-header="true"
+              x={DIAGRAM.colX.checkout}
+              y={28}
+              textAnchor="middle"
+              fill="var(--forest)"
+              fontSize="12"
+            >
+              At checkout
+            </text>
+            <text
+              data-diagram-header="true"
+              x={DIAGRAM.colX.later}
+              y={28}
+              textAnchor="middle"
+              fill="var(--copper)"
+              fontSize="12"
+            >
+              Later
+            </text>
+            {departing.map((placed) => (
+              <DepartingPath key={`departing:${placed.key}`} placed={placed} reduced={instant} />
+            ))}
+            {layout.flows.map((placed) => (
+              <FlowPath
+                key={`${layoutKey}:${placed.key}`}
+                placed={placed}
+                tone={layout.tone}
+                reduced={reduced}
+                animate={animate}
+                onSettled={() => markSettled(`flow:${placed.key}`)}
+              />
+            ))}
+            {layout.flows.map((placed) => {
+              const label = formatDisplayCents(placed.flow.amountCents);
+              const boxWidth = Math.max(44, label.length * 7.2);
+              const boxHeight = 16;
+              return (
+                <g key={`amount:${placed.key}`}>
+                  <rect
+                    x={placed.midX - boxWidth / 2}
+                    y={placed.midY - boxHeight / 2}
+                    width={boxWidth}
+                    height={boxHeight}
+                    rx={3}
+                    fill="var(--surface)"
+                  />
+                  <text
+                    data-flow-amount={placed.key}
+                    x={placed.midX}
+                    y={placed.midY}
+                    textAnchor="middle"
+                    dominantBaseline="middle"
+                    fill="var(--ink)"
+                    fontSize="12"
+                  >
+                    {label}
+                  </text>
+                </g>
+              );
+            })}
+          </svg>
+          {visibleNodes.map((placed, index) => {
+            const unused = unusedHolding(placed.node, activeNodeIds);
+            const room = cardCaption(placed.node, candidate?.flows ?? []);
             return (
-              <g key={`amount:${placed.key}`}>
-                <rect
-                  x={placed.midX - boxWidth / 2}
-                  y={placed.midY - boxHeight / 2}
-                  width={boxWidth}
-                  height={boxHeight}
-                  rx={3}
-                  fill="var(--surface)"
-                />
-                <text
-                  data-flow-amount={placed.key}
-                  x={placed.midX}
-                  y={placed.midY}
-                  textAnchor="middle"
-                  dominantBaseline="middle"
-                  fill="var(--ink)"
-                  fontSize="12"
-                >
-                  {label}
-                </text>
-              </g>
+              <NodeButton
+                key={`${layoutKey}:${placed.node.id}`}
+                placed={placed}
+                layoutWidth={layout.width}
+                layoutHeight={layout.height}
+                selected={selected?.type === "node" && selected.id === placed.node.id}
+                active={activeNodeIds.has(placed.node.id)}
+                unused={unused}
+                dim={!placed.node.locked && !unused && !activeNodeIds.has(placed.node.id)}
+                tabIndex={cursor === index ? 0 : -1}
+                roving={index}
+                instant={instant}
+                caption={visibleNames.get(placed.node.id) ?? placed.node.label}
+                detail={nodeDetail(placed.node, analysis)}
+                roomLines={room ? room.lines : null}
+                spoken={spokenNames.get(placed.node.id) ?? placed.node.label}
+                onSettled={() => markSettled(`node:${placed.node.id}`)}
+                onChoose={() => choose({ type: "node", id: placed.node.id }, index)}
+              />
             );
           })}
-        </svg>
-        {visibleNodes.map((placed, index) => {
-          const unused = unusedHolding(placed.node, activeNodeIds);
-          const room = cardRoomAfterCheckout(placed.node, candidate?.flows ?? []);
-          return (
-            <NodeButton
-              key={`${layoutKey}:${placed.node.id}`}
-              placed={placed}
-              layoutWidth={layout.width}
-              layoutHeight={layout.height}
-              selected={selected?.type === "node" && selected.id === placed.node.id}
-              active={activeNodeIds.has(placed.node.id)}
-              unused={unused}
-              dim={!placed.node.locked && !unused && !activeNodeIds.has(placed.node.id)}
-              tabIndex={cursor === index ? 0 : -1}
-              roving={index}
-              instant={instant}
-              caption={visibleNames.get(placed.node.id) ?? placed.node.label}
-              detail={nodeDetail(placed.node, analysis)}
-              roomLines={
-                room
-                  ? [
-                      `${formatDisplayCents(room.availableCents)} available`,
-                      `${formatDisplayCents(room.leftCents)} left after dinner`,
-                    ]
-                  : null
-              }
-              spoken={spokenNames.get(placed.node.id) ?? placed.node.label}
-              onSettled={() => markSettled(`node:${placed.node.id}`)}
-              onChoose={() => choose({ type: "node", id: placed.node.id }, index)}
-            />
-          );
-        })}
+        </div>
       </div>
+      {worth ? (
+        <div className="shrink-0 px-4 pb-1 sm:px-5" data-testid="net-worth">
+          <p className="text-sm leading-snug text-ink">{worth.before.text}</p>
+          {worth.after ? <p className="text-sm leading-snug text-ink">{worth.after.text}</p> : null}
+          {worth.changeText ? (
+            <p className="text-sm leading-snug text-muted">{worth.changeText}</p>
+          ) : null}
+        </div>
+      ) : null}
       {layout.flows.length > 0 || layout.chipFlows.length > 0 ? (
         <FlowLedger
           flows={layout.flows}
@@ -576,6 +601,52 @@ function nodeClass(locked: boolean, active: boolean, selected: boolean, dim: boo
   if (selected) return `${base} border-ink bg-surface text-ink`;
   if (active) return `${base} border-forest/70 bg-surface text-ink`;
   return `${base} border-line bg-surface text-ink`;
+}
+
+/**
+ * Limit, amount owed, and the room before dinner, when the fixture card matches the engine.
+ * Falls back to the published room when this node is not that card.
+ */
+function cardCaption(
+  node: FundingAnalysisNode,
+  flows: readonly FundingFlow[],
+): { lines: readonly string[]; spoken: string } | null {
+  const room = cardRoomAfterCheckout(node, flows);
+  if (!room) return null;
+  const facts = jeronimoCardFacts(node.id);
+  const available = facts ? facts.limitCents - facts.owedCents : null;
+  if (!facts || available !== room.availableCents) {
+    return {
+      lines: [
+        `${formatDisplayCents(room.availableCents)} available`,
+        `${formatDisplayCents(room.leftCents)} left after dinner`,
+      ],
+      spoken: `${node.label}, ${formatDisplayCents(room.availableCents)} available, ${formatDisplayCents(room.leftCents)} left after dinner`,
+    };
+  }
+  return {
+    lines: [
+      `Limit ${formatDisplayCents(facts.limitCents)} · owed ${formatDisplayCents(facts.owedCents)}`,
+      `${formatDisplayCents(room.availableCents)} free before dinner`,
+    ],
+    spoken: `${node.label}, card limit ${formatDisplayCents(facts.limitCents)}, owed ${formatDisplayCents(facts.owedCents)}, ${formatDisplayCents(room.availableCents)} available before dinner, ${formatDisplayCents(room.leftCents)} left after dinner`,
+  };
+}
+
+/**
+ * The card is a bridge: charged at checkout, paid later from the sales.
+ * Null when the fixture limit and the engine's available credit disagree.
+ */
+function cardBridgeCopy(analysis: FundingAnalysis): string | null {
+  const candidate = resolveCandidate(analysis);
+  const checkout = candidate?.flows.find((flow) => flow.phase === "checkout");
+  if (!checkout) return null;
+  const node = analysis.nodes.find((item) => item.id === checkout.fromNode);
+  if (!node || node.kind !== "card") return null;
+  const facts = jeronimoCardFacts(node.id);
+  const room = cardRoomAfterCheckout(node, candidate?.flows ?? []);
+  if (!facts || !room || facts.limitCents - facts.owedCents !== room.availableCents) return null;
+  return `Card limit ${formatDisplayCents(facts.limitCents)} · owed ${formatDisplayCents(facts.owedCents)} · ${formatDisplayCents(room.availableCents)} available before dinner. The card pays at checkout, and the statement is paid later from the sales.`;
 }
 
 function statementDue(analysis: FundingAnalysis): string | null {

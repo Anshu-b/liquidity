@@ -412,8 +412,9 @@ export function summarizeFundingPlanSales(
   const includeCrypto = sales.some((action) => action.kind === "sell_crypto");
   const ordered = listSellableLots(snapshot, includeCrypto);
   const lots: IllustrativeSaleLot[] = [];
+  const remainders = new Map<string, LotRemainder>();
   for (const action of sales) {
-    lots.push(fundingLot(snapshot, plan.id, action, ordered));
+    lots.push(fundingLot(snapshot, plan.id, action, ordered, remainders));
   }
   const tradeDate = sales[0]?.effectiveOn ?? snapshot.asOfDate;
   return summarizeIllustrativeTax(
@@ -685,11 +686,25 @@ function applyLegTaxes(
   };
 }
 
+/** Unsolds still in one lot after earlier slices of the same plan. */
+interface LotRemainder {
+  ticks: bigint;
+  basisCents: number;
+}
+
+/**
+ * Prices one funding-plan sale the way the scheduler did.
+ * Later slices of the same lot use the basis and quantity still left, and the
+ * quantity is the largest one whose proceeds do not exceed the action. Pricing
+ * every slice against the original lot, or picking the smallest quantity that
+ * hits the proceeds, disagrees with `estimateCashCost` by a cent.
+ */
 function fundingLot(
   snapshot: EngineSnapshot,
   planId: string,
   action: FundingAction,
   ordered: readonly { lotId: string; symbol: string; gainRatio: number }[],
+  remainders: Map<string, LotRemainder>,
 ): IllustrativeSaleLot {
   const located = locate(snapshot.holdings, action.sourceId);
   const position = ordered.findIndex((lot) => lot.lotId === action.sourceId);
@@ -699,9 +714,44 @@ function fundingLot(
   }
   const { holding, lot } = located;
   const unitPrice = saleUnitPrice(holding.unitPriceCents, snapshot.stressMarketDrop);
-  const quantity = quantityForExactProceeds(unitPrice, action.amountCents, lot.quantity);
-  if (!quantity) return unknownLot(action, reason, holding.symbol, lot.acquiredOn);
-  const sale = planSpecificLotSale(lot, quantity, cents(unitPrice));
+  let remainder = remainders.get(lot.id);
+  if (!remainder) {
+    try {
+      remainder = { ticks: parseQuantity(lot.quantity), basisCents: lot.remainingCostBasisCents };
+    } catch {
+      return unknownLot(action, reason, holding.symbol, lot.acquiredOn);
+    }
+    remainders.set(lot.id, remainder);
+  }
+  if (remainder.ticks <= 0n) return unknownLot(action, reason, holding.symbol, lot.acquiredOn);
+  let quantity: string;
+  try {
+    quantity = quantityForProceeds(unitPrice, action.amountCents, formatQuantity(remainder.ticks));
+  } catch {
+    return unknownLot(action, reason, holding.symbol, lot.acquiredOn);
+  }
+  if (quantity === "0") return unknownLot(action, reason, holding.symbol, lot.acquiredOn);
+  let sale;
+  try {
+    sale = planSpecificLotSale(
+      {
+        id: lot.id,
+        acquiredOn: lot.acquiredOn,
+        quantity: formatQuantity(remainder.ticks),
+        remainingCostBasisCents: cents(remainder.basisCents),
+        eligibleForSpecificIdentification: lot.eligibleForSpecificIdentification,
+      },
+      quantity,
+      cents(unitPrice),
+    );
+  } catch {
+    return unknownLot(action, reason, holding.symbol, lot.acquiredOn);
+  }
+  if (sale.proceedsCents !== action.amountCents) {
+    return unknownLot(action, reason, holding.symbol, lot.acquiredOn);
+  }
+  remainder.ticks -= parseQuantity(sale.quantitySold);
+  remainder.basisCents -= sale.basisAllocatedCents;
   const longTerm = isLongTermHolding(lot.acquiredOn, action.effectiveOn);
   return {
     lotId: lot.id,
@@ -717,6 +767,37 @@ function fundingLot(
     selectionReason: reason,
     settleOn: action.expectedSettlementOn,
   };
+}
+
+/**
+ * Plain sentence of the realized gain, the taxable gain, and the tax.
+ * Lots are summed by symbol in sale order. A negative bucket has taxable gain
+ * of 0. The tax is the summary's bucket tax, which is 0 when the net is a loss.
+ *
+ * @param summary - Priced lots from `summarizeFundingPlanSales`. Cents are integers.
+ * @returns A sentence such as `Sale math: DROP loss $160.01, NVDA gain $138.50, net gain -$21.51, taxable gain $0.00, so tax $0.00.`
+ *   Null when any lot withheld its gain or the tax was not priced.
+ * Side effects: none.
+ */
+export function describeSaleMath(summary: IllustrativeTaxSummary): string | null {
+  if (summary.estimatedTaxCents === null) return null;
+  if (summary.lots.some((lot) => lot.realizedGainCents === null)) return null;
+  const bySymbol: { symbol: string; gainCents: number }[] = [];
+  for (const lot of summary.lots) {
+    const gain = lot.realizedGainCents ?? 0;
+    const existing = bySymbol.find((row) => row.symbol === lot.symbol);
+    if (existing) existing.gainCents += gain;
+    else bySymbol.push({ symbol: lot.symbol, gainCents: gain });
+  }
+  if (bySymbol.length === 0) return null;
+  const net = bySymbol.reduce((sum, row) => sum + row.gainCents, 0);
+  const taxable =
+    Math.max(summary.longTermGainCents ?? 0, 0) + Math.max(summary.shortTermGainCents ?? 0, 0);
+  const parts = bySymbol.map((row) => {
+    if (row.gainCents < 0) return `${row.symbol} loss ${formatUsd(cents(-row.gainCents))}`;
+    return `${row.symbol} gain ${formatUsd(cents(row.gainCents))}`;
+  });
+  return `Sale math: ${parts.join(", ")}, net gain ${formatUsd(cents(net))}, taxable gain ${formatUsd(cents(taxable))}, so tax ${formatUsd(cents(summary.estimatedTaxCents))}.`;
 }
 
 function selectionReason(planId: string, position: number, count: number): string {
@@ -750,29 +831,6 @@ function unknownLot(
     selectionReason: `${reason} The sale cents could not be tied to a lot quantity, so this lot's tax was not invented.`,
     settleOn: action.expectedSettlementOn,
   };
-}
-
-function quantityForExactProceeds(
-  unitPriceCents: number,
-  amountCents: number,
-  maxQuantity: string,
-): string | null {
-  if (amountCents <= 0 || unitPriceCents <= 0) return null;
-  const loose = quantityForProceeds(unitPriceCents, amountCents, maxQuantity);
-  let high: bigint;
-  try {
-    high = parseQuantity(loose);
-  } catch {
-    return null;
-  }
-  if (proceedsForQuantity(high, unitPriceCents) !== amountCents) return null;
-  let low = 0n;
-  while (low < high) {
-    const mid = (low + high) / 2n;
-    if (proceedsForQuantity(mid, unitPriceCents) < amountCents) low = mid + 1n;
-    else high = mid;
-  }
-  return formatQuantity(low);
 }
 
 function saleUnitPrice(unitPriceCents: number, stressMarketDrop: number): number {

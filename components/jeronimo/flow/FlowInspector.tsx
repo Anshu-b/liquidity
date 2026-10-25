@@ -43,12 +43,12 @@ export function FlowInspector({
     <div
       data-testid="flow-inspector"
       aria-live="polite"
-      className="border-t border-line px-4 py-1 sm:px-5"
+      className={
+        selection === null ? "sr-only" : "border-t border-line px-4 py-1 sm:px-5"
+      }
     >
       {selection === null ? (
-        <p className="text-sm text-muted">
-          Select a source, a destination, or a path for the amount, date, and cost.
-        </p>
+        <p>Select a source, a destination, or a path for the amount, date, and cost.</p>
       ) : null}
       {selection?.type === "node" && node ? <NodeDetail node={node} unused={unused} /> : null}
       {selection?.type === "flow" && placed ? (
