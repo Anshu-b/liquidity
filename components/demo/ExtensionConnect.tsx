@@ -8,6 +8,7 @@
 import { useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { extensionPairStartResponseSchema } from "@/lib/contracts";
+import { pairingCardSlot, type PairingBox } from "@/components/demo/pairingCardSlot";
 import { pairingNote, type PairingScreen } from "@/lib/extension/pairingScreen";
 
 export type { PairingScreen };
@@ -24,8 +25,9 @@ type PairState =
  * @param props.screen - Who this page is showing. `jeronimo` is the `/demo` default.
  *   `jordan` and `ishayu` are Capital Studio. `custom` is the later sandbox.
  *   Pass the screen; the server chooses the seeded workspace.
- * @param props.placement - `above` opens the popover upward from a bottom bar.
- *   `below` opens a fixed card clear of any `[data-pair-avoid]` box. Defaults to `below`.
+ * @param props.placement - `above` prefers a clear slot low on the right, over a bottom bar.
+ *   `below` prefers a clear slot high on the right. Defaults to `below`.
+ *   Either way the card is fixed and misses other visible text.
  * @returns The **Connect Chrome extension** button and, after a successful response, the code popover.
  *   The popover shows the code, the expiry, Copy code, and the sample accounts. It does not name a persona.
  *   A failure shows the server message. The bearer token is never in this response.
@@ -105,18 +107,13 @@ export function ExtensionConnect({
       >
         {state.status === "loading" ? "Creating code…" : "Connect Chrome extension"}
       </button>
-      {state.status === "code" && placement === "above" ? (
-        <div
-          role="dialog"
-          aria-label="Chrome extension pairing code"
-          data-testid="extension-pair-popover"
-          className="absolute right-0 bottom-full z-20 mb-2 w-72 rounded-xl border border-line bg-surface p-3"
-        >
-          {card}
-        </div>
-      ) : null}
-      {state.status === "code" && placement === "below" && typeof document !== "undefined"
-        ? createPortal(<AnchoredPairPopover>{card}</AnchoredPairPopover>, document.body)
+      {state.status === "code" && typeof document !== "undefined"
+        ? createPortal(
+            <AnchoredPairPopover prefer={placement === "above" ? "bottom" : "top"}>
+              {card}
+            </AnchoredPairPopover>,
+            document.body,
+          )
         : null}
       {state.status === "error" ? (
         <p role="alert" className="mt-2 text-sm text-error">
@@ -168,13 +165,20 @@ function PairCardBody({
 }
 
 /**
- * Fixed pairing card. It sits below every `[data-pair-avoid]` box when one fits.
+ * Fixed pairing card. It moves to a slot that does not cover other visible text.
  *
  * @param props.children - Code, note, expiry, and copy control.
+ * @param props.prefer - `bottom` stays low on the right. `top` stays high on the right.
  * @returns The dialog, portaled by the caller. Hidden until its box is measured.
- * Side effects: reads layout after commit.
+ * Side effects: reads layout after commit and when the page text changes.
  */
-function AnchoredPairPopover({ children }: { children: ReactNode }) {
+function AnchoredPairPopover({
+  children,
+  prefer,
+}: {
+  children: ReactNode;
+  prefer: "top" | "bottom";
+}) {
   const ref = useRef<HTMLDivElement>(null);
   const [style, setStyle] = useState<CSSProperties>({
     position: "fixed",
@@ -187,41 +191,53 @@ function AnchoredPairPopover({ children }: { children: ReactNode }) {
   useLayoutEffect(() => {
     const node = ref.current;
     if (!node) return;
-    const width = node.offsetWidth;
-    const height = node.offsetHeight;
-    const margin = 16;
-    const gap = 12;
-    const vw = window.innerWidth;
-    const vh = window.innerHeight;
-    const obstacles = [...document.querySelectorAll("[data-pair-avoid]")].map((el) =>
-      el.getBoundingClientRect(),
-    );
-    const floor = obstacles.reduce((max, box) => Math.max(max, box.bottom), 0);
-    const candidates = [
-      { top: floor + gap, left: vw - width - margin },
-      { top: floor + gap, left: margin },
-      {
-        top: Math.max(margin, (vh - height) / 2),
-        left: Math.max(margin, (vw - width) / 2),
-      },
-      { top: vh - height - margin, left: vw - width - margin },
-    ];
-    const chosen =
-      candidates.find(
-        (spot) =>
-          insideViewport(spot, width, height, vw, vh, margin) &&
-          !hits(spot, width, height, obstacles, 8),
-      ) ??
-      candidates.find((spot) => insideViewport(spot, width, height, vw, vh, margin)) ??
-      candidates[2];
-    setStyle({
-      position: "fixed",
-      top: chosen?.top ?? margin,
-      left: chosen?.left ?? margin,
-      visibility: "visible",
-      zIndex: 90,
-    });
-  }, []);
+    let frame = 0;
+    const place = () => {
+      frame = 0;
+      const slot = pairingCardSlot(
+        {
+          width: node.offsetWidth,
+          height: node.offsetHeight,
+          viewportWidth: window.innerWidth,
+          viewportHeight: window.innerHeight,
+        },
+        pageObstacles(node),
+        prefer,
+      );
+      setStyle((current) => {
+        if (
+          current.top === slot.top &&
+          current.left === slot.left &&
+          current.visibility === "visible"
+        ) {
+          return current;
+        }
+        return {
+          position: "fixed",
+          top: slot.top,
+          left: slot.left,
+          visibility: "visible",
+          zIndex: 90,
+        };
+      });
+    };
+    const schedule = () => {
+      if (frame) return;
+      frame = requestAnimationFrame(place);
+    };
+    place();
+    const resize = new ResizeObserver(schedule);
+    resize.observe(node);
+    const mutations = new MutationObserver(schedule);
+    mutations.observe(document.body, { childList: true, subtree: true, characterData: true });
+    window.addEventListener("resize", schedule);
+    return () => {
+      if (frame) cancelAnimationFrame(frame);
+      resize.disconnect();
+      mutations.disconnect();
+      window.removeEventListener("resize", schedule);
+    };
+  }, [prefer]);
 
   return (
     <div
@@ -237,42 +253,38 @@ function AnchoredPairPopover({ children }: { children: ReactNode }) {
   );
 }
 
-function insideViewport(
-  spot: { top: number; left: number },
-  width: number,
-  height: number,
-  vw: number,
-  vh: number,
-  margin: number,
-): boolean {
-  return (
-    spot.left >= margin &&
-    spot.top >= margin &&
-    spot.left + width <= vw - margin &&
-    spot.top + height <= vh - margin
-  );
-}
-
-function hits(
-  spot: { top: number; left: number },
-  width: number,
-  height: number,
-  obstacles: DOMRect[],
-  gap: number,
-): boolean {
-  const box = {
-    left: spot.left - gap,
-    right: spot.left + width + gap,
-    top: spot.top - gap,
-    bottom: spot.top + height + gap,
-  };
-  return obstacles.some(
-    (obstacle) =>
-      box.left < obstacle.right &&
-      box.right > obstacle.left &&
-      box.top < obstacle.bottom &&
-      box.bottom > obstacle.top,
-  );
+/**
+ * Rectangles the pairing card must miss, in CSS pixels.
+ * Visible text is included, plus any `[data-pair-avoid]` box such as the studio header.
+ */
+function pageObstacles(popover: HTMLElement): PairingBox[] {
+  const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  const boxes: PairingBox[] = [];
+  let node = walker.nextNode();
+  while (node) {
+    const current = node;
+    node = walker.nextNode();
+    if (popover.contains(current)) continue;
+    const text = current.textContent?.trim() ?? "";
+    if (!text) continue;
+    const parent = current.parentElement;
+    if (!parent) continue;
+    const computed = getComputedStyle(parent);
+    if (computed.display === "none" || computed.visibility === "hidden") continue;
+    const range = document.createRange();
+    range.selectNodeContents(current);
+    for (const rect of range.getClientRects()) {
+      if (rect.width <= 2 || rect.height <= 2) continue;
+      boxes.push({ left: rect.left, top: rect.top, right: rect.right, bottom: rect.bottom });
+    }
+  }
+  for (const element of document.querySelectorAll("[data-pair-avoid]")) {
+    if (!(element instanceof HTMLElement) || popover.contains(element)) continue;
+    const rect = element.getBoundingClientRect();
+    if (rect.width <= 2 || rect.height <= 2) continue;
+    boxes.push({ left: rect.left, top: rect.top, right: rect.right, bottom: rect.bottom });
+  }
+  return boxes;
 }
 
 function messageOf(payload: unknown): string {

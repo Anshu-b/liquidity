@@ -28,7 +28,7 @@ test("Jeronimo's popover describes the sample card workspace", async ({ page }) 
     "Uses a sample workspace. It has checking, savings, a card, and a brokerage account. Your real accounts are never connected.",
   );
   expect(paired.personaId).toBe("alex");
-  expect(await overlappingCopy(page)).toEqual([]);
+  await expect.poll(async () => overlappingCopy(page)).toEqual([]);
   await shot(page, "pair-jeronimo");
 });
 
@@ -52,7 +52,7 @@ test("Ishayu's screen posts its own screen and shows the sample studio workspace
   await expect(page.getByTestId("extension-pair-note")).not.toContainText("Jordan");
   expect(paired.personaId).toBe("jordan");
   expect(await popoverOverlaps(page)).toEqual([]);
-  expect(await overlappingCopy(page)).toEqual([]);
+  await expect.poll(async () => overlappingCopy(page)).toEqual([]);
   await shot(page, "pair-ishayu");
 });
 
@@ -82,6 +82,7 @@ test("landing and demo copy omit retired names and the old party story", async (
 
 async function pairFrom(page: Page, path: string, screen: string): Promise<{ personaId?: string }> {
   test.setTimeout(60_000);
+  await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
   await page.goto(path);
   const started = page.waitForRequest(
     (request) => request.method() === "POST" && request.url().includes("/api/extension/pair/start"),
