@@ -677,7 +677,7 @@ function cardThenFund(input: {
       {
         id: "purchase",
         kind: "purchase",
-        label: "Group dinner for about 10",
+        label: "Group dinner",
         locked: false,
         balanceCents: 30_000,
       },

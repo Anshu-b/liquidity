@@ -39,14 +39,14 @@ const nodes = [
   {
     id: "party-purchase",
     kind: "purchase",
-    label: "BJ's Restaurant & Brewhouse",
+    label: "Group dinner",
     locked: false,
     balanceCents: 240_000,
   },
   {
     id: "party-statement",
     kind: "statement",
-    label: "Card statement",
+    label: "Dinner statement",
     locked: false,
     balanceCents: 240_000,
   },
@@ -125,7 +125,7 @@ const markers = [
   {
     id: "mark-party",
     date: "2026-12-18",
-    label: "Card statement",
+    label: "Dinner statement",
     amountCents: 240_000,
     kind: "statement",
   },

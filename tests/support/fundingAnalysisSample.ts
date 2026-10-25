@@ -56,7 +56,7 @@ function candidate(feasible: boolean, label: string): FundingAnalysisCandidate {
       : [
           {
             code: "insufficient_liquidity",
-            text: "Cash cannot cover the dinner and the reserve.",
+            text: "Cash cannot cover the group dinner and the reserve.",
           },
         ],
     costs: {
@@ -109,7 +109,7 @@ function nodes(): FundingAnalysis["nodes"] {
     {
       id: "purchase",
       kind: "purchase",
-      label: "Party",
+      label: "Group dinner",
       locked: false,
       balanceCents: cents(240_000),
     },

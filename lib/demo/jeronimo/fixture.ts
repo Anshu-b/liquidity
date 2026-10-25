@@ -20,7 +20,7 @@ import { personaSeedSchema, type PersonaSeed } from "@/lib/demo/schema";
 /** Scenario date. Saturday, so the next business day is Monday 2026-10-26. */
 export const JERONIMO_AS_OF = "2026-10-24" as const;
 
-/** Group dinner at BJ's, in cents. `$2,400.00`. */
+/** Group dinner at BJ's Restaurant & Brewhouse, in cents. `$2,400.00`. */
 export const JERONIMO_PURCHASE_CENTS = 240_000;
 
 /** Larger dinner used by the purchase-increase stress. `$4,000.00`. */
@@ -58,10 +58,10 @@ export const jeronimoPersona: PersonaSeed = personaSeedSchema.parse({
   schemaVersion: "2026-10-24.1",
   id: "jeronimo",
   displayName: "Jeronimo",
-  scenarioLabel: "Group dinner at BJ's",
+  scenarioLabel: "Group dinner at BJ's Restaurant & Brewhouse",
   asOfDate: JERONIMO_AS_OF,
   summary:
-    "Fictional roommate. Checking $450 with a $200 floor, savings $600 with a $100 floor and 3.75% APY, brokerage $18,500. NVDA is never sold. A $2,400 group dinner at BJ's Restaurant & Brewhouse is not yet in the books. Card limit $5,000, current balance $900, issued statement $380 due 2026-11-18, close 2026-10-28, grace assumed. Rent $900 on 2026-11-03 and phone $55 on 2026-11-10. Unverified paycheck $1,200 on 2026-11-13. Lots: NVDA long-term gain, DROP long-term loss, ORCH larger long-term gain, PEAK short-term gain. No approved securities line. Nothing executes.",
+    "Fictional roommate. Checking $450 with a $200 floor, savings $600 with a $100 floor and 3.75% APY, brokerage $18,500. NVDA is never sold. A $2,400 group dinner for about 10 people at BJ's Restaurant & Brewhouse is not yet in the books. Card limit $5,000, current balance $900, issued statement $380 due 2026-11-18, close 2026-10-28, grace assumed. Rent $900 on 2026-11-03 and phone $55 on 2026-11-10. Unverified paycheck $1,200 on 2026-11-13. Lots: NVDA long-term gain, DROP long-term loss, ORCH larger long-term gain, PEAK short-term gain. No approved securities line. Nothing executes.",
   accounts: [
     {
       id: "jeronimo-checking",
@@ -278,10 +278,10 @@ export const jeronimoNvdaPolicy: AssetPolicy = assetPolicySchema.parse({
   version: 1,
 });
 
-/** Reviewed BJ's draft. The merchant name is fictional scenario copy. */
+/** Reviewed dinner draft. The merchant name is fictional scenario copy. */
 export const jeronimoPurchase: PurchaseDraft = purchaseDraftSchema.parse({
   merchant: "BJ's Restaurant & Brewhouse",
-  siteOrigin: "https://www.bjs.com",
+  siteOrigin: "https://www.bjsrestaurants.com",
   title: "Group dinner for about 10",
   amountCents: JERONIMO_PURCHASE_CENTS,
   currency: "USD",

@@ -7,11 +7,18 @@ import { INFEASIBLE_HEADLINE } from "@/components/demo/decision/planCopy";
 import { feasibleAnalysis, infeasibleAnalysis } from "@/tests/support/fundingAnalysisSample";
 import { cardThenSellFixture } from "@/tests/unit/jeronimo/fixtures";
 
+test("homepage calls the expense a group dinner", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.getByRole("heading", { name: "The dinner" })).toBeVisible();
+  await expect(page.getByText("BJ's Restaurant & Brewhouse").first()).toBeVisible();
+  await expect(page.getByText(/\bparty\b/i)).toHaveCount(0);
+});
+
 test("problem, reset, and one fictional disclosure", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/demo");
   await expect(page.getByTestId("problem-headline")).toHaveText(
-    "Jeronimo has $18,500 invested. So why can't he comfortably pay for a $2,400 group dinner?",
+    "Jeronimo has $18,500 invested. So why can't he comfortably cover a $2,400 group dinner?",
   );
   await expect(page.getByTestId("fictional-demo")).toHaveCount(1);
   const switcher = page.getByTestId("demo-switcher");
@@ -384,6 +391,7 @@ test("stress test unlocks NVIDIA and keeps the diagram with the plan", async ({ 
   await page.goto("/demo");
   await page.getByTestId("find-plan").click();
   await expect(page.getByTestId("modeled-cost")).toContainText("$59.15");
+  await expect(page.getByTestId("capital-flow")).toContainText("BJ's Restaurant & Brewhouse");
   await expect(page.getByTestId("plan-change")).toHaveCount(0);
   await expect(page.getByTestId("reveal-stage")).toContainText("Funding needed");
   await expect(page.getByTestId("reveal-stage")).toContainText("Oct 24");
@@ -476,7 +484,7 @@ test("an infeasible analysis keeps the infeasible sentence", async ({ page }) =>
   await page.getByTestId("find-plan").click();
   await expect(page.getByTestId("decision-headline")).toHaveText(INFEASIBLE_HEADLINE);
   await expect(page.getByTestId("infeasible-copy")).toContainText(
-    "Cash cannot cover the dinner and the reserve.",
+    "Cash cannot cover the group dinner and the reserve.",
   );
   await expect(page.getByText(/\bfunded\b/i)).toHaveCount(0);
 });

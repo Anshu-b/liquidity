@@ -42,7 +42,7 @@ describe("Jeronimo stage flow", () => {
 
   it("states the problem in the required sentence", () => {
     expect(problemHeadline(1_850_000, 240_000)).toBe(
-      "Jeronimo has $18,500 invested. So why can't he comfortably pay for a $2,400 group dinner?",
+      "Jeronimo has $18,500 invested. So why can't he comfortably cover a $2,400 group dinner?",
     );
     expect(checkingSharePercent(45_000, 1_850_000)).toBe(2.4);
   });

@@ -37,8 +37,9 @@ export function ProblemStage({ onAnalyze }: { onAnalyze: () => void }) {
         {problemHeadline(SITUATION.portfolioCents, SITUATION.purchaseCents)}
       </h1>
       <p className="mt-4 max-w-xl text-sm text-muted">
-        Cash on hand is {plainDollars(cashCents)}. The dinner is{" "}
-        {plainDollars(SITUATION.purchaseCents)}. Checking is {share}% of the invested balance.
+        Cash on hand is {plainDollars(cashCents)}. The group dinner for about 10 people at BJ&apos;s
+        Restaurant &amp; Brewhouse is {plainDollars(SITUATION.purchaseCents)}. Checking is {share}%
+        of the invested balance.
       </p>
       <style>{BAR_MOTION}</style>
       <div className="mt-8 space-y-3" data-testid="balance-bars">
