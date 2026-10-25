@@ -253,8 +253,19 @@ function clientKey(request: Request): string {
 function sameOrigin(request: Request): boolean {
   const origin = request.headers.get("origin");
   if (origin === null || origin.trim() === "") return true;
+  let originHost: string;
   try {
-    return new URL(origin).host === new URL(request.url).host;
+    originHost = new URL(origin).host;
+  } catch {
+    return false;
+  }
+  // `next dev` records the request URL as localhost even when the browser
+  // loaded 127.0.0.1. The Host header is the name the browser actually used.
+  const hostHeader = request.headers.get("x-forwarded-host") ?? request.headers.get("host");
+  const forwardedHost = hostHeader?.split(",")[0]?.trim();
+  if (forwardedHost && forwardedHost === originHost) return true;
+  try {
+    return originHost === new URL(request.url).host;
   } catch {
     return false;
   }
