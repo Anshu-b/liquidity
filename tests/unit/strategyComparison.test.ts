@@ -128,11 +128,18 @@ describe("T09 protected NVDA", () => {
     const probe = fundingPlanSchema.parse({
       ...structuredClone(decision.plan),
       id: "probe-sell-nvda",
-      actions: decision.plan.actions.map((action) =>
-        action.kind === "sell_security" || action.kind === "sell_crypto"
-          ? { ...action, id: "probe-nvda-leg", sourceId: "jordan-lot-nvda", amountCents: 50_000 }
-          : action,
-      ),
+      actions: [
+        {
+          id: "probe-nvda-leg",
+          kind: "sell_security",
+          sourceId: "jordan-lot-nvda",
+          amountCents: 50_000,
+          effectiveOn: decision.plan.asOfDate,
+          expectedSettlementOn: decision.plan.asOfDate,
+          approvalRequired: true,
+          scenarioOnly: true,
+        },
+      ],
     });
     const comparison = compareStrategyCandidates({
       decision: { ...decision, candidates: [...decision.candidates, probe] },

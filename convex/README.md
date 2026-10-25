@@ -345,11 +345,11 @@ Arguments: `sessionId`, `sessionToken`, `expectedSnapshotVersion`, `event`.
 
 Success: `{ ok: true, snapshotVersion, insertedEventId, invalidatedPlanIds, auditEventId }`.
 
-`payroll_delayed` requires at least one unverified inflow in this session. Jordan's seed has none,
-so that event is `INVALID_INPUT` / `SCENARIO_INCOMPATIBLE`, an audit row is written, and the counter
-does not move. `market_drop_25pct` requires at least one holding. `emergency_expense` and
-`reject_transfer` are accepted for either persona. Counts come from the session's rows, not from a
-persona id in the body.
+`payroll_delayed` requires at least one unverified inflow in this session. Ishayu's seed (persona id
+`jordan`) has a verified stipend and no unverified inflow, so that event is `INVALID_INPUT` /
+`SCENARIO_INCOMPATIBLE`, an audit row is written, and the counter does not move. `market_drop_25pct`
+requires at least one holding. `emergency_expense` and `reject_transfer` are accepted for either
+persona. Counts come from the session's rows, not from a persona id in the body.
 
 This mutation does not add eight days to a paycheck and does not multiply a mark by 0.75. It records
 the event, invalidates plans, and bumps the counter. The handler reads `scenarioEvents` and applies

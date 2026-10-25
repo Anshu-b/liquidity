@@ -36,7 +36,7 @@ describe("seed clone", () => {
     const lot = rows.holdings
       .flatMap((holding) => holding.lots as { id: string; remainingCostBasisCents: number }[])
       .find((item) => item.id === "jordan-lot-a");
-    expect(lot?.remainingCostBasisCents).toBe(4_500_000);
+    expect(lot?.remainingCostBasisCents).toBe(3_150_000);
     expect(rows.hypotheticalFacilities[0]).toMatchObject({
       sessionId: "ses_test",
       personaId: "jordan",

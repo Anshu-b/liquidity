@@ -37,6 +37,18 @@ test("Capital Studio's code pairs Jordan and previews a purchase", async ({ page
   expect(paired.personaId).toBe("jordan");
 });
 
+test("Ishayu's screen pairs the jordan seed and names Ishayu", async ({ page }) => {
+  const paired = await pairFrom(page, "/demo?persona=ishayu");
+  await expect(page.getByTestId("extension-pair-note")).toContainText(
+    "Ishayu has no pairing workspace",
+  );
+  await expect(page.getByTestId("extension-pair-note")).toContainText(
+    "Jordan's fictional workspace",
+  );
+  expect(paired.personaId).toBe("jordan");
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("$40,000");
+});
+
 async function pairFrom(page: Page, path: string): Promise<{ personaId?: string }> {
   test.setTimeout(60_000);
   await page.goto(path);

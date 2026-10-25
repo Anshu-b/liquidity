@@ -335,12 +335,12 @@ Not verified with a seeded account:
 - That `POST /accounts/{id}/transfers` with `medium`, `payee_id`, `amount`, `transaction_date`, and
   `description` is still the current write shape.
 
-`pnpm nessie:seed` creates Alex Morgan and Jordan Lee, plus checking and savings at the plan's
-opening balances, when `NESSIE_API_KEY` is set. It writes `.nessie-sandbox.json` (gitignored, ids
-only) and prints the env lines. A later run GETs those ids and does not POST again. Deleting the
-file and running again creates another pair, because `GET /customers` stays empty. A failed GET of a
-stored id, other than 404, does not create a duplicate. The script prints no key and exits 1 without
-one. It does not run during `pnpm verify`.
+`pnpm nessie:seed` creates Alex Morgan and Ishayu, plus checking and savings at the plan's opening
+balances, when `NESSIE_API_KEY` is set. It writes `.nessie-sandbox.json` (gitignored, ids only) and
+prints the env lines. A later run GETs those ids and does not POST again. Deleting the file and
+running again creates another pair, because `GET /customers` stays empty. A failed GET of a stored
+id, other than 404, does not create a duplicate. The script prints no key and exits 1 without one.
+It does not run during `pnpm verify`.
 
 Set `NESSIE_SEED_IDS_FILE=.nessie-sandbox.json`, or the `NESSIE_ALEX_*` and `NESSIE_JORDAN_*` ids
 the script prints. `NESSIE_TEST_CUSTOMER_ID` and the two `NESSIE_TEST_*_ACCOUNT_ID` variables still
