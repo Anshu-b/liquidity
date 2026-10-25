@@ -20,15 +20,19 @@ describe("pairing screen", () => {
     expect(parsePairingScreen("jeronimo")).toBe("jeronimo");
   });
 
-  it("names the screen when the code uses another workspace", () => {
-    expect(pairingNote("jordan", "jordan")).toBe("Scoped to Jordan's fictional workspace.");
-    expect(pairingNote("jeronimo", "alex")).toContain("Jeronimo has no pairing workspace");
-    expect(pairingNote("jeronimo", "alex")).toContain("Alex's fictional workspace");
-    expect(pairingNote("ishayu", "jordan")).toContain("Ishayu has no pairing workspace");
-    expect(pairingNote("ishayu", "jordan")).toContain("Jordan's fictional workspace");
-    expect(pairingNote("custom", "alex")).toContain("no pairing workspace yet");
-    expect(pairingNote("jordan", "alex")).toBe(
-      "This screen is Jordan. This code is for Alex's fictional workspace.",
-    );
+  it("describes the sample accounts and does not name a persona", () => {
+    const card =
+      "Pairs a sample workspace: checking, savings, a card, and a brokerage account. Your real accounts are never connected.";
+    const studio =
+      "Pairs a sample workspace: checking, savings, a brokerage account, crypto, and a line of credit. Your real accounts are never connected.";
+    expect(pairingNote("jeronimo", "alex")).toBe(card);
+    expect(pairingNote("custom", "alex")).toBe(card);
+    expect(pairingNote("jordan", "alex")).toBe(card);
+    expect(pairingNote("jordan", "jordan")).toBe(studio);
+    expect(pairingNote("ishayu", "jordan")).toBe(studio);
+    for (const note of [card, studio]) {
+      expect(note).not.toMatch(/\bAlex\b/);
+      expect(note).not.toMatch(/\bJordan\b/);
+    }
   });
 });

@@ -59,9 +59,9 @@ pnpm dev
 ```
 
 Open `http://127.0.0.1:3000/demo` and choose **Connect Chrome extension**. The same control is on
-Capital Studio. Type the code into the popup within about five minutes. The code is single-use.
-Jeronimo has no session seed, so that code is Alex's fictional workspace and the popup says paired
-to Alex. Capital Studio's code is Jordan's. The popup then holds a bearer token in
+Capital Studio, including `?studio=ishayu`. Type the code into the popup within about five minutes.
+The code is single-use. The site popover describes the sample accounts and does not name a persona.
+The API `personaId` is still the seeded session. The popup then holds a bearer token in
 `chrome.storage.session` for about one hour. That token can call purchase impact for that fictional
 workspace. It cannot call approve, reset, plan, or any other mutating route.
 

@@ -2,8 +2,8 @@
  * @module
  * Demo route `/demo`.
  * The default screen is Jeronimo's party story. Capital Studio is
- * `?persona=jordan` or `?studio=jordan`. `?persona=alex` and `?presenter=1`
- * fall through to Jeronimo.
+ * `?persona=jordan`, `?studio=jordan`, `?persona=ishayu`, or `?studio=ishayu`.
+ * `?persona=alex` and `?presenter=1` fall through to Jeronimo.
  */
 import type { Metadata } from "next";
 import { CapitalStudioMount } from "@/app/demo/CapitalStudioMount";
@@ -18,8 +18,8 @@ export const metadata: Metadata = {
 /**
  * Demo page.
  *
- * @param props.searchParams - `persona=jordan` and `studio=jordan` open Capital Studio. `present=1` starts Jeronimo's stage walk. `persona=alex` and `presenter=1` render Jeronimo.
- * @returns Jeronimo, or Capital Studio for the Jordan routes.
+ * @param props.searchParams - `persona=jordan`, `studio=jordan`, `persona=ishayu`, and `studio=ishayu` open Capital Studio. Ishayu passes `screen="ishayu"`. `present=1` starts Jeronimo's stage walk. `persona=alex` and `presenter=1` render Jeronimo.
+ * @returns Jeronimo, or Capital Studio for the Jordan and Ishayu routes.
  * Side effects: none.
  */
 export default async function DemoPage({
@@ -37,10 +37,20 @@ export default async function DemoPage({
   const studio = firstParam(params.studio);
   const present = params.present === "1";
 
-  if (persona === "jordan" || studio === "jordan") {
-    return <CapitalStudioMount />;
+  const studioScreen = capitalStudioScreen(persona, studio);
+  if (studioScreen) {
+    return <CapitalStudioMount screen={studioScreen} />;
   }
   return <JeronimoDemo initialPresentation={present} />;
+}
+
+function capitalStudioScreen(
+  persona: string | undefined,
+  studio: string | undefined,
+): "jordan" | "ishayu" | null {
+  if (persona === "ishayu" || studio === "ishayu") return "ishayu";
+  if (persona === "jordan" || studio === "jordan") return "jordan";
+  return null;
 }
 
 function firstParam(value: string | string[] | undefined): string | undefined {

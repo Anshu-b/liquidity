@@ -22,27 +22,14 @@ export interface PairingWorkspace {
   fallback: boolean;
 }
 
-const SCREEN_NAME: Record<PairingScreen, string> = {
-  alex: "Alex",
-  jordan: "Jordan",
-  jeronimo: "Jeronimo",
-  ishayu: "Ishayu",
-  custom: "Your situation",
-};
-
 /**
- * Why a screen cannot pair its own books.
- * The workspace name is filled from the code's `personaId`, not from this text.
+ * Judge-facing description of the seeded books.
+ * The words do not include a persona name. `personaId` stays on the API.
  */
-const FALLBACK_REASON: Record<PairingScreen, string | null> = {
-  alex: null,
-  jordan: null,
-  jeronimo:
-    "Jeronimo has no pairing workspace. The closest seeded session is a card, checking, savings, and a brokerage.",
-  ishayu:
-    "Ishayu has no pairing workspace. The closest seeded session is this studio's Capital Studio books.",
-  custom:
-    "This sandbox has no pairing workspace yet. The closest seeded session is the purchase-preview workspace.",
+const SAMPLE_WORKSPACE: Record<DemoPersonaId, string> = {
+  alex: "Pairs a sample workspace: checking, savings, a card, and a brokerage account. Your real accounts are never connected.",
+  jordan:
+    "Pairs a sample workspace: checking, savings, a brokerage account, crypto, and a line of credit. Your real accounts are never connected.",
 };
 
 /**
@@ -84,21 +71,11 @@ export function pairingWorkspaceForScreen(screen: PairingScreen): PairingWorkspa
 /**
  * Sentence under the pairing code.
  *
- * @param screen - Who the page is showing.
+ * @param _screen - Who the page is showing. The sentence does not repeat that name.
  * @param personaId - Workspace on the code, from `POST /api/extension/pair/start`.
- * @returns A scope line. When the screen has no seed, it names both the screen and the workspace.
+ * @returns The sample accounts that code can preview. It does not include a persona name.
  * Side effects: none.
  */
-export function pairingNote(screen: PairingScreen, personaId: DemoPersonaId): string {
-  const mapped = pairingWorkspaceForScreen(screen);
-  const workspace = personaId === "alex" ? "Alex" : "Jordan";
-  const screenName = SCREEN_NAME[screen];
-  if (personaId !== mapped.personaId) {
-    return `This screen is ${screenName}. This code is for ${workspace}'s fictional workspace.`;
-  }
-  if (!mapped.fallback) {
-    return `Scoped to ${workspace}'s fictional workspace.`;
-  }
-  const reason = FALLBACK_REASON[screen];
-  return `This screen is ${screenName}. ${reason} This code is for ${workspace}'s fictional workspace.`;
+export function pairingNote(_screen: PairingScreen, personaId: DemoPersonaId): string {
+  return SAMPLE_WORKSPACE[personaId];
 }

@@ -26,7 +26,7 @@ type PairState =
  * @param props.placement - `above` opens the popover upward from a bottom bar.
  *   `below` hangs it from a header control. Defaults to `below`.
  * @returns The **Connect Chrome extension** button and, after a successful response, the code popover.
- *   The popover shows the code, the expiry, and Copy code. A missing seed is named in the note.
+ *   The popover shows the code, the expiry, Copy code, and the sample accounts. It does not name a persona.
  *   A failure shows the server message. The bearer token is never in this response.
  * Side effects: `POST /api/extension/pair/start` with `{ screen }`. The server sets the demo cookie.
  */

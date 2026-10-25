@@ -1076,3 +1076,11 @@ arithmetic is in `lib/finance/README.md`. No contract type was added.
      receives the bearer token. A body with no `screen` still requires the demo cookie. The homepage
      Jeronimo card links to `/demo`. The Capital Studio card links to `/demo?studio=jordan`. Neither
      card says Autopilot. `/how-built` had no link to the retired routes, so its copy is unchanged.
+
+137. **The pairing popover does not name a persona.** Judges see the sample accounts, for example
+     "Pairs a sample workspace: checking, savings, a card, and a brokerage account. Your real
+     accounts are never connected." The Capital Studio seed says checking, savings, a brokerage
+     account, crypto, and a line of credit, plus the same real-accounts sentence. `personaId` on
+     `POST /api/extension/pair/start` and `/complete` stays `alex` or `jordan`. `?studio=ishayu` and
+     `?persona=ishayu` mount `ExtensionConnect` with `screen="ishayu"`. That screen still opens the
+     Capital Studio seed. `?studio=jordan` keeps `screen="jordan"`.

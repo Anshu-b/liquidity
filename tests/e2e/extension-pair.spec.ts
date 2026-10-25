@@ -20,27 +20,41 @@ const purchase = {
   intendedPurchaseOn: "2026-10-25",
 };
 
-test("Jeronimo's code pairs Alex and previews a purchase", async ({ page }) => {
-  const paired = await pairFrom(page, "/demo");
-  await expect(page.getByTestId("extension-pair-note")).toContainText(
-    "Jeronimo has no pairing workspace",
+test("Jeronimo's popover describes the sample card workspace", async ({ page }) => {
+  const paired = await pairFrom(page, "/demo", "jeronimo");
+  await expect(page.getByTestId("extension-pair-note")).toHaveText(
+    "Pairs a sample workspace: checking, savings, a card, and a brokerage account. Your real accounts are never connected.",
   );
-  await expect(page.getByTestId("extension-pair-note")).toContainText("Alex's fictional workspace");
   expect(paired.personaId).toBe("alex");
 });
 
-test("Capital Studio's code pairs Jordan and previews a purchase", async ({ page }) => {
-  const paired = await pairFrom(page, "/demo?studio=jordan");
-  await expect(page.getByTestId("extension-pair-note")).toContainText(
-    "Scoped to Jordan's fictional workspace.",
+test("Capital Studio's popover describes the sample studio workspace", async ({ page }) => {
+  const paired = await pairFrom(page, "/demo?studio=jordan", "jordan");
+  await expect(page.getByTestId("extension-pair-note")).toHaveText(
+    "Pairs a sample workspace: checking, savings, a brokerage account, crypto, and a line of credit. Your real accounts are never connected.",
   );
   expect(paired.personaId).toBe("jordan");
 });
 
-async function pairFrom(page: Page, path: string): Promise<{ personaId?: string }> {
+test("Ishayu's screen posts its own screen and shows the sample studio workspace", async ({
+  page,
+}) => {
+  const paired = await pairFrom(page, "/demo?studio=ishayu", "ishayu");
+  await expect(page.getByTestId("connect-extension")).toBeVisible();
+  await expect(page.getByTestId("extension-pair-note")).toContainText("line of credit");
+  await expect(page.getByTestId("extension-pair-note")).not.toContainText("Alex");
+  await expect(page.getByTestId("extension-pair-note")).not.toContainText("Jordan");
+  expect(paired.personaId).toBe("jordan");
+});
+
+async function pairFrom(page: Page, path: string, screen: string): Promise<{ personaId?: string }> {
   test.setTimeout(60_000);
   await page.goto(path);
+  const started = page.waitForRequest(
+    (request) => request.method() === "POST" && request.url().includes("/api/extension/pair/start"),
+  );
   await page.getByRole("button", { name: "Connect Chrome extension" }).click();
+  expect((await started).postDataJSON()).toEqual({ screen });
   const code = (await page.getByTestId("extension-pair-code").textContent())?.trim() ?? "";
   expect(code).toMatch(/^[A-HJ-NP-Z2-9]{4}-[A-HJ-NP-Z2-9]{4}$/);
   await expect(page.getByLabel("Chrome extension pairing code")).toContainText("Expires");
