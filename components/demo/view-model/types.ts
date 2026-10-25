@@ -225,6 +225,8 @@ export interface GuardrailModel {
   holdings: GuardrailHoldingModel[];
   draft: GuardrailDraftModel | null;
   notice: string | null;
+  /** `working` disables the controls. `error` marks the notice as an alert. */
+  phase: "idle" | "working" | "error";
 }
 
 export interface AuditRowModel {

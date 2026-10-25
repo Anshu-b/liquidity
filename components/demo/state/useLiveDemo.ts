@@ -30,6 +30,7 @@ import type { LiveChrome } from "@/components/demo/state/types";
 import type { DemoAction } from "@/components/demo/state/types";
 import { buildLiveScreenModel, type PersonaBundle } from "@/components/demo/view-model/fromEngine";
 import { PRESENTER_STEPS, type PresenterCue } from "@/components/demo/presenter/script";
+import { humanizeEngineText, policyErrorCopy } from "@/components/demo/policyCopy";
 import { workspaceSnapshotSchema } from "@/lib/contracts";
 
 const ASK_TEXT: Record<string, string> = {
@@ -240,6 +241,7 @@ export function useLiveDemo(options?: { initialPresenter?: boolean }) {
         patchChrome({
           guardrailDraft: null,
           guardrailNotice: "Draft discarded. No restriction changed.",
+          guardrailPhase: "idle",
         });
         return;
       }
@@ -721,6 +723,7 @@ export function useLiveDemo(options?: { initialPresenter?: boolean }) {
         ruleLabel,
       },
       guardrailNotice: "Draft only. Choose Save restriction to keep it.",
+      guardrailPhase: "idle",
     });
   }
 
@@ -734,19 +737,24 @@ export function useLiveDemo(options?: { initialPresenter?: boolean }) {
         ...state.chrome,
         guardrailDraft: null,
         guardrailNotice: notice,
+        guardrailPhase: "idle",
         statusNote: null,
       },
     }));
   }
 
   async function draftHolding(holdingId: string, rule: "never_sell" | "avoid_selling") {
+    patchChrome({ guardrailPhase: "working", guardrailNotice: "Drafting the restriction." });
     try {
       await createDemoSession("jordan");
       const chrome = dataRef.current.chrome;
       const bundle = dataRef.current.jordan ?? (await loadPersona("jordan", chrome));
       const holding = bundle.snapshot.holdings.find((row) => row.id === holdingId);
       if (!holding) {
-        patchChrome({ guardrailNotice: "That holding is not in this session." });
+        patchChrome({
+          guardrailPhase: "error",
+          guardrailNotice: "That holding is not in this session. Choose one from the list.",
+        });
         return;
       }
       const draft = await createPolicyDraft({
@@ -763,16 +771,22 @@ export function useLiveDemo(options?: { initialPresenter?: boolean }) {
       });
       rememberDraft(draft, "jordan");
     } catch (error) {
-      const message =
-        error instanceof ApiClientError ? error.message : "The draft was not created.";
-      patchChrome({ guardrailNotice: message });
+      patchChrome(guardrailError(error, "The draft was not created."));
     }
   }
 
   async function draftFromText(message: string) {
     const chrome = dataRef.current.chrome;
     const bundle = activeBundle();
-    if (!bundle) return;
+    if (!bundle) {
+      patchChrome({
+        guardrailPhase: "error",
+        guardrailNotice:
+          "The session is not ready. Protect and Avoid selling still draft a restriction once it loads.",
+      });
+      return;
+    }
+    patchChrome({ guardrailPhase: "working", guardrailNotice: "Drafting the restriction." });
     try {
       await createDemoSession(chrome.personaId);
       const answer = await askAssistant({
@@ -793,9 +807,13 @@ export function useLiveDemo(options?: { initialPresenter?: boolean }) {
             evidence: answer.evidenceRefs,
             ...(answer.fallbackReason ? { fallbackReason: answer.fallbackReason } : {}),
           },
+          guardrailPhase:
+            answer.policyDraft || answer.modelStatus === "completed" ? "idle" : "error",
           guardrailNotice: answer.policyDraft
             ? "Draft only. Choose Save restriction to keep it."
-            : answer.answer,
+            : answer.modelStatus === "completed"
+              ? humanizeEngineText(answer.answer)
+              : "Assistant unavailable. Protect and Avoid selling still draft a restriction. Nothing was saved.",
           guardrailDraft: answer.policyDraft
             ? {
                 draftId: answer.policyDraft.draftId,
@@ -807,9 +825,12 @@ export function useLiveDemo(options?: { initialPresenter?: boolean }) {
         },
       }));
     } catch (error) {
-      const message =
-        error instanceof ApiClientError ? error.message : "The assistant request failed.";
-      patchChrome({ guardrailNotice: message });
+      patchChrome(
+        guardrailError(
+          error,
+          "Assistant unavailable. Protect and Avoid selling still draft a restriction. Nothing was saved.",
+        ),
+      );
     }
   }
 
@@ -817,6 +838,7 @@ export function useLiveDemo(options?: { initialPresenter?: boolean }) {
     const draft = dataRef.current.chrome.guardrailDraft;
     const bundle = activeBundle();
     if (!draft || !bundle) return;
+    patchChrome({ guardrailPhase: "working", guardrailNotice: "Saving the restriction." });
     try {
       await createDemoSession(dataRef.current.chrome.personaId);
       await confirmPolicy({
@@ -825,15 +847,14 @@ export function useLiveDemo(options?: { initialPresenter?: boolean }) {
       });
       await reloadActive("Restriction saved. The plan was recomputed. No trade was placed.");
     } catch (error) {
-      const message =
-        error instanceof ApiClientError ? error.message : "The restriction was not saved.";
-      patchChrome({ guardrailNotice: message });
+      patchChrome(guardrailError(error, "The restriction was not saved."));
     }
   }
 
   async function removeGuardrail(policyId: string) {
     const bundle = dataRef.current.jordan ?? activeBundle();
     if (!bundle) return;
+    patchChrome({ guardrailPhase: "working", guardrailNotice: "Removing the restriction." });
     try {
       await createDemoSession("jordan");
       await deletePolicy(policyId, {
@@ -842,9 +863,7 @@ export function useLiveDemo(options?: { initialPresenter?: boolean }) {
       });
       await reloadActive("Restriction removed. The plan was recomputed.");
     } catch (error) {
-      const message =
-        error instanceof ApiClientError ? error.message : "The restriction was not removed.";
-      patchChrome({ guardrailNotice: message });
+      patchChrome(guardrailError(error, "The restriction was not removed."));
     }
   }
 
@@ -998,6 +1017,29 @@ function savingsOf(bundle: PersonaBundle): number {
 
 function purchaseCents(bundle: PersonaBundle): number | null {
   return bundle.snapshot.obligations.find((row) => row.type === "purchase")?.amountCents ?? null;
+}
+
+/**
+ * Notice for a failed guardrail call.
+ *
+ * @param error - The thrown value.
+ * @param fallback - Sentence used when the error has no mapped code.
+ * @returns An error phase plus a sentence. Known codes replace the raw message.
+ * Side effects: none.
+ */
+function guardrailError(
+  error: unknown,
+  fallback: string,
+): Pick<LiveChrome, "guardrailNotice" | "guardrailPhase"> {
+  if (error instanceof ApiClientError) {
+    const code = error.body?.error.code;
+    const sentence = code ? policyErrorCopy(code) : null;
+    return {
+      guardrailPhase: "error",
+      guardrailNotice: sentence ?? humanizeEngineText(error.message),
+    };
+  }
+  return { guardrailPhase: "error", guardrailNotice: fallback };
 }
 
 function initialChrome(): LiveChrome {

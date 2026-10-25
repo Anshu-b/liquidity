@@ -551,6 +551,7 @@ function guardrailModel(
     }),
     draft: chrome.guardrailDraft ?? null,
     notice: chrome.guardrailNotice ?? null,
+    phase: chrome.guardrailPhase ?? "idle",
   };
 }
 

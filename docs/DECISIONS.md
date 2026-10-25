@@ -460,3 +460,14 @@ arithmetic is in `lib/finance/README.md`. No contract type was added.
     and the response says so. Volume is not turned into slippage. `saleLegsFromActions` stays on the
     funding-plan path, where actions store cents. This comparison already has decimal quantities, so
     it passes those quantities to `validateSaleLegs` directly.
+
+## Guardrail and liquidation UI (A4)
+
+77. **The presenter path stays nine steps.** Protected assets, the confirmation card, the sale
+    comparison, and the holding badge stay inside Capital Studio. `/demo?presenter=1` still opens on
+    Alex. The Jordan beat in `docs/DEMO_SCRIPT.md` names the panels; the bar does not gain a click,
+    so the spoken path stays inside two minutes. Provenance badges say fixture or live in words. A
+    missing provenance is shown as fixture and is never called a live quote. Policy and sale codes
+    render as sentences from `components/demo/policyCopy.ts`. Ask’s explanation rewrite, the
+    `/how-built` technical description, an owner review, and three continuous Playwright runs are
+    outside this change. The Alpaca adapter (A3) is not built.
