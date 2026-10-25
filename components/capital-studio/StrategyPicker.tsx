@@ -72,7 +72,12 @@ export function StrategyPicker({
                 <span className="text-sm text-muted">Same mix, stressed prices</span>
               ) : null}
             </span>
-            <span className="mt-1 block text-base font-semibold text-ink">{strategy.title}</span>
+            <span
+              className="mt-1 block text-base font-semibold text-ink"
+              data-testid="strategy-title"
+            >
+              {strategy.title}
+            </span>
             <span
               className="mt-1 block font-serif text-2xl font-semibold tabular-nums text-ink"
               data-testid="strategy-cost"

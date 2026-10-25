@@ -5,7 +5,8 @@
 "use client";
 
 import { useEffect, useRef, type ReactNode } from "react";
-import { usd } from "@/components/capital-studio/money";
+import { usd, usdWhole } from "@/components/capital-studio/money";
+import { plainHoldingName } from "@/components/jeronimo/state/plainCopy";
 import type { StudioSource, StudioStrategy, StudioView } from "@/lib/demo/capitalStudio/types";
 
 /**
@@ -50,7 +51,7 @@ export function SourceDialog({
         <h2 id="source-title" className="mt-1 font-serif text-2xl font-semibold">
           {source.label}
         </h2>
-        <p className="mt-1 font-mono text-lg tabular-nums">{usd(source.amountCents)}</p>
+        <p className="mt-1 font-mono text-lg tabular-nums">{usdWhole(source.amountCents)}</p>
         <h3 className="mt-4 text-base font-semibold">Tax</h3>
         <p className="mt-1 text-sm leading-snug">
           {source.taxCents === null
@@ -174,13 +175,18 @@ export function DetailsDialog({
             const slice = sold.get(lot.lotId);
             return (
               <li key={lot.lotId} className="rounded-2xl border border-line px-3 py-2 text-sm">
-                <p className="font-medium">{lot.symbol}</p>
+                <p className="font-medium">
+                  {plainHoldingName(
+                    lot.symbol,
+                    lot.symbol === "BTC" || lot.symbol === "ETH" ? "crypto" : "security",
+                  )}
+                </p>
                 <p>
-                  Position {usd(lot.positionCents)} · basis {usd(lot.basisCents)}
+                  Position {usdWhole(lot.positionCents)} · basis {usdWhole(lot.basisCents)}
                 </p>
                 <p>
                   {slice
-                    ? `This proposal sells ${usd(slice.amountCents)}.${
+                    ? `This proposal sells ${usdWhole(slice.amountCents)}.${
                         slice.taxCents !== null ? ` Illustrative tax ${usd(slice.taxCents)}.` : ""
                       }`
                     : "Not sold in the mix on screen."}
@@ -193,10 +199,10 @@ export function DetailsDialog({
         <h3 className="mt-6 text-base font-semibold">Borrowing assumptions</h3>
         <p className="mt-1 text-sm leading-snug">{studio.borrowingNote}</p>
         <p className="mt-2 text-sm leading-snug">
-          Pledged stocks {usd(studio.stress.securitiesBeforeCents)} today,{" "}
-          {usd(studio.stress.securitiesAfterCents)} after a 25% drop. Borrowing room{" "}
-          {usd(studio.stress.capacityBeforeCents)} today, {usd(studio.stress.capacityAfterCents)}{" "}
-          after that drop.
+          Pledged stocks {usdWhole(studio.stress.securitiesBeforeCents)} today,{" "}
+          {usdWhole(studio.stress.securitiesAfterCents)} after a 25% drop. Borrowing room{" "}
+          {usdWhole(studio.stress.capacityBeforeCents)} today,{" "}
+          {usdWhole(studio.stress.capacityAfterCents)} after that drop.
         </p>
 
         <h3 className="mt-6 text-base font-semibold">Concentration</h3>
@@ -206,10 +212,10 @@ export function DetailsDialog({
         <h3 className="mt-6 text-base font-semibold">Property</h3>
         <p className="mt-1 text-sm leading-snug">
           {studio.property.valueCents !== null
-            ? `Estimated value ${usd(studio.property.valueCents)}.`
+            ? `Estimated value ${usdWhole(studio.property.valueCents)}.`
             : "No property value."}{" "}
           {studio.property.equityCents !== null
-            ? `Equity ${usd(studio.property.equityCents)}.`
+            ? `Equity ${usdWhole(studio.property.equityCents)}.`
             : ""}{" "}
           {studio.property.note}
         </p>
