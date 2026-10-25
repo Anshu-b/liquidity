@@ -484,3 +484,44 @@ arithmetic is in `lib/finance/README.md`. No contract type was added.
     `false` leaves Alex $1,519 / $3,709, Jordan $170, and the HELOC exclusion unchanged. While the
     gate is closed the route makes no vendor call, which is the case decision 76 describes.
     `createMarketPricesAdapter().getPrices` stays cut.
+
+79. **A live CREAO completion is cached, and a transient miss stays running.** Once `getRecovery`
+    parses a live `completed` proposal, later reads return that handle and do not call CREAO or
+    download the artifact again. The same parsed fields are stored in Convex `recoveryResults`.
+    `saveRecoveryResult` leaves a row alone when its provenance is `live` and its status is
+    `completed`, so a fixture cannot replace it. `result.text` is still not stored. This supersedes
+    the sentence in decision 54 that Convex stores only the run id and status, and only for these
+    parsed fields. A 429, a 5xx, a missing artifact, or a failed artifact download on a run CREAO
+    reports `completed` stays `providerStatus: "running"` for five polls
+    (`CREAO_COMPLETED_TRANSIENT_LIMIT`). The sixth miss is the fixture note from decision 58 and is
+    not a finished sponsor run. A 429 before CREAO has reported `completed` does not count toward
+    that limit. A downloaded JSON artifact that is not a proposal is still an immediate fixture. The
+    background loop and the demo client wait `CREAO_POLL_INTERVAL_MS` (4.5 seconds). A fallback that
+    mentions 429 doubles that wait up to `CREAO_POLL_CAP_MS` (20 seconds). Decision 55 used the cap
+    as the normal wait. That wait is now the interval, and the cap rose from 2 seconds so the
+    backoff has a ceiling above it.
+
+80. **Approved candidate ids come from guardrails, and a stray id is dropped.**
+    `buildRecoveryPacket` sets `approvedCandidateIds` to ranked plan ids that are feasible, have a
+    valid id, and whose sale legs pass `validateSaleLegs` against the session's asset policies. At
+    most eight. When the newest scenario invalidated a plan that was feasible before that event,
+    `infeasibilityReasons` names the scenario, the before and after safe-to-spend cents, and the
+    obligation and action diff. That includes a plan that is still feasible after the event, such as
+    `payroll_delayed`. A returned `proposedCandidateId` that is not in `approvedCandidateIds` is
+    omitted. The other five fields stay. A warning records the dropped id. Decision 58's rule that a
+    mismatch rejects the whole proposal is superseded.
+
+81. **The six Recovery Investigator fields are additive on the recovery read.** `GET /api/recovery`
+    returns `failureCause`, `comparison`, `proposal`, `evidence`, `nextQuestion`, and
+    `proposedCandidateId` when a proposal was parsed, beside `analysis` and `evidenceRefs`.
+    `warnings` is included when a candidate id was dropped. `CONTRACT_SCHEMA_VERSION` stays
+    `2026-10-24.1` because the fields are optional. The recovery panel shows them when they are
+    present. A fixture result is not labeled as a finished sponsor run.
+
+82. **Claude health is `connected` when the key is set.** `healthCheck` still does not spend a model
+    call. When `ANTHROPIC_API_KEY` is set and the mode is live, status is `connected`,
+    `liveCallVerified` is false, and provenance is `fixture` until a citation-clean `explain`
+    succeeds in that process. After that call, `liveCallVerified` is true and provenance is `live`.
+    The screen shows "Not verified" until the call succeeds and "Connected" only when
+    `liveCallVerified` is true. Decision 47's "stays degraded until explain" is superseded for the
+    configured-key case. A missing key stays `not_configured`.

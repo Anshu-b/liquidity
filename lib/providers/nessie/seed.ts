@@ -174,15 +174,17 @@ export async function seedNessieSandbox(
     }
     if (!customerId) {
       const created = nessieCustomerSchema.parse(
-        await call("/customers", {
-          method: "POST",
-          headers: { "content-type": "application/json", accept: "application/json" },
-          body: JSON.stringify({
-            first_name: persona.firstName,
-            last_name: persona.lastName,
-            address: FIXTURE_ADDRESS,
+        unwrapCreated(
+          await call("/customers", {
+            method: "POST",
+            headers: { "content-type": "application/json", accept: "application/json" },
+            body: JSON.stringify({
+              first_name: persona.firstName,
+              last_name: persona.lastName,
+              address: FIXTURE_ADDRESS,
+            }),
           }),
-        }),
+        ),
       );
       customerId = created._id;
       createdCustomer = true;
@@ -207,17 +209,19 @@ export async function seedNessieSandbox(
         continue;
       }
       const created = nessieAccountSchema.parse(
-        await call(`/customers/${encodeURIComponent(customerId)}/accounts`, {
-          method: "POST",
-          headers: { "content-type": "application/json", accept: "application/json" },
-          body: JSON.stringify({
-            type: account.kind,
-            nickname: account.nickname,
-            rewards: 0,
-            balance: account.balanceDollars,
-            account_number: account.accountNumber,
+        unwrapCreated(
+          await call(`/customers/${encodeURIComponent(customerId)}/accounts`, {
+            method: "POST",
+            headers: { "content-type": "application/json", accept: "application/json" },
+            body: JSON.stringify({
+              type: account.kind,
+              nickname: account.nickname,
+              rewards: 0,
+              balance: account.balanceDollars,
+              account_number: account.accountNumber,
+            }),
           }),
-        }),
+        ),
       );
       seeded.push({ nickname: account.nickname, providerAccountId: created._id, created: true });
     }
@@ -295,6 +299,21 @@ export function fileNessieSeedStore(path: string): NessieSeedStore {
       writeFileSync(path, `${JSON.stringify(safe, null, 2)}\n`, { encoding: "utf8", mode: 0o600 });
     },
   };
+}
+
+/**
+ * Live creates return `{ code, message, objectCreated }`. A bare object is the older shape.
+ *
+ * @param body - POST response JSON.
+ * @returns `objectCreated` when it is an object, otherwise the body unchanged.
+ *   A missing `_id` still fails the caller schema. This does not invent an id.
+ * Side effects: none.
+ */
+function unwrapCreated(body: unknown): unknown {
+  if (!body || typeof body !== "object" || !("objectCreated" in body)) return body;
+  const created = (body as { objectCreated?: unknown }).objectCreated;
+  if (!created || typeof created !== "object") return body;
+  return created;
 }
 
 /**

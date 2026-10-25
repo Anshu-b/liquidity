@@ -4,6 +4,7 @@
  * Each adapter reports its own provenance. Cut adapters stay `not_configured`.
  */
 import type { ProviderHealth } from "@/lib/contracts";
+import { providerHealthSchema } from "@/lib/contracts";
 import { isAuth0Configured } from "@/lib/auth/auth0";
 import { getAdapters } from "@/app/api/_lib/adapters";
 
@@ -25,6 +26,30 @@ export async function readAdapterHealth(): Promise<ProviderHealth[]> {
     adapters.fhfa.healthCheck(),
   ]);
   return [...rows, auth0Health()];
+}
+
+/**
+ * Provider rows for `GET /api/workspace`.
+ *
+ * The Convex snapshot derives status from stored runs, which stay
+ * `not_configured` until a run is written. This copies the same health checks
+ * as `GET /api/providers/status`.
+ *
+ * @param stored - Snapshot rows used when a health check throws.
+ * @returns One `ProviderHealth` per adapter, including Auth0. `connected` is
+ *   copied from the adapter. A thrown check returns `stored` so the workspace
+ *   still loads.
+ * Side effects: the same health checks as `readAdapterHealth`.
+ */
+export async function workspaceProviderStatuses(
+  stored: ProviderHealth[],
+): Promise<ProviderHealth[]> {
+  try {
+    const rows = await readAdapterHealth();
+    return rows.map((row) => providerHealthSchema.parse(row));
+  } catch {
+    return stored;
+  }
 }
 
 function auth0Health(): ProviderHealth {

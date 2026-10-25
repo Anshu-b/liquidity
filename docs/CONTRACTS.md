@@ -272,15 +272,15 @@ cannot be read across demos. `completed` is legal only after a real response. Fi
 
 Interfaces, not implementations. Factories in `lib/agents` and `lib/providers` throw.
 
-| Interface             | Operations                               | Limits                                                                                                |
-| --------------------- | ---------------------------------------- | ----------------------------------------------------------------------------------------------------- |
-| `ProviderAdapter`     | `healthCheck`, `getCapabilities`         | `connected` only after a live call.                                                                   |
-| `ClaudeAdapter`       | `explain`                                | Tools: `CLAUDE_READ_ONLY_TOOLS`. Max 8 calls. 12s foreground timeout. No execution tool.              |
-| `CreaoAdapter`        | `startRecovery`, `getRecovery`           | Poll cap 2s. Background budget 45s. UI must not freeze. Result is ignored if `snapshotVersion` moved. |
-| `NessieAdapter`       | `listAccounts`, `getAccount`, `transfer` | 6s per attempt. No blind retry. `unknown` is not "posted".                                            |
-| `CrsAdapter`          | `readAuthorizedTestReport`               | Test identity key only. Absent fields stay absent.                                                    |
-| `MarketPricesAdapter` | `getPrices`                              | `public_market_data` only with a real `observedAt`.                                                   |
-| `FhfaAdapter`         | `getSeries`                              | No series file is shipped.                                                                            |
+| Interface             | Operations                               | Limits                                                                                                                                                   |
+| --------------------- | ---------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ProviderAdapter`     | `healthCheck`, `getCapabilities`         | `liveCallVerified` only after a live call. A configured key may report `connected` before that call. Provenance stays `fixture` until the call succeeds. |
+| `ClaudeAdapter`       | `explain`                                | Tools: `CLAUDE_READ_ONLY_TOOLS`. Max 8 calls. 12s foreground timeout. No execution tool.                                                                 |
+| `CreaoAdapter`        | `startRecovery`, `getRecovery`           | Poll interval 4.5s. 429 backoff cap 20s. Background budget 45s. UI must not freeze. Result is ignored if `snapshotVersion` moved.                        |
+| `NessieAdapter`       | `listAccounts`, `getAccount`, `transfer` | 6s per attempt. No blind retry. `unknown` is not "posted".                                                                                               |
+| `CrsAdapter`          | `readAuthorizedTestReport`               | Test identity key only. Absent fields stay absent.                                                                                                       |
+| `MarketPricesAdapter` | `getPrices`                              | `public_market_data` only with a real `observedAt`.                                                                                                      |
+| `FhfaAdapter`         | `getSeries`                              | No series file is shipped.                                                                                                                               |
 
 `CreaoIncidentPacket` is the minimized body: work item id, snapshot version, before and after
 summaries, infeasibility reasons, approved candidate ids, allowed actions. No bank identifiers.
@@ -346,7 +346,7 @@ session create. The handler compares it to the session counter inside the same s
 | `startRecoveryRequestSchema`   | `POST /api/recovery`        | `workItemId`, `expectedSnapshotVersion`                                                                                                                                                                                    |
 | `startRecoveryResponseSchema`  |                             | `recoveryRunId`, `providerStatus` (`pending` or `failed`), `requestId`                                                                                                                                                     |
 | `recoveryStatusQuerySchema`    | `GET /api/recovery`         | `recoveryRunId`                                                                                                                                                                                                            |
-| `recoveryStatusResponseSchema` |                             | `recoveryRunId`, `status`, optional `analysis`, optional `proposedCandidateId`, `evidenceRefs`, `requestId`                                                                                                                |
+| `recoveryStatusResponseSchema` |                             | `recoveryRunId`, `status`, optional `analysis`, optional `failureCause`, `comparison`, `proposal`, `evidence`, `nextQuestion`, `proposedCandidateId`, `warnings`, `evidenceRefs`, `requestId`                              |
 | `providerStatusResponseSchema` | `GET /api/providers/status` | `providers[]` of `{ name, status, purpose, lastVerifiedAt? }`, `requestId`                                                                                                                                                 |
 
 `PlanOverride` may set `purchaseAmountCents`, `purchaseDueOn`, `repaymentMonths`,

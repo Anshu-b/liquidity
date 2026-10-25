@@ -21,6 +21,9 @@ import {
   createAssetPolicyDraftRequestSchema,
   deleteAssetPolicyRequestSchema,
   providerStatusResponseSchema,
+  recoveryStatusResponseSchema,
+  startRecoveryRequestSchema,
+  startRecoveryResponseSchema,
   workActionRequestSchema,
   workActionResponseSchema,
   workspaceSnapshotSchema,
@@ -35,6 +38,9 @@ import {
   type AssistantResponse,
   type CreateAssetPolicyDraftRequest,
   type ProviderStatusResponse,
+  type RecoveryStatusResponse,
+  type StartRecoveryRequest,
+  type StartRecoveryResponse,
   type WorkActionRequest,
   type WorkActionResponse,
   type WorkspaceSnapshot,
@@ -257,6 +263,42 @@ export function askAssistant(input: {
     "/api/assistant",
     { method: "POST", body: JSON.stringify(body) },
     assistantResponseSchema,
+  ).then((result) => result.body);
+}
+
+/**
+ * Starts a CREAO recovery for one work item.
+ *
+ * @param input - Work item id and the snapshot counter the screen last saw.
+ * @returns The run id and `pending` or `failed`. The poll is not finished.
+ * @throws ApiClientError, including 409 when the counter is stale.
+ * Side effects: `POST /api/recovery`.
+ */
+export function startRecovery(
+  input: StartRecoveryRequest,
+): Promise<ClientResult<StartRecoveryResponse>> {
+  return requestJson(
+    "/api/recovery",
+    { method: "POST", body: JSON.stringify(startRecoveryRequestSchema.parse(input)) },
+    startRecoveryResponseSchema,
+  );
+}
+
+/**
+ * Reads one recovery this session started.
+ *
+ * @param recoveryRunId - Id from `startRecovery`.
+ * @returns Status, provenance, and the six proposal fields when they exist.
+ *   A fixture body is not a finished sponsor run.
+ * @throws ApiClientError when the id is unknown or the body is not the contract.
+ * Side effects: `GET /api/recovery`.
+ */
+export function fetchRecovery(recoveryRunId: string): Promise<RecoveryStatusResponse> {
+  const query = new URLSearchParams({ recoveryRunId });
+  return requestJson(
+    `/api/recovery?${query.toString()}`,
+    { method: "GET" },
+    recoveryStatusResponseSchema,
   ).then((result) => result.body);
 }
 

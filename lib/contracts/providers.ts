@@ -3,8 +3,9 @@
  * Provider adapter interfaces and the payloads that cross those boundaries.
  *
  * Implementations live in `lib/providers` and `lib/agents` (Agent D). This file
- * is only the contract. A health check that has not made a live call reports
- * `not_configured` or throws. It must not report `connected`.
+ * is only the contract. `liveCallVerified` is true only after an authenticated
+ * call in this process. A configured key may still report `status: "connected"`
+ * before that call. Provenance stays `fixture` until the call succeeds.
  *
  * Time budgets below are the plan's limits. Adapters may fail faster. They may
  * not raise these ceilings without a contract change.
@@ -33,8 +34,17 @@ export const CLAUDE_MAX_TOOL_CALLS = 8;
 /** Foreground budget for a Claude explanation, in milliseconds. */
 export const CLAUDE_USER_VISIBLE_TIMEOUT_MS = 12_000;
 
-/** Cap on the delay between CREAO status polls, in milliseconds. */
-export const CREAO_POLL_CAP_MS = 2_000;
+/**
+ * Delay between CREAO status polls when the last response was not HTTP 429, in milliseconds.
+ * The background loop and the demo client both wait this long.
+ */
+export const CREAO_POLL_INTERVAL_MS = 4_500;
+
+/**
+ * Cap on the delay between CREAO status polls, in milliseconds.
+ * A 429 doubles {@link CREAO_POLL_INTERVAL_MS} until it reaches this cap.
+ */
+export const CREAO_POLL_CAP_MS = 20_000;
 
 /** Background budget for one CREAO recovery run, in milliseconds. The UI must not freeze for this long. */
 export const CREAO_BACKGROUND_BUDGET_MS = 45_000;
@@ -155,7 +165,22 @@ export const creaoRunHandleSchema = z
     providerStatus: z.enum(["pending", "running", "completed", "failed", "timed_out"]),
     externalReference: z.string().min(1).optional(),
     analysis: z.string().optional(),
+    /** Why the plan no longer works. Copied from the Recovery Investigator JSON. */
+    failureCause: z.string().min(1).optional(),
+    /** Comparison of the allowed actions. This is not a new funding plan. */
+    comparison: z.string().min(1).optional(),
+    /** Recovery to consider. It does not mean money moved. */
+    proposal: z.string().min(1).optional(),
+    /**
+     * Evidence strings from the proposal. `evidenceRefs` repeats them so older
+     * clients keep a list. Omitted until a proposal has been parsed.
+     */
+    evidence: z.array(z.string().min(1)).optional(),
+    /** One question for the user. */
+    nextQuestion: z.string().min(1).optional(),
     proposedCandidateId: idSchema.optional(),
+    /** Safe warnings, such as a candidate id that was dropped. Never a secret. */
+    warnings: z.array(z.string().min(1)).max(8).optional(),
     evidenceRefs: z.array(z.string()),
     /**
      * `completed` together with `provenance: "fixture"` is invalid: a fixture is

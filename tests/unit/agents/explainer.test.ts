@@ -86,6 +86,43 @@ describe("createClaudeAdapter", () => {
     expect(uncitedDollarTokens(rejected.answer, [FACT])).toEqual([]);
   });
 
+  it("reports connected before the first call and live only after a citation-clean reply", async () => {
+    const fetchImpl = vi.fn(async () => {
+      return new Response(
+        JSON.stringify({
+          id: "msg_test",
+          content: [
+            {
+              type: "text",
+              text: JSON.stringify({
+                summary: FACT,
+                tradeoff: "The engine already chose this path.",
+                citedFacts: [FACT],
+              }),
+            },
+          ],
+        }),
+        { status: 200 },
+      );
+    });
+    const adapter = createClaudeAdapter({
+      env: { ANTHROPIC_API_KEY: "sk-ant-test-key", LIQUIDITY_PROVIDER_MODE: "live" },
+      fetchImpl,
+    });
+    const before = await adapter.healthCheck();
+    expect(fetchImpl).not.toHaveBeenCalled();
+    expect(before.status).toBe("connected");
+    expect(before.liveCallVerified).toBe(false);
+    expect(before.provenance).toBe("fixture");
+    expect(before.fallbackReason).toContain("ANTHROPIC_API_KEY");
+    const explained = await adapter.explain({ message: "Why?", evidenceRefs: [FACT] });
+    expect(explained.provenance).toBe("live");
+    const after = await adapter.healthCheck();
+    expect(after.status).toBe("connected");
+    expect(after.liveCallVerified).toBe(true);
+    expect(after.provenance).toBe("live");
+  });
+
   it("reports a timeout and does not include the API key in the fallback", async () => {
     const lines: string[] = [];
     const fetchImpl = vi.fn(async (_url: string, init?: RequestInit) => {

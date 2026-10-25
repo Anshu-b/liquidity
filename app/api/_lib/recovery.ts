@@ -1,20 +1,24 @@
 /**
  * @module
  * CREAO recovery. `startRecovery` returns immediately. Polling stays in the
- * background and stops at `CREAO_BACKGROUND_BUDGET_MS`.
+ * background, waits about 4.5 seconds, and backs off when CREAO returns 429.
+ * A live `completed` proposal is stored in Convex and later reads return it
+ * without calling CREAO.
  */
 import {
   CREAO_BACKGROUND_BUDGET_MS,
-  CREAO_POLL_CAP_MS,
   type CreaoAdapter,
+  type CreaoIncidentPacket,
   type CreaoRunHandle,
   type RecoveryStatusResponse,
   type StartRecoveryResponse,
+  type StoredRecoveryResult,
 } from "@/lib/contracts";
-import { buildIncidentPacket } from "@/lib/agents";
 import type { ConvexGateway, GatewaySession } from "@/lib/api/gateway";
 import { GatewayCallError } from "@/lib/api/gateway";
+import { creaoPollDelayMs } from "@/lib/api/recoveryPoll";
 import { getAdapters } from "@/app/api/_lib/adapters";
+import { buildRecoveryPacket } from "@/app/api/_lib/recoveryPacket";
 import { recomputePlan } from "@/app/api/_lib/planning";
 
 interface TrackedRecovery {
@@ -22,7 +26,10 @@ interface TrackedRecovery {
   snapshotVersion: number;
   recoveryRunId: string;
   providerRunId: string;
+  packet: CreaoIncidentPacket;
   dropped: boolean;
+  /** Consecutive polls whose fallback mentioned HTTP 429. */
+  pollStreak: number;
 }
 
 const tracks = new Map<string, TrackedRecovery>();
@@ -50,7 +57,7 @@ export function recoveryIsFinished(handle: CreaoRunHandle): boolean {
  * @param input.creao - Adapter. Defaults to the process instance.
  * @returns `pending` or `failed`, plus provenance. Not a funding plan.
  * @throws GatewayCallError when the work item is missing or the counter is stale.
- * Side effects: `startRecovery`, a pending provider run, and a background poll.
+ * Side effects: `startRecovery`, a pending provider run, a recovery row, and a background poll.
  */
 export async function beginRecovery(input: {
   gateway: ConvexGateway;
@@ -66,20 +73,7 @@ export async function beginRecovery(input: {
   }
   const work = workspace.snapshot.workItems.find((item) => item.id === input.workItemId);
   if (!work) throw new GatewayCallError("INVALID_INPUT", "Work item is not in this session.");
-  const plan = workspace.snapshot.currentPlan;
-  const packet = buildIncidentPacket({
-    workItemId: input.workItemId,
-    snapshotVersion: workspace.snapshot.snapshotVersion,
-    beforePlanSummary: plan
-      ? `Plan ${plan.id} version ${plan.version} is ${plan.status}.`
-      : "No plan is stored.",
-    afterPlanSummary:
-      plan?.explanationFacts.find((fact) => fact.startsWith("Net savings")) ??
-      "No savings sentence is stored.",
-    infeasibilityReasons: plan?.status === "infeasible" ? plan.riskFlags.slice(0, 8) : [],
-    approvedCandidateIds: [],
-    allowedActions: ["approve", "reject", "cancel"],
-  });
+  const packet = buildRecoveryPacket(workspace, input.workItemId);
   const started = await input.gateway.startProviderRun(input.session, {
     provider: "creao",
     operation: "startRecovery",
@@ -93,9 +87,12 @@ export async function beginRecovery(input: {
     snapshotVersion: packet.snapshotVersion,
     recoveryRunId: handle.recoveryRunId,
     providerRunId: started.providerRunId,
+    packet,
     dropped: false,
+    pollStreak: 0,
   };
   tracks.set(handle.recoveryRunId, tracked);
+  await persist(input.gateway, input.session, tracked, handle);
   const job = follow(input.gateway, input.session, creao, tracked).finally(() =>
     watches.delete(job),
   );
@@ -113,41 +110,43 @@ export async function beginRecovery(input: {
 /**
  * Reads a recovery this session started.
  *
- * @param input.sessionId - Cookie session id. Another session's run is refused.
+ * A stored live `completed` row is returned without calling CREAO. A fixture
+ * returned by the adapter does not replace that row.
+ *
+ * @param input.session - Cookie session. Another session's run is refused.
  * @param input.recoveryRunId - Id returned by `beginRecovery`.
  * @param input.requestId - HTTP request id.
+ * @param input.gateway - Convex gateway. Required to read a stored proposal.
  * @param input.creao - Adapter that holds the run.
- * @returns Status, analysis text, and provenance. A dropped or fixture result is not `completed`.
+ * @returns Status, the six proposal fields when they exist, and provenance.
  * @throws GatewayCallError `INVALID_INPUT` when the id is unknown.
  * @throws GatewayCallError `FORBIDDEN` when the run belongs to another session.
- * Side effects: one `getRecovery` read. Does not recompute.
+ * Side effects: may call `getRecovery` when no live completion is stored.
  */
 export async function readRecovery(input: {
-  sessionId: string;
+  session: GatewaySession;
   recoveryRunId: string;
   requestId: string;
+  gateway: ConvexGateway;
   creao?: CreaoAdapter;
 }): Promise<RecoveryStatusResponse> {
   const tracked = tracks.get(input.recoveryRunId);
-  if (!tracked) throw new GatewayCallError("INVALID_INPUT", "Recovery run is not in this session.");
-  if (tracked.sessionId !== input.sessionId) {
+  if (tracked && tracked.sessionId !== input.session.sessionId) {
     throw new GatewayCallError("FORBIDDEN", "Recovery run is not in this session.");
   }
-  const handle = await (input.creao ?? getAdapters().creao).getRecovery(input.recoveryRunId);
-  const finished = recoveryIsFinished(handle) && !tracked.dropped;
-  return {
-    recoveryRunId: handle.recoveryRunId,
-    status: tracked.dropped ? "failed" : finished ? handle.providerStatus : nonFinished(handle),
-    ...(handle.analysis ? { analysis: handle.analysis } : {}),
-    evidenceRefs: handle.evidenceRefs,
-    requestId: input.requestId,
-    provenance: handle.provenance,
-    ...(tracked.dropped
-      ? { fallbackReason: "Snapshot version moved. The recovery result was dropped." }
-      : handle.fallbackReason
-        ? { fallbackReason: handle.fallbackReason }
-        : {}),
-  };
+  const stored = await loadStored(input.gateway, input.session, input.recoveryRunId);
+  if (tracked?.dropped) return droppedResponse(input.recoveryRunId, input.requestId, stored);
+  if (isLiveCompletion(stored)) return responseFromStored(stored, input.requestId);
+  if (!tracked && !stored) {
+    throw new GatewayCallError("INVALID_INPUT", "Recovery run is not in this session.");
+  }
+  const creao = input.creao ?? getAdapters().creao;
+  const handle = await creao.getRecovery(input.recoveryRunId);
+  if (tracked) await persist(input.gateway, input.session, tracked, handle);
+  const again = await loadStored(input.gateway, input.session, input.recoveryRunId);
+  if (isLiveCompletion(again)) return responseFromStored(again, input.requestId);
+  const packet = tracked?.packet;
+  return responseFromHandle(handle, input.requestId, packet?.approvedCandidateIds ?? [], false);
 }
 
 /**
@@ -180,9 +179,15 @@ async function follow(
         await finish(gateway, session, tracked, "timed_out", "BACKGROUND_BUDGET");
         return;
       }
-      await sleep(CREAO_POLL_CAP_MS);
+      const delay = creaoPollDelayMs({
+        fallbackReason: handle.fallbackReason,
+        streak: tracked.pollStreak,
+      });
+      tracked.pollStreak = delay.streak;
+      await sleep(delay.delayMs);
       continue;
     }
+    await persist(gateway, session, tracked, handle);
     if (recoveryIsFinished(handle)) {
       await recompute(gateway, session, workspace.snapshot.snapshotVersion);
       await finish(
@@ -242,6 +247,148 @@ async function finish(
   if (!result.ok && result.code !== "INVALID_INPUT") {
     throw new GatewayCallError(result.code, result.message);
   }
+}
+
+async function persist(
+  gateway: ConvexGateway,
+  session: GatewaySession,
+  tracked: TrackedRecovery,
+  handle: CreaoRunHandle,
+): Promise<void> {
+  const checked = checkedCandidate(handle, tracked.packet.approvedCandidateIds);
+  const status = terminalStatus(handle);
+  const saved = await gateway.saveRecoveryResult(session, {
+    recoveryRunId: handle.recoveryRunId,
+    providerRunId: tracked.providerRunId,
+    status,
+    provenance: handle.provenance,
+    evidenceRefs: handle.evidenceRefs,
+    ...(handle.externalReference ? { externalReference: handle.externalReference } : {}),
+    ...(handle.analysis ? { analysis: handle.analysis } : {}),
+    ...(handle.failureCause ? { failureCause: handle.failureCause } : {}),
+    ...(handle.comparison ? { comparison: handle.comparison } : {}),
+    ...(handle.proposal ? { proposal: handle.proposal } : {}),
+    ...(handle.evidence ? { evidence: handle.evidence } : {}),
+    ...(handle.nextQuestion ? { nextQuestion: handle.nextQuestion } : {}),
+    ...(checked.proposedCandidateId ? { proposedCandidateId: checked.proposedCandidateId } : {}),
+    ...(checked.warnings.length > 0 ? { warnings: checked.warnings } : {}),
+    ...(handle.fallbackReason ? { fallbackReason: handle.fallbackReason } : {}),
+  });
+  if (!saved.ok && saved.code !== "INVALID_INPUT") {
+    throw new GatewayCallError(saved.code, saved.message);
+  }
+}
+
+async function loadStored(
+  gateway: ConvexGateway,
+  session: GatewaySession,
+  recoveryRunId: string,
+): Promise<StoredRecoveryResult | null> {
+  const loaded = await gateway.readRecoveryResult(session, recoveryRunId);
+  if (!loaded.ok) return null;
+  return loaded.result;
+}
+
+function isLiveCompletion(stored: StoredRecoveryResult | null): stored is StoredRecoveryResult {
+  return stored !== null && stored.provenance === "live" && stored.status === "completed";
+}
+
+function responseFromStored(
+  stored: StoredRecoveryResult,
+  requestId: string,
+): RecoveryStatusResponse {
+  return {
+    recoveryRunId: stored.recoveryRunId,
+    status: stored.status,
+    ...(stored.analysis ? { analysis: stored.analysis } : {}),
+    ...(stored.failureCause ? { failureCause: stored.failureCause } : {}),
+    ...(stored.comparison ? { comparison: stored.comparison } : {}),
+    ...(stored.proposal ? { proposal: stored.proposal } : {}),
+    ...(stored.evidence ? { evidence: stored.evidence } : {}),
+    ...(stored.nextQuestion ? { nextQuestion: stored.nextQuestion } : {}),
+    ...(stored.proposedCandidateId ? { proposedCandidateId: stored.proposedCandidateId } : {}),
+    ...(stored.warnings ? { warnings: stored.warnings } : {}),
+    evidenceRefs: stored.evidenceRefs,
+    requestId,
+    provenance: stored.provenance,
+    ...(stored.fallbackReason ? { fallbackReason: stored.fallbackReason } : {}),
+  };
+}
+
+function responseFromHandle(
+  handle: CreaoRunHandle,
+  requestId: string,
+  approvedCandidateIds: readonly string[],
+  dropped: boolean,
+): RecoveryStatusResponse {
+  const checked = checkedCandidate(handle, approvedCandidateIds);
+  const finished = recoveryIsFinished(handle) && !dropped;
+  return {
+    recoveryRunId: handle.recoveryRunId,
+    status: dropped ? "failed" : finished ? handle.providerStatus : nonFinished(handle),
+    ...(handle.analysis ? { analysis: handle.analysis } : {}),
+    ...(handle.failureCause ? { failureCause: handle.failureCause } : {}),
+    ...(handle.comparison ? { comparison: handle.comparison } : {}),
+    ...(handle.proposal ? { proposal: handle.proposal } : {}),
+    ...(handle.evidence ? { evidence: handle.evidence } : {}),
+    ...(handle.nextQuestion ? { nextQuestion: handle.nextQuestion } : {}),
+    ...(checked.proposedCandidateId ? { proposedCandidateId: checked.proposedCandidateId } : {}),
+    ...(checked.warnings.length > 0 ? { warnings: checked.warnings } : {}),
+    evidenceRefs: handle.evidenceRefs,
+    requestId,
+    provenance: handle.provenance,
+    ...(dropped
+      ? { fallbackReason: "Snapshot version moved. The recovery result was dropped." }
+      : handle.fallbackReason
+        ? { fallbackReason: handle.fallbackReason }
+        : {}),
+  };
+}
+
+function droppedResponse(
+  recoveryRunId: string,
+  requestId: string,
+  stored: StoredRecoveryResult | null,
+): RecoveryStatusResponse {
+  return {
+    recoveryRunId,
+    status: "failed",
+    ...(stored?.analysis ? { analysis: stored.analysis } : {}),
+    evidenceRefs: stored?.evidenceRefs ?? [],
+    requestId,
+    provenance: stored?.provenance ?? "fixture",
+    fallbackReason: "Snapshot version moved. The recovery result was dropped.",
+  };
+}
+
+/**
+ * Drops a candidate id that was not approved.
+ *
+ * @param handle - Adapter handle. The id is optional.
+ * @param approvedCandidateIds - Ids sent on the incident packet.
+ * @returns The id when it is approved, and a warning when it was cleared.
+ * Side effects: none.
+ */
+function checkedCandidate(
+  handle: CreaoRunHandle,
+  approvedCandidateIds: readonly string[],
+): { proposedCandidateId?: string; warnings: string[] } {
+  const warnings = [...(handle.warnings ?? [])];
+  const id = handle.proposedCandidateId;
+  if (!id) return { warnings };
+  if (approvedCandidateIds.includes(id)) return { proposedCandidateId: id, warnings };
+  const warning = `proposedCandidateId ${id.slice(0, 80)} is not an approved candidate.`;
+  if (!warnings.includes(warning)) warnings.push(warning);
+  return { warnings: warnings.slice(0, 8) };
+}
+
+function terminalStatus(handle: CreaoRunHandle): StoredRecoveryResult["status"] {
+  if (handle.providerStatus === "completed" && handle.provenance !== "live") return "failed";
+  if (handle.providerStatus === "pending") return "pending";
+  if (handle.providerStatus === "running") return "running";
+  if (handle.providerStatus === "timed_out") return "timed_out";
+  if (handle.providerStatus === "completed") return "completed";
+  return "failed";
 }
 
 function nonFinished(handle: CreaoRunHandle): RecoveryStatusResponse["status"] {

@@ -20,6 +20,7 @@ import {
   type FundingAction,
   type FundingPlan,
   type ProviderHealth,
+  type RecoveryStatusResponse,
   type WorkspaceSnapshot,
 } from "@/lib/contracts";
 import type { LiveChrome } from "@/components/demo/state/types";
@@ -68,10 +69,77 @@ export interface LiveScreenInput {
   superseded: FundingAction[];
   /** Where the session rows live. Omitted means the in-memory gateway. */
   store?: "memory" | "convex-http";
+  /**
+   * Latest `GET /api/recovery` body. Omitted until a scenario starts a run.
+   * A fixture body is not a finished sponsor recovery.
+   */
+  recovery?: RecoveryStatusResponse | null;
 }
 
-const CREAO_PENDING =
-  "The chip is pending so the recovery path is visible. CREAO is not configured, no request was sent, and there is no run id. This is not a completed agent run. Approval does not wait on it.";
+/**
+ * Recovery chip for the live screen.
+ *
+ * @param delayed - True after a payroll delay, before a recovery body exists.
+ * @param recovery - Latest recovery read. Null means no run has been stored yet.
+ * @returns The chip. A fixture or failed read says no sponsor proposal was stored.
+ *   A live `completed` read shows the six proposal fields.
+ * Side effects: none.
+ */
+export function recoveryCreao(
+  delayed: boolean,
+  recovery: RecoveryStatusResponse | null | undefined,
+): AutopilotModel["creao"] {
+  const fields = {
+    ...(recovery?.failureCause ? { failureCause: recovery.failureCause } : {}),
+    ...(recovery?.comparison ? { comparison: recovery.comparison } : {}),
+    ...(recovery?.proposal ? { proposal: recovery.proposal } : {}),
+    ...(recovery?.evidence ? { evidence: recovery.evidence } : {}),
+    ...(recovery?.nextQuestion ? { nextQuestion: recovery.nextQuestion } : {}),
+    ...(recovery?.proposedCandidateId ? { proposedCandidateId: recovery.proposedCandidateId } : {}),
+    ...(recovery?.warnings && recovery.warnings.length > 0 ? { warnings: recovery.warnings } : {}),
+    ...(recovery?.provenance ? { provenance: recovery.provenance } : {}),
+  };
+  if (!recovery) {
+    return {
+      pending: delayed,
+      title: delayed ? "CREAO investigating" : "CREAO idle",
+      body: delayed
+        ? "A recovery was requested after the plan changed. The result is not in yet."
+        : "No recovery run is open.",
+      ...fields,
+    };
+  }
+  const running = recovery.status === "pending" || recovery.status === "running";
+  const liveDone = recovery.status === "completed" && recovery.provenance === "live";
+  if (liveDone) {
+    return {
+      pending: false,
+      title: "CREAO proposal",
+      badge: "Live",
+      body:
+        recovery.proposal ??
+        recovery.analysis ??
+        "CREAO returned a proposal. Approval is still required.",
+      ...fields,
+    };
+  }
+  if (running) {
+    return {
+      pending: true,
+      title: recovery.status === "running" ? "CREAO running" : "CREAO investigating",
+      badge: recovery.status === "running" ? "Running" : "Pending",
+      body: recovery.fallbackReason ?? "Waiting for CREAO.",
+      ...fields,
+    };
+  }
+  return {
+    pending: false,
+    title: "CREAO did not finish",
+    badge: "Fixture",
+    body: recovery.fallbackReason ?? recovery.analysis ?? "No sponsor proposal was stored.",
+    ...fields,
+  };
+}
 
 function sourceLine(input: LiveScreenInput): string {
   const store = input.store === "convex-http" ? "Convex deployment" : "in-memory Convex";
@@ -300,11 +368,7 @@ function buildAutopilot(input: LiveScreenInput): AutopilotModel {
             ? "This proposal was rejected."
             : null,
     },
-    creao: {
-      pending: delayed,
-      title: delayed ? "CREAO investigating" : "CREAO idle",
-      body: delayed ? CREAO_PENDING : "No recovery run is open. CREAO is not configured.",
-    },
+    creao: recoveryCreao(delayed, input.recovery),
     replanPulse: chrome.replanPulse,
   };
 }
