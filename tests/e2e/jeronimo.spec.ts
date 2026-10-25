@@ -5,6 +5,7 @@
 import { expect, test } from "@playwright/test";
 import { INFEASIBLE_HEADLINE } from "@/components/demo/decision/planCopy";
 import { feasibleAnalysis, infeasibleAnalysis } from "@/tests/support/fundingAnalysisSample";
+import { cardThenSellFixture } from "@/tests/unit/jeronimo/fixtures";
 
 test("problem, reset, and one fictional disclosure", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
@@ -44,6 +45,169 @@ test("presentation mode advances with the right arrow", async ({ page }) => {
   await stage.press("ArrowRight");
   await expect(stage).toHaveAttribute("data-stage", "analyze");
 });
+
+const STAGES = ["problem", "analyze", "reveal", "disrupt", "reoptimize", "explain"] as const;
+
+test("keyboard walks every stage and reset returns to the problem", async ({ page }) => {
+  await page.route("**/api/jeronimo/analyze", async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 3_000));
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({ analysis: cardThenSellFixture }),
+    });
+  });
+  await page.goto("/demo?present=1");
+  const stage = page.getByTestId("jeronimo-stage");
+  await expect(page.getByTestId("presentation-toggle")).toHaveAttribute("aria-pressed", "true");
+  for (const id of STAGES.slice(1)) {
+    await stage.press("ArrowRight");
+    await expect(stage).toHaveAttribute("data-stage", id);
+  }
+  for (const id of [...STAGES].reverse().slice(1)) {
+    await stage.press("ArrowLeft");
+    await expect(stage).toHaveAttribute("data-stage", id);
+  }
+  await page.getByTestId("stage-disrupt").click();
+  await expect(stage).toHaveAttribute("data-stage", "disrupt");
+  await page.getByTestId("reset-demo").click();
+  await expect(stage).toHaveAttribute("data-stage", "problem");
+  await expect(page.getByTestId("purchase-amount")).toHaveCount(0);
+  await expect(page.getByTestId("problem-headline")).toBeVisible();
+});
+
+const VIEWPORTS = [
+  { width: 1440, height: 900 },
+  { width: 1280, height: 800 },
+  { width: 1512, height: 982 },
+] as const;
+
+test("mounted stages do not overlap, clip, or scroll", async ({ page }) => {
+  await page.route("**/api/jeronimo/analyze", async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({ analysis: cardThenSellFixture }),
+    });
+  });
+
+  for (const viewport of VIEWPORTS) {
+    await page.setViewportSize(viewport);
+    await page.goto("/demo");
+    await page.getByTestId("find-plan").click();
+    await expect(page.getByTestId("capital-flow")).toBeVisible();
+    await expect(page.getByTestId("analysis-sequence")).toBeVisible();
+
+    for (const id of STAGES) {
+      await page.getByTestId(`stage-${id}`).click();
+      await expect(page.getByTestId("jeronimo-stage")).toHaveAttribute("data-stage", id);
+      if (id === "analyze") await expect(page.getByTestId("analysis-sequence")).toBeVisible();
+      if (id === "reveal" || id === "reoptimize") {
+        await expect(page.getByTestId("capital-flow")).toBeVisible();
+        await expect(page.getByTestId("analysis-sequence")).toBeVisible();
+      }
+      if (id === "explain") await expect(page.getByTestId("forecast-timeline")).toBeVisible();
+      await expect
+        .poll(async () => page.evaluate(layoutIssues), {
+          timeout: 2_000,
+          message: `${viewport.width}x${viewport.height} ${id}`,
+        })
+        .toEqual({
+          overlaps: [],
+          clipped: [],
+          scrollers: [],
+        });
+    }
+  }
+});
+
+/**
+ * Bounding boxes of visible text inside the Jeronimo shell.
+ * Returns overlapping leaves, text cut by the shell, and scrolling regions.
+ */
+function layoutIssues() {
+  const shell = document.querySelector("[data-testid=jeronimo-stage]");
+  if (!(shell instanceof HTMLElement)) {
+    return { overlaps: ["missing shell"], clipped: [], scrollers: [] };
+  }
+  const shellBox = shell.getBoundingClientRect();
+  const scrollers: string[] = [];
+  for (const element of shell.querySelectorAll("*")) {
+    if (!(element instanceof HTMLElement)) continue;
+    if (element.closest(".sr-only") || element.classList.contains("sr-only")) continue;
+    const tag = element.tagName;
+    if (tag === "SVG" || tag === "PATH" || tag === "INPUT") continue;
+    const style = getComputedStyle(element);
+    const extraY = element.scrollHeight - element.clientHeight;
+    const extraX = element.scrollWidth - element.clientWidth;
+    const clips =
+      style.overflowY === "auto" ||
+      style.overflowY === "scroll" ||
+      style.overflowY === "hidden" ||
+      style.overflowX === "auto" ||
+      style.overflowX === "scroll" ||
+      style.overflowX === "hidden";
+    if (!clips) continue;
+    if (extraY > 2 || extraX > 2) {
+      const text = (element.innerText ?? "").trim().replace(/\s+/g, " ").slice(0, 48);
+      scrollers.push(`${tag} ${text} x${extraX} y${extraY}`);
+    }
+  }
+  const leaves: { text: string; x: number; y: number; w: number; h: number }[] = [];
+  const walker = document.createTreeWalker(shell, NodeFilter.SHOW_ELEMENT);
+  let current = walker.nextNode();
+  while (current) {
+    const element = current as HTMLElement;
+    current = walker.nextNode();
+    if (!(element instanceof HTMLElement)) continue;
+    if (element.closest(".sr-only")) continue;
+    const style = getComputedStyle(element);
+    if (style.visibility === "hidden" || style.display === "none" || style.opacity === "0")
+      continue;
+    const text = (element.innerText ?? "").trim();
+    if (!text) continue;
+    const childWithText = [...element.children].some(
+      (child) => child instanceof HTMLElement && (child.innerText ?? "").trim().length > 0,
+    );
+    if (childWithText) continue;
+    const box = element.getBoundingClientRect();
+    if (box.width < 2 || box.height < 2) continue;
+    leaves.push({
+      text: text.slice(0, 80),
+      x: box.x,
+      y: box.y,
+      w: box.width,
+      h: box.height,
+    });
+  }
+  const overlaps: string[] = [];
+  const clipped: string[] = [];
+  for (let i = 0; i < leaves.length; i += 1) {
+    const a = leaves[i]!;
+    if (
+      a.y < shellBox.top - 1 ||
+      a.y + a.h > shellBox.bottom + 1 ||
+      a.x < shellBox.left - 1 ||
+      a.x + a.w > shellBox.right + 1
+    ) {
+      clipped.push(a.text);
+    }
+    for (let j = i + 1; j < leaves.length; j += 1) {
+      const b = leaves[j]!;
+      const x = Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x);
+      const y = Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y);
+      if (x > 4 && y > 4) overlaps.push(`${a.text} ∩ ${b.text}`);
+    }
+  }
+  const windowScroll =
+    document.documentElement.scrollHeight - document.documentElement.clientHeight;
+  if (windowScroll > 1) scrollers.push(`window ${windowScroll}`);
+  return {
+    overlaps: overlaps.slice(0, 8),
+    clipped: clipped.slice(0, 8),
+    scrollers: scrollers.slice(0, 8),
+  };
+}
 
 test("an infeasible analysis keeps the infeasible sentence", async ({ page }) => {
   await page.route("**/api/jeronimo/analyze", async (route) => {

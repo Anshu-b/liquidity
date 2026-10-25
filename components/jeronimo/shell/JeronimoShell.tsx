@@ -67,15 +67,17 @@ export function JeronimoShell({ demo }: { demo: JeronimoController }) {
       tabIndex={-1}
       onKeyDown={(event) => onPresentationKey(event, demo)}
     >
-      <header className="flex items-center gap-4 px-5 py-3">
+      <header className="flex items-center gap-3 px-5 py-2">
         <div className="shrink-0">
           <p className="font-mono text-[11px] uppercase tracking-[0.14em] text-muted">Liquidity</p>
           <p data-testid="fictional-demo" className="text-xs text-muted">
             Fictional demo
           </p>
         </div>
-        <StageRail stage={demo.stage} onSelect={demo.goTo} />
-        <div className="ml-auto flex items-center gap-3 text-sm">
+        <div className="min-w-0 flex-1">
+          <StageRail stage={demo.stage} onSelect={demo.goTo} />
+        </div>
+        <div className="flex shrink-0 items-center gap-3 text-sm">
           <Link href="/demo?persona=alex" className="text-muted">
             Alex
           </Link>
@@ -100,7 +102,7 @@ export function JeronimoShell({ demo }: { demo: JeronimoController }) {
         Stage {demo.stage}
       </p>
       <JeronimoLayoutGroup>
-        <main className="relative min-h-0 flex-1 px-5">
+        <main className="relative min-h-0 flex-1 overflow-hidden px-5">
           {demo.stage === "problem" ? <ProblemStage onAnalyze={demo.analyze} /> : null}
           {demo.stage === "analyze" ? (
             <AnalyzeStage

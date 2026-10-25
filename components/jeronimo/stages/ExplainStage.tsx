@@ -13,7 +13,7 @@ import type { PlanChange, RecommendationView } from "@/components/jeronimo/state
  * Explain stage.
  *
  * @param props - The view, the diff, and the analysis handed to the forecast slot.
- * @returns The why panel and the timeline placeholder.
+ * @returns The why panel and the forecast timeline.
  * Side effects: none beyond `onSelect`.
  */
 export function ExplainStage({
@@ -28,7 +28,10 @@ export function ExplainStage({
   onSelect: (selection: EngineSelection) => void;
 }) {
   return (
-    <div className="flex h-full flex-col justify-center gap-5" data-testid="explain-stage">
+    <div
+      className="flex h-full min-h-0 flex-col justify-center gap-4 overflow-hidden"
+      data-testid="explain-stage"
+    >
       <div>
         <p className="font-mono text-[11px] uppercase tracking-[0.16em] text-muted">Explain</p>
         <h2 className="mt-2 font-serif text-3xl tracking-tight text-ink">Why this plan?</h2>

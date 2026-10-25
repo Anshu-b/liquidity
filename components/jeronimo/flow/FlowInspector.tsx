@@ -33,7 +33,7 @@ export function FlowInspector({
     <div
       data-testid="flow-inspector"
       aria-live="polite"
-      className="border-t border-line px-4 py-4 sm:px-5"
+      className="border-t border-line px-4 py-2 sm:px-5"
     >
       {selection === null ? (
         <p className="text-sm text-muted">

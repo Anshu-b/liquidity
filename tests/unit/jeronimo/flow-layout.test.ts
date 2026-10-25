@@ -28,6 +28,24 @@ describe("capital flow layout", () => {
     expect(layout.nodes.find((node) => node.node.id === "party-purchase")?.column).toBe("checkout");
     expect(layout.nodes.find((node) => node.node.id === "party-statement")?.column).toBe("later");
     expect(layout.nodes.find((node) => node.node.id === "jeronimo-nvda")?.column).toBe("source");
+    const sources = layout.nodes.filter((node) => node.column === "source");
+    expect(new Set(sources.map((node) => node.x)).size).toBe(2);
+    expect(Math.max(...sources.map((node) => node.y))).toBeLessThan(78 + 4 * 88);
+    const boxes = layout.nodes.map((node) => ({
+      left: node.x - 84,
+      right: node.x + 84,
+      top: node.y - 32,
+      bottom: node.y + 32,
+    }));
+    for (let i = 0; i < boxes.length; i += 1) {
+      for (let j = i + 1; j < boxes.length; j += 1) {
+        const a = boxes[i]!;
+        const b = boxes[j]!;
+        const overlaps =
+          a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+        expect(overlaps).toBe(false);
+      }
+    }
   });
 
   it("does not draw a locked holding or a sale at checkout", () => {

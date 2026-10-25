@@ -53,10 +53,10 @@ export function RevealStage({
   const animate = shouldAnimateAsFeasible(view);
   return (
     <div
-      className="grid h-full min-h-0 gap-4 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,0.85fr)]"
+      className="grid h-full min-h-0 gap-4 overflow-hidden lg:grid-cols-[minmax(0,0.68fr)_minmax(0,1.32fr)]"
       data-testid="reveal-stage"
     >
-      <div className="min-h-0">
+      <div className="min-h-0 overflow-hidden">
         {previous && analysis ? <TwistTransition previous={previous} next={analysis} /> : null}
         {change ? <ChangeNote change={change} /> : null}
         <div className="flex items-center gap-2">
@@ -68,7 +68,7 @@ export function RevealStage({
           </p>
         </div>
         <h2
-          className="mt-2 font-serif text-2xl leading-snug tracking-tight text-ink xl:text-3xl"
+          className="mt-2 font-serif text-2xl leading-snug tracking-tight text-ink"
           data-testid="decision-headline"
         >
           {statusLabel(view)}
@@ -81,7 +81,7 @@ export function RevealStage({
             </p>
           </div>
         ) : (
-          <dl className="mt-4 grid grid-cols-2 gap-x-4 gap-y-3 text-sm">
+          <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-2 text-sm">
             <Fact
               term="Checkout"
               value={view.checkoutMethod ?? "Not stated"}
@@ -105,17 +105,19 @@ export function RevealStage({
             <Fact term="Approval" value={approvalCopy(view.approvalRequired)} />
           </dl>
         )}
-        {view.why ? <p className="mt-4 max-w-xl text-sm text-ink">{view.why}</p> : null}
+        {view.why ? <p className="mt-3 max-w-xl text-sm text-ink">{view.why}</p> : null}
+        <div className="mt-3">
+          {analysis ? (
+            <AnalysisSequence
+              analysis={analysis}
+              onSelect={(id) => onSelect({ id, kind: "candidate" })}
+            />
+          ) : (
+            <CandidateList view={view} />
+          )}
+        </div>
       </div>
-      <div className="flex min-h-0 flex-col gap-3 overflow-auto">
-        {analysis ? (
-          <AnalysisSequence
-            analysis={analysis}
-            onSelect={(id) => onSelect({ id, kind: "candidate" })}
-          />
-        ) : (
-          <CandidateList view={view} />
-        )}
+      <div className="min-h-0 overflow-hidden">
         <CapitalFlowSlot analysis={analysis} onSelect={onSelect} />
       </div>
     </div>
