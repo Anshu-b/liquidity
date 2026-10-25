@@ -902,8 +902,10 @@ arithmetic is in `lib/finance/README.md`. No contract type was added.
      hosts are permitted. Calls use the apex. A production choice probes that origin and, if it does
      not answer, calls the Vercel origin. A network failure on a production request retries the
      Vercel origin once. An HTTP error does not, because the host answered. Localhost never falls
-     back. The popup says when the earlier address is in use. No secret is added. This change does
-     not edit `app/api` or `lib/finance`, and it does not deploy.
+     back. The popup says when the earlier address is in use. No secret is added. The root README,
+     `docs/DEPLOY.md`, and `components/demo/README.md` name `https://liquidity-app.biz` as the
+     public demo, including `/demo`. `www` redirects there. Those docs keep the Vercel host as the
+     fallback address. This change does not edit `app/api` or `lib/finance`, and it does not deploy.
 
 123. **The extension popup answers a purchase as a decision.** The result leads with whether the
      purchase fits, the checkout method, where the money comes from, and when it moves. Evidence is
