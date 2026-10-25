@@ -155,6 +155,47 @@ export function rememberDraft(
 }
 
 /**
+ * Words for where the reviewed amount came from.
+ *
+ * @param draft - The draft Analyze would send, or null when the amount is incomplete.
+ * @returns "Picked from page" for a click selection, "Typed in" for a manual amount,
+ *   "Read from the page" for extraction, or null when there is no draft.
+ * Side effects: none.
+ */
+export function priceProvenance(draft: PurchaseDraft | null): string | null {
+  if (!draft) return null;
+  if (draft.extractionMethod === "user_selected") return "Picked from page";
+  if (draft.extractionMethod === "manual") return "Typed in";
+  return "Read from the page";
+}
+
+/**
+ * Copies a clicked price onto the tab draft list before the pending selection is cleared.
+ * The next popup open reads that list, so the pick survives after the selection key is removed.
+ *
+ * @param records - Drafts already stored. Unrelated tabs are kept.
+ * @param selection - Value written by the in-page overlay. A null draft does not change the list.
+ * @param tabId - Active tab. A selection for another tab is ignored.
+ * @param pageUrl - Active tab URL. A selection for another page is ignored.
+ * @returns The list to store. The picked draft replaces any older row for this tab.
+ * Side effects: none.
+ */
+export function keepPickedDraft(
+  records: readonly StoredTabDraft[],
+  selection: StoredSelection,
+  tabId: number,
+  pageUrl: string,
+): StoredTabDraft[] {
+  if (!selection.draft || !Number.isInteger(tabId)) return [...records];
+  if (!selectionMatches(selection, tabId, pageUrl)) return [...records];
+  return rememberDraft(records, {
+    tabId,
+    pageUrl: pageKey(pageUrl),
+    draft: selection.draft,
+  });
+}
+
+/**
  * True when a stored price pick belongs to the tab that is opening the popup.
  *
  * @param selection - Value written by the in-page overlay.

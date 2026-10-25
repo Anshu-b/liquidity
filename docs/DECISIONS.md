@@ -930,7 +930,56 @@ arithmetic is in `lib/finance/README.md`. No contract type was added.
      cost reads "Not computed". The safe-to-spend badge appears only when that amount is null. The
      forecast eyebrow uses the model caption. The UI does not import `lib/finance`.
 
-125. **Capital Studio keeps the site footer and the funding lines off the title.** The root
+125. **The extension popup answers a purchase as a decision.** The result leads with whether the
+     purchase fits, the checkout method, where the money comes from, and when it moves. Evidence is
+     collapsed. For a card, checkout is the card: checking does not drop today, and the charge
+     becomes a later bill. A sale or other funding step is that later bill, and only when the server
+     sends it. The decision does not say safe, funded, or approved unless a strategy comparison
+     recommends a plan, a candidate is feasible and not conditional, or a `fundingAnalysis` status
+     is `feasible`. `covered` still counts as that feasible case. `needs_approval` does not.
+     `not_safely_funded` is shown as "Does not fit". The current `PurchaseImpactResult` still
+     parses. Unknown keys are dropped for that parse. A `strategyComparison` that matches the
+     existing contract, at the top level or under `analysis`, can supply the recommendation. A
+     `fundingAnalysis` object in either place is preferred when it parses. `feasible` may name the
+     cash figure. `infeasible` has no recommended candidate. A card candidate keeps checkout on the
+     card, and `phase: "later"` flows are where the money comes from. `debug` is not shown. An
+     infeasible comparison blocks a positive answer and suppresses a recommendation that says the
+     plan is funded. Cents still come from `safeToSpend` and the forecasts. A clicked price is
+     copied onto the tab draft before `pendingSelection` is removed, so the next open still shows it
+     and labels it "Picked from page". A typed amount replaces that draft. The overlay still does
+     not buy, transfer, or sell, and it still does not read login, card, address, CVV, or password
+     fields. This change does not edit `app/api` or `lib/finance`.
+
+## Jeronimo motion (Agent F)
+
+126. **Jeronimo motion reads `FundingAnalysis` and animates with `framer-motion`.** Agent F owns
+     `components/jeronimo/flow`, `components/jeronimo/analysis`, `components/jeronimo/timeline`,
+     `components/jeronimo/twist`, `components/jeronimo/motion`, and `tests/unit/jeronimo`. The shell
+     mounts those components. There is no fourth page. The view imports
+     `@/lib/contracts/fundingAnalysis` directly, as that module requires. It is not re-exported from
+     `@/lib/contracts`. The components do not recompute tax, yield, feasibility, or a balance.
+     `needs_approval` is a real plan that still needs a person. It is not drawn as funded or
+     approved. An empty `timeline.withPlan` is infeasible and never receives success emphasis. A
+     flow from a `holding` with `phase: "checkout"` is not drawn. Animation imports `framer-motion`,
+     which is already a dependency. Do not add the `motion` package for `motion/react`. The count
+     tween uses `MOTION.countMs`. The diagram does not read `debug`.
+
+127. **Checkout and later are different geometries.** Checkout paths are solid forest curves in the
+     upper band and are only the card or debit purchase. Later paths use the lower gutter, copper,
+     then a dash, and the label `Later · {date}`. The accessible name for a later path contains "not
+     at checkout". A locked node draws a lock, and every path that touches it is omitted.
+     `allowsSuccessEmphasis` is true only when `status` is `feasible`, the candidate is feasible,
+     its id is `recommendedCandidateId`, and `withPlan` is non-empty.
+     `prefers-reduced-motion: reduce` renders the final state. Reveal delays stay under 1.5 seconds.
+
+128. **The Jeronimo shell slots render the motion components from the latest analysis.**
+     `CapitalFlowSlot`, `AnalysisSceneSlot`, and `ForecastTimelineSlot` stay idle until
+     `fundingAnalysis` is a parsed response. They then mount `CapitalFlowDiagram`,
+     `AnalysisSequence`, and `ForecastTimeline`. `previousFundingAnalysis` is the previous applied
+     payload, and `TwistTransition` reads that pair on disrupt and reoptimize. A pending request
+     keeps the last payload. It does not invent a percent or a plan. Reduced motion still snaps.
+
+129. **Capital Studio keeps the site footer and the funding lines off the title.** The root
      disclaimer sits at the top of `/demo?studio=jordan` because the studio is `position: fixed` and
      the page footer then has no content above it. The studio hides that footer while it is mounted
      and paints an opaque canvas, so the integration names are not on the main view. A one-line
@@ -940,14 +989,14 @@ arithmetic is in `lib/finance/README.md`. No contract type was added.
      edge. Stroke width is linear in the slice's share of the goal, from 2 to 8 CSS pixels. The draw
      uses the path length, and the finished stroke is continuous.
 
-126. **Protect this investment is a main-screen lock, one symbol at a time.** The buttons call
+130. **Protect this investment is a main-screen lock, one symbol at a time.** The buttons call
      `POST /api/capital-studio` with that symbol. The policy is not stored. If the symbol is in the
      mix on screen, the pin clears and the diagram follows the new recommendation. Locking SCN-B
      does that: the new recommendation is $910.71 and SCN-B is no longer a source. If the symbol is
      not in the mix on screen, the pin stays. Locking SCN-A leaves that picture and the $170
      recommendation in place, and the screen says so. Reset clears the lock.
 
-127. **The 25% control names the reranked mix and the borrowing room.** The button text stays
+131. **The 25% control names the reranked mix and the borrowing room.** The button text stays
      `Simulate 25% market drop` and `Clear 25% drop`. Turning it on sends `marketShockPct: -25` and
      clears the strategy pin, so the diagram follows the new recommendation. The sentence beside the
      button formats that recommendation's `estimatedCostCents` and `capacityBeforeCents` →

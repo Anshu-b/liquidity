@@ -5,7 +5,9 @@
  */
 "use client";
 
+import type { FundingAnalysis } from "@/lib/contracts/fundingAnalysis";
 import { TwistControls } from "@/components/jeronimo/shell/TwistControls";
+import { TwistTransition } from "@/components/jeronimo/twist/TwistTransition";
 import {
   statusLabel,
   type RecommendationView,
@@ -23,12 +25,16 @@ import type { AnalysisPhase } from "@/components/jeronimo/state/useJeronimoDemo"
 export function DisruptStage({
   twist,
   view,
+  previous,
+  next,
   phase,
   error,
   onChange,
 }: {
   twist: TwistInput;
   view: RecommendationView | null;
+  previous: FundingAnalysis | null;
+  next: FundingAnalysis | null;
   phase: AnalysisPhase;
   error: string | null;
   onChange: (patch: Partial<TwistInput>, debounceMs: number) => void;
@@ -48,6 +54,7 @@ export function DisruptStage({
           </p>
         ) : null}
       </div>
+      {previous && next ? <TwistTransition previous={previous} next={next} /> : null}
       <TwistControls twist={twist} onChange={onChange} />
     </div>
   );
