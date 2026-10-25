@@ -28,6 +28,7 @@ test("Jeronimo's popover describes the sample card workspace", async ({ page }) 
     "Uses a sample workspace. It has checking, savings, a card, and a brokerage account. Your real accounts are never connected.",
   );
   expect(paired.personaId).toBe("alex");
+  expect(await contentOverlaps(page)).toEqual([]);
   await expect.poll(async () => overlappingCopy(page)).toEqual([]);
   await shot(page, "pair-jeronimo");
 });
@@ -40,7 +41,10 @@ test("the custom sandbox popover describes the sample card workspace", async ({ 
   );
   expect(paired.personaId).toBe("alex");
   await expect(page.getByTestId("recommendation")).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByTestId("flow-node").first()).toBeVisible();
+  expect(await contentOverlaps(page)).toEqual([]);
   await expect.poll(async () => overlappingCopy(page), { timeout: 15_000 }).toEqual([]);
+  await shot(page, "pair-custom");
 });
 
 test("Capital Studio's popover describes the sample studio workspace", async ({ page }) => {
@@ -49,6 +53,10 @@ test("Capital Studio's popover describes the sample studio workspace", async ({ 
     "Uses a sample workspace. It has checking, savings, a brokerage account, crypto, and a line of credit. Your real accounts are never connected.",
   );
   expect(paired.personaId).toBe("jordan");
+  await expect(page.getByTestId("goal-node")).toBeVisible();
+  await expect(page.getByTestId("strategy-option").first()).toBeVisible();
+  expect(await contentOverlaps(page)).toEqual([]);
+  await expect.poll(async () => overlappingCopy(page)).toEqual([]);
 });
 
 test("Ishayu's screen posts its own screen and shows the sample studio workspace", async ({
@@ -62,7 +70,9 @@ test("Ishayu's screen posts its own screen and shows the sample studio workspace
   await expect(page.getByTestId("extension-pair-note")).not.toContainText("Alex");
   await expect(page.getByTestId("extension-pair-note")).not.toContainText("Jordan");
   expect(paired.personaId).toBe("jordan");
-  expect(await popoverOverlaps(page)).toEqual([]);
+  await expect(page.getByTestId("goal-node")).toBeVisible();
+  await expect(page.getByTestId("strategy-option").first()).toBeVisible();
+  expect(await contentOverlaps(page)).toEqual([]);
   await expect.poll(async () => overlappingCopy(page)).toEqual([]);
   await shot(page, "pair-ishayu");
 });
@@ -91,8 +101,26 @@ test("landing and demo copy omit retired names and the old party story", async (
   }
 });
 
+test("a failed copy is muted helper text", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: { writeText: () => Promise.reject(new Error("denied")) },
+    });
+  });
+  await page.goto("/demo");
+  await page.getByRole("button", { name: "Connect Chrome extension" }).click();
+  await page.getByRole("button", { name: "Copy code" }).click();
+  const help = page.getByTestId("extension-pair-copy-help");
+  await expect(help).toHaveText("Copy the code from the line above.");
+  await expect(help).toHaveClass(/text-muted/);
+  await expect(help).not.toHaveClass(/text-error/);
+});
+
 async function pairFrom(page: Page, path: string, screen: string): Promise<{ personaId?: string }> {
   test.setTimeout(60_000);
+  await page.setViewportSize({ width: 1440, height: 900 });
   await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
   await page.goto(path);
   const started = page.waitForRequest(
@@ -102,7 +130,11 @@ async function pairFrom(page: Page, path: string, screen: string): Promise<{ per
   expect((await started).postDataJSON()).toEqual({ screen });
   const code = (await page.getByTestId("extension-pair-code").textContent())?.trim() ?? "";
   expect(code).toMatch(/^[A-HJ-NP-Z2-9]{4}-[A-HJ-NP-Z2-9]{4}$/);
-  await expect(page.getByLabel("Chrome extension pairing code")).toContainText("Expires");
+  const expiry = page.getByTestId("extension-pair-expiry");
+  await expect(expiry).toHaveText(/^Expires in \d+ minutes?\.$/);
+  await expect(expiry).not.toContainText(/\d{1,2}:\d{2}/);
+  await expect(expiry).not.toContainText("AM");
+  await expect(expiry).not.toContainText("PM");
   await expect(page.getByLabel("Chrome extension pairing code")).not.toContainText("token");
   await page.getByRole("button", { name: "Copy code" }).click();
 
@@ -187,33 +219,66 @@ async function overlappingCopy(page: Page): Promise<string[]> {
   });
 }
 
-/** Headline and account chips must stay clear of the pairing card at the caller's viewport. */
-async function popoverOverlaps(page: Page): Promise<string[]> {
+/**
+ * The pairing card and any persona switch must miss bars, nodes, cards, and the funding line.
+ * A missing group is skipped. A screen with none of them fails.
+ */
+async function contentOverlaps(page: Page): Promise<string[]> {
   return page.evaluate(() => {
     function intersects(a: DOMRect, b: DOMRect): boolean {
       return (
         a.left < b.right - 1 && a.right > b.left + 1 && a.top < b.bottom - 1 && a.bottom > b.top + 1
       );
     }
+    function boxOf(element: Element): DOMRect {
+      const rect = element.getBoundingClientRect();
+      const testId = element.getAttribute("data-testid");
+      if ((testId === "funding-path" || testId === "funding-line") && rect.height < 12) {
+        const mid = (rect.top + rect.bottom) / 2;
+        return new DOMRect(rect.x, mid - 6, rect.width, 12);
+      }
+      return rect;
+    }
     const popover = document.querySelector("[data-testid='extension-pair-popover']");
     if (!(popover instanceof HTMLElement)) return ["missing popover"];
-    const box = popover.getBoundingClientRect();
-    if (box.width < 8 || box.height < 8) return ["popover has no box"];
+    const popBox = popover.getBoundingClientRect();
+    if (popBox.width < 8 || popBox.height < 8) return ["popover has no box"];
     if (
-      box.left < 0 ||
-      box.top < 0 ||
-      box.right > window.innerWidth + 1 ||
-      box.bottom > window.innerHeight + 1
+      popBox.left < -1 ||
+      popBox.top < -1 ||
+      popBox.right > window.innerWidth + 1 ||
+      popBox.bottom > window.innerHeight + 1
     ) {
       return ["popover outside the viewport"];
     }
-    const headline = document.querySelector("[data-testid='studio-header'] h1");
-    const chips = document.querySelector("[data-testid='studio-chips']");
+    const groups: [string, string][] = [
+      ["bars", "balance-bars"],
+      ["source", "source-node"],
+      ["goal", "goal-node"],
+      ["card", "strategy-option"],
+      ["line", "funding-path"],
+      ["line", "funding-line"],
+      ["node", "flow-node"],
+      ["target", "diagram-target"],
+      ["card", "recommendation"],
+    ];
+    const targets: [string, DOMRect][] = [];
+    for (const [name, testId] of groups) {
+      for (const element of document.querySelectorAll(`[data-testid='${testId}']`)) {
+        targets.push([name, boxOf(element)]);
+      }
+    }
+    if (targets.length === 0) return ["no content targets"];
+    const controls: [string, DOMRect][] = [["popover", popBox]];
+    for (const element of document.querySelectorAll("[data-testid='demo-mode-switch']")) {
+      controls.push(["switch", element.getBoundingClientRect()]);
+    }
     const hits: string[] = [];
-    if (!(headline instanceof HTMLElement)) hits.push("missing headline");
-    else if (intersects(box, headline.getBoundingClientRect())) hits.push("headline");
-    if (!(chips instanceof HTMLElement)) hits.push("missing chips");
-    else if (intersects(box, chips.getBoundingClientRect())) hits.push("chips");
+    for (const [control, controlBox] of controls) {
+      for (const [name, target] of targets) {
+        if (intersects(controlBox, target)) hits.push(`${control}:${name}`);
+      }
+    }
     return hits;
   });
 }

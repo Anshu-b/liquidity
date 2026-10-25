@@ -13,21 +13,14 @@ export const DEMO_MODES = [
 export type DemoModeId = (typeof DEMO_MODES)[number]["id"];
 
 /**
- * Persona switch for the three demo modes.
+ * Persona switch for the three demo modes. It stays in the header.
  *
  * @param props.current - The mode this page is showing. Alex leaves every link unselected.
- * @param props.placement - `inline` sits in a header. `floating` stays on top of the other demos.
- * @returns A navigation group of three links.
+ * @returns A navigation group of three links. It is not a floating layer.
  * Side effects: navigation only.
  */
-export function DemoModeSwitch({
-  current,
-  placement = "inline",
-}: {
-  current: DemoModeId | "alex";
-  placement?: "inline" | "floating";
-}) {
-  const nav = (
+export function DemoModeSwitch({ current }: { current: DemoModeId | "alex" }) {
+  return (
     <nav
       aria-label="Demo persona"
       data-testid="demo-mode-switch"
@@ -51,8 +44,4 @@ export function DemoModeSwitch({
       })}
     </nav>
   );
-  if (placement === "floating") {
-    return <div className="fixed bottom-20 right-4 z-[80]">{nav}</div>;
-  }
-  return nav;
 }

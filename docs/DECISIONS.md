@@ -1152,6 +1152,8 @@ arithmetic is in `lib/finance/README.md`. No contract type was added.
      seed, so `screen="custom"` still opens the card-and-brokerage seed and uses that sentence.
      `?studio=ishayu` and `?persona=ishayu` mount `ExtensionConnect` with `screen="ishayu"`.
      `?studio=jordan` keeps `screen="jordan"`. `?studio=custom` and `?persona=judge` mount it with
-     `screen="custom"`. The card is fixed and misses other visible text. On Ishayu it stays clear of
-     the headline and the account chips at 1440×900. The landing illustration caption says it uses
+     `screen="custom"`. The card is fixed. At 1440×900 it stays off the balance bars, the diagram
+     nodes, the strategy cards, and the funding line. The expiry reads as minutes left. A failed
+     copy is muted helper text. Jeronimo and Ishayu do not mount a floating persona switch. The
+     header switch on the custom sandbox stays. The landing illustration caption says it uses
      fictional sample numbers. `app/favicon.ico` answers `/favicon.ico`.

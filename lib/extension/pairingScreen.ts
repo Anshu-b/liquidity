@@ -79,3 +79,21 @@ export function pairingWorkspaceForScreen(screen: PairingScreen): PairingWorkspa
 export function pairingNote(_screen: PairingScreen, personaId: DemoPersonaId): string {
   return SAMPLE_WORKSPACE[personaId];
 }
+
+/**
+ * Relative expiry for the pairing popover.
+ *
+ * @param iso - `expiresAt` from `POST /api/extension/pair/start`, an ISO timestamp.
+ * @param now - Clock in milliseconds. Defaults to `Date.now()`.
+ * @returns `in N minutes`, `in 1 minute`, `in less than a minute`, or `soon` when `iso` is not a time.
+ *   It does not include a clock time. Does not throw.
+ * Side effects: none.
+ */
+export function formatPairExpiry(iso: string, now = Date.now()): string {
+  const parsed = Date.parse(iso);
+  if (Number.isNaN(parsed)) return "soon";
+  const minutes = Math.ceil((parsed - now) / 60_000);
+  if (minutes <= 0) return "in less than a minute";
+  if (minutes === 1) return "in 1 minute";
+  return `in ${minutes} minutes`;
+}

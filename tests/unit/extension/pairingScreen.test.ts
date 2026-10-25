@@ -4,6 +4,7 @@
  */
 import { describe, expect, it } from "vitest";
 import {
+  formatPairExpiry,
   pairingNote,
   pairingWorkspaceForScreen,
   parsePairingScreen,
@@ -34,5 +35,14 @@ describe("pairing screen", () => {
       expect(note).not.toMatch(/\bAlex\b/);
       expect(note).not.toMatch(/\bJordan\b/);
     }
+  });
+
+  it("states minutes left and not a clock time", () => {
+    const now = Date.parse("2026-10-25T10:00:00.000Z");
+    expect(formatPairExpiry("2026-10-25T10:05:00.000Z", now)).toBe("in 5 minutes");
+    expect(formatPairExpiry("2026-10-25T10:01:00.000Z", now)).toBe("in 1 minute");
+    expect(formatPairExpiry("2026-10-25T09:59:00.000Z", now)).toBe("in less than a minute");
+    expect(formatPairExpiry("not-a-time", now)).toBe("soon");
+    expect(formatPairExpiry("2026-10-25T10:05:00.000Z", now)).not.toMatch(/\d{1,2}:\d{2}|AM|PM/);
   });
 });

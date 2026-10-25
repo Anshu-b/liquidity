@@ -192,7 +192,7 @@ function Diagram({ view }: { view: CustomView }) {
               </li>
             ))}
           </ul>
-          <div className="flex items-center text-ink" aria-hidden="true">
+          <div className="flex items-center text-ink" aria-hidden="true" data-testid="funding-line">
             →
           </div>
           <div

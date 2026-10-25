@@ -9,7 +9,7 @@ import { useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode }
 import { createPortal } from "react-dom";
 import { extensionPairStartResponseSchema } from "@/lib/contracts";
 import { pairingCardSlot, type PairingBox } from "@/components/demo/pairingCardSlot";
-import { pairingNote, type PairingScreen } from "@/lib/extension/pairingScreen";
+import { formatPairExpiry, pairingNote, type PairingScreen } from "@/lib/extension/pairingScreen";
 
 export type { PairingScreen };
 
@@ -141,22 +141,23 @@ function PairCardBody({
 }) {
   return (
     <>
-      <p className="text-sm uppercase tracking-[0.14em] text-muted">Single-use code</p>
       <p
-        className="mt-1 font-mono text-lg tracking-[0.18em] text-ink"
+        className="font-mono text-base tracking-[0.16em] text-ink"
         data-testid="extension-pair-code"
       >
         {code}
       </p>
-      <p className="mt-2 text-sm leading-relaxed text-ink" data-testid="extension-pair-note">
+      <p className="mt-1 text-sm leading-snug text-ink" data-testid="extension-pair-note">
         {note}
       </p>
-      <p className="mt-1 text-sm text-muted">Expires {formatExpiry(expiresAt)}.</p>
-      <button type="button" className="mt-2 text-sm text-forest" onClick={onCopy}>
+      <p className="mt-1 text-sm text-muted" data-testid="extension-pair-expiry">
+        Expires {formatPairExpiry(expiresAt)}.
+      </p>
+      <button type="button" className="mt-1 text-sm text-forest" onClick={onCopy}>
         {copied ? "Copied" : "Copy code"}
       </button>
       {copyError ? (
-        <p role="alert" className="mt-1 text-sm text-error">
+        <p className="mt-0.5 text-sm text-muted" data-testid="extension-pair-copy-help">
           {copyError}
         </p>
       ) : null}
@@ -165,7 +166,7 @@ function PairCardBody({
 }
 
 /**
- * Fixed pairing card. It moves to a slot that does not cover other visible text.
+ * Fixed pairing card. It moves to a slot that misses text, bars, nodes, cards, and the funding line.
  *
  * @param props.children - Code, note, expiry, and copy control.
  * @param props.prefer - `bottom` stays low on the right. `top` stays high on the right.
@@ -245,7 +246,7 @@ function AnchoredPairPopover({
       role="dialog"
       aria-label="Chrome extension pairing code"
       data-testid="extension-pair-popover"
-      className="w-72 rounded-xl border border-line bg-surface p-3"
+      className="w-72 rounded-xl border border-line bg-surface px-3 py-2"
       style={style}
     >
       {children}
@@ -253,9 +254,23 @@ function AnchoredPairPopover({
   );
 }
 
+const STRUCTURE_SELECTORS = [
+  "[data-pair-avoid]",
+  "[data-testid='balance-bars']",
+  "[data-testid='source-node']",
+  "[data-testid='goal-node']",
+  "[data-testid='strategy-option']",
+  "[data-testid='flow-node']",
+  "[data-testid='diagram-target']",
+  "[data-testid='recommendation']",
+  "[data-testid='funding-path']",
+  "[data-testid='funding-line']",
+  "[data-testid='demo-mode-switch']",
+];
+
 /**
  * Rectangles the pairing card must miss, in CSS pixels.
- * Visible text is included, plus any `[data-pair-avoid]` box such as the studio header.
+ * Visible text is included, plus bars, diagram nodes, strategy cards, and the funding line.
  */
 function pageObstacles(popover: HTMLElement): PairingBox[] {
   const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
@@ -278,13 +293,30 @@ function pageObstacles(popover: HTMLElement): PairingBox[] {
       boxes.push({ left: rect.left, top: rect.top, right: rect.right, bottom: rect.bottom });
     }
   }
-  for (const element of document.querySelectorAll("[data-pair-avoid]")) {
-    if (!(element instanceof HTMLElement) || popover.contains(element)) continue;
-    const rect = element.getBoundingClientRect();
-    if (rect.width <= 2 || rect.height <= 2) continue;
-    boxes.push({ left: rect.left, top: rect.top, right: rect.right, bottom: rect.bottom });
+  for (const selector of STRUCTURE_SELECTORS) {
+    for (const element of document.querySelectorAll(selector)) {
+      if (!(element instanceof Element) || popover.contains(element)) continue;
+      const rect = element.getBoundingClientRect();
+      if (rect.width <= 2 && rect.height <= 2) continue;
+      boxes.push(obstacleBox(rect, element.getAttribute("data-testid")));
+    }
   }
   return boxes;
+}
+
+/** Gives a horizontal funding stroke a box tall enough to stay clear of the card. */
+function obstacleBox(rect: DOMRect, testId: string | null): PairingBox {
+  if (testId === "funding-path") {
+    const mid = (rect.top + rect.bottom) / 2;
+    const thickness = Math.max(rect.height, 12);
+    return {
+      left: rect.left,
+      top: mid - thickness / 2,
+      right: rect.right,
+      bottom: mid + thickness / 2,
+    };
+  }
+  return { left: rect.left, top: rect.top, right: rect.right, bottom: rect.bottom };
 }
 
 function messageOf(payload: unknown): string {
@@ -300,10 +332,4 @@ function messageOf(payload: unknown): string {
     return payload.error.message;
   }
   return "The pairing code could not be created.";
-}
-
-function formatExpiry(iso: string): string {
-  const parsed = Date.parse(iso);
-  if (Number.isNaN(parsed)) return "soon";
-  return new Intl.DateTimeFormat("en-US", { hour: "numeric", minute: "2-digit" }).format(parsed);
 }
