@@ -1,15 +1,15 @@
 # Liquidity
 
 Liquidity is a Cal Hacks 13.0 prototype. It decides which pool of money should fund an upcoming
-obligation, when to move it, and when to leave it alone. The two worked examples are a student
-cash-flow demo (Alex Morgan) and a larger funding comparison (Jordan Lee). A deterministic
-TypeScript engine owns every dollar figure. Language models may explain a result. They may not
-calculate the authoritative amount or move money.
+obligation, when to move it, and when to leave it alone. The default demo is Jeronimo's party story.
+Capital Studio is the larger funding comparison (Jordan Lee). Alex Morgan remains a fixture for the
+landing illustration and the engine identities, not a demo screen. A deterministic TypeScript engine
+owns every dollar figure. Language models may explain a result. They may not calculate the
+authoritative amount or move money.
 
 The app shell, shared types, design tokens, and demo fixtures are in place. `/`, `/demo`, and
-`/how-built` are built. `/demo` runs the golden path on fixtures: it does not forecast through
-`lib/finance`, it does not persist a session, and it does not call Claude, CREAO, Nessie, or any
-other provider. Nothing here moves real money.
+`/how-built` are built. `/demo` is Jeronimo's party story. Capital Studio is the Jordan query.
+Nothing here moves real money.
 
 The public demo is <https://liquidity-app.biz>. The worked examples are at
 <https://liquidity-app.biz/demo>. `https://www.liquidity-app.biz` redirects to that apex.
@@ -23,11 +23,11 @@ are in [`docs/DECISIONS.md`](docs/DECISIONS.md). Who may edit which files is in
 
 `pnpm dev` serves three pages with no credentials and no database:
 
-| Route        | What it is                                                                                                             |
-| ------------ | ---------------------------------------------------------------------------------------------------------------------- |
-| `/`          | Product landing page. Fraunces headline. Illustration numbers come from Alex's fixture.                                |
-| `/demo`      | Autopilot, Capital Studio, Activity, and Ask. Fixture oracles, a local reducer, honest "not configured" provider rows. |
-| `/how-built` | Architecture essay. Every sponsor card says not configured.                                                            |
+| Route        | What it is                                                                                                                                                                  |
+| ------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `/`          | Product landing page. Fraunces headline. Illustration numbers come from Alex's fixture.                                                                                     |
+| `/demo`      | Jeronimo's party story. `?persona=jordan` and `?studio=jordan` open Capital Studio. `?present=1` walks Jeronimo's stages. `?persona=alex` and `?presenter=1` open Jeronimo. |
+| `/how-built` | Architecture essay. Every sponsor card says not configured.                                                                                                                 |
 
 There is no login. There is no API route yet. The pages do not read `.env`.
 
@@ -133,28 +133,17 @@ rejects the usual export extensions.
 - No route handlers under `app/api`.
 - No live or mocked sponsor call. A stub throws rather than returning a fake success.
 - No Auth0 requirement. `/demo` must stay anonymous when auth is added later.
-- Playwright covers the golden demo path. CI does not install a browser or run it. Use
-  `pnpm test:e2e`.
+- Playwright covers Jeronimo, Capital Studio, and the retired Alex query strings. CI does not
+  install a browser or run it. Use `pnpm test:e2e`.
 
-## Presenter shortcuts on `/demo`
+## Demo routes
 
-Keys do nothing while a field is focused.
+`/demo` is Jeronimo's party story. Capital Studio is `/demo?persona=jordan` and
+`/demo?studio=jordan`. `?present=1` walks Jeronimo's stages with the arrow keys. `?persona=alex` and
+`?presenter=1` open that same Jeronimo story. The header links to Jordan. It does not link to Alex
+or a Presentation control.
 
-| Key       | Action                                                               |
-| --------- | -------------------------------------------------------------------- |
-| `1`–`4`   | Autopilot, Capital Studio, Activity, Ask                             |
-| `A` / `B` | Alex (Scenario A) / Jordan (Scenario B)                              |
-| `D`       | Delay the October 30 paycheck by 8 days                              |
-| `E`       | Unexpected expense. The plan needs review. No new total is invented. |
-| `T`       | Reject the current transfer                                          |
-| `R`       | Reset the fixture                                                    |
-| `P`       | Open or close approval                                               |
-| `?`       | Shortcut card                                                        |
-| `Esc`     | Close overlays                                                       |
-
-`D`, then Review and approve, then `3`, is the golden path. The delayed total is the oracle's
-$3,709. Approving records the decision and withholds execution, because Nessie is not configured.
-The audit row says `NESSIE_NOT_CONFIGURED`. It does not say the sandbox posted.
+The spoken path is [`docs/DEMO_SCRIPT.md`](docs/DEMO_SCRIPT.md).
 
 ## End-to-end test
 
@@ -164,10 +153,10 @@ pnpm test:e2e
 ```
 
 `playwright.config.ts` starts `next dev` on port 3000 and opens `http://127.0.0.1:3000`. That host
-only hydrates because of `allowedDevOrigins` above. The spec loads `/demo`, delays payroll, expects
-`$3,709.00`, approves, and expects the audit row. CI does not run this command. `pnpm verify` does
-not either. A view-model unit test in `tests/demo/view-model.test.ts` does run under `pnpm test`,
-and it locks the same oracle figures.
+only hydrates because of `allowedDevOrigins` above. The specs load `/demo`, Capital Studio, and
+confirm `?persona=alex` and `?presenter=1` render Jeronimo. CI does not run this command.
+`pnpm verify` does not either. Alex's $1,519 and $3,709 identities stay locked by `pnpm test` and
+`pnpm validate-seeds`, not by a demo screen.
 
 ## Further reading
 

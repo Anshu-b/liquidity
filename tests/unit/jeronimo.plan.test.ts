@@ -1,15 +1,8 @@
 /**
- * Exploratory Jeronimo engine check, plus a characterization of the Alex
- * screenshot. Neither test changes the engine. Dollar amounts are integer cents.
- *
- * The Alex heading follows plan status. An infeasible plan does not say funded.
+ * Exploratory Jeronimo engine check. It does not change the engine.
+ * Dollar amounts are integer cents.
  */
 import { describe, expect, it } from "vitest";
-import { createMemoryGateway } from "@/app/api/_lib/memoryGateway";
-import { recomputePlan } from "@/app/api/_lib/planning";
-import { INFEASIBLE_HEADLINE } from "@/components/demo/decision/planCopy";
-import { buildLiveScreenModel } from "@/components/demo/view-model/fromEngine";
-import type { LiveChrome } from "@/components/demo/state/types";
 import type { ProposedChange } from "@/lib/contracts";
 import {
   JERONIMO_MARKET_DROP,
@@ -188,127 +181,5 @@ describe("Jeronimo exploratory engine check", () => {
     ).toHaveLength(1);
     expect(decision.candidates.some((plan) => plan.id.includes("existing-line"))).toBe(false);
     expect(decision.candidates.some((plan) => plan.id.includes("hybrid"))).toBe(false);
-  });
-});
-
-describe("Alex infeasible copy characterization", () => {
-  it("does not say funded when plan v2 is infeasible after the $1,200 expense", async () => {
-    const gateway = createMemoryGateway({ isolated: true });
-    const created = await gateway.createSession("alex");
-    if (!created.ok) throw new Error(created.message);
-    const session = { sessionId: created.sessionId, sessionToken: created.sessionToken };
-    const workspace = await gateway.getWorkspace(session);
-    const obligationIds = workspace.snapshot.obligations.map((row) => row.id);
-    const onTime = await recomputePlan(
-      gateway,
-      session,
-      {
-        obligationIds,
-        horizonDays: 60,
-        expectedSnapshotVersion: workspace.snapshot.snapshotVersion,
-      },
-      null,
-    );
-    const injected = await gateway.injectScenario(
-      session,
-      onTime.snapshotVersion,
-      "emergency_expense",
-    );
-    if (!injected.ok) throw new Error(injected.message);
-    const planned = await recomputePlan(
-      gateway,
-      session,
-      {
-        obligationIds: [...obligationIds, "scenario-emergency-expense"],
-        horizonDays: 60,
-        expectedSnapshotVersion: injected.snapshotVersion,
-      },
-      null,
-    );
-    const after = await gateway.getWorkspace(session);
-    const chrome: LiveChrome = {
-      personaId: "alex",
-      section: "autopilot",
-      stressMenuOpen: false,
-      helpOpen: false,
-      approvalOpen: false,
-      replanPulse: false,
-      payrollDelayed: false,
-      replanning: false,
-      statusNote: null,
-      emergency: true,
-      decision: "pending",
-      askPromptId: null,
-      marketDropRecorded: false,
-      assistant: null,
-      jordan: {
-        marketDrop: false,
-        amountCents: 4_000_000,
-        horizonDays: 60,
-        repaymentMonths: 6,
-        keepFloors: true,
-        inputsDirty: false,
-      },
-    };
-    const screen = buildLiveScreenModel({
-      alex: {
-        snapshot: { ...after.snapshot, requestId: "req_alex_emergency" },
-        plan: { ...planned, requestId: "req_alex_emergency_plan" },
-      },
-      jordan: null,
-      chrome,
-      providers: [],
-      auditEvents: after.snapshot.auditEvents,
-      previousNetCents: null,
-      superseded: [],
-    });
-    const protectedPoints =
-      screen.autopilot.forecast.series.find((series) => series.id === "protected")?.points ?? [];
-    const reportLine = {
-      heading: screen.autopilot.heading,
-      kicker: screen.autopilot.kicker,
-      planLabel: screen.autopilot.planLabel,
-      version: planned.plan.version,
-      status: planned.plan.status,
-      lowestCheckingCents: screen.autopilot.horizon.find((row) => row.label === "Lowest checking")
-        ?.amount.amountCents,
-      floorDetail: screen.autopilot.horizon.find((row) => row.label === "Lowest checking")?.detail,
-      minProtectedCents: Math.min(...protectedPoints.map((point) => point.checkingCents)),
-      strategies: screen.autopilot.strategies.map((column) => ({
-        title: column.title,
-        costCents: column.cost.amountCents,
-        note: column.cost.note,
-      })),
-      approveDisabled: screen.autopilot.recommendation.approveDisabled,
-      disabledReason: screen.autopilot.recommendation.disabledReason,
-    };
-    console.log(JSON.stringify(reportLine));
-
-    expect(planned.plan.version).toBe(2);
-    expect(planned.plan.status).toBe("infeasible");
-    expect(screen.autopilot.heading.startsWith(INFEASIBLE_HEADLINE)).toBe(true);
-    expect(screen.autopilot.heading).toContain("Lowest checking is $600.00");
-    expect(screen.autopilot.heading).toContain("$1,000.00 floor");
-    expect(screen.autopilot.heading).not.toMatch(/\b(funded|safe|approved)\b/i);
-    expect(screen.autopilot.kicker).toBe("Plan v2 · infeasible");
-    expect(reportLine.lowestCheckingCents).toBe(60_000);
-    expect(reportLine.floorDetail).toBe("Floor $1,000.00.");
-    expect(reportLine.minProtectedCents).toBe(-39_000);
-    expect(screen.autopilot.strategies).toHaveLength(3);
-    expect(screen.autopilot.strategies.map((column) => column.title).sort()).toEqual([
-      "Checking then savings",
-      "Checking then savings, protected",
-      "Savings then checking",
-    ]);
-    expect(screen.autopilot.strategies.every((column) => column.cost.amountCents === null)).toBe(
-      true,
-    );
-    expect(screen.autopilot.strategies.every((column) => column.cost.note === "Not computed")).toBe(
-      true,
-    );
-    expect(screen.autopilot.recommendation.approveDisabled).toBe(true);
-    expect(screen.autopilot.recommendation.disabledReason).toBe(
-      "The engine marked this plan infeasible.",
-    );
   });
 });
