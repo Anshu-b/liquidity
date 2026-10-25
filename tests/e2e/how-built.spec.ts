@@ -35,6 +35,53 @@ test("renders the architecture and the products we used", async ({ page }) => {
   }
 
   const text = await page.locator("body").innerText();
+  expect(text).toContain("Ishayu");
+  expect(text).toContain("/demo?studio=ishayu");
+  expect(text).toContain("Your situation");
+  expect(text).toContain("/demo?studio=custom");
+  expect(text).toContain("BJ's Restaurant & Brewhouse");
+  expect(text).not.toMatch(/Jordan/i);
+  expect(text).not.toMatch(/landing tonight/i);
+  expect(text).not.toMatch(/PR #\d+/);
+
+  const reveals = await page.locator("[data-reveal]").evaluateAll((nodes) =>
+    nodes.map((node) => ({
+      opacity: getComputedStyle(node).opacity,
+      text: (node.textContent ?? "").replace(/\s+/g, " ").trim().slice(0, 60),
+    })),
+  );
+  expect(reveals.length).toBeGreaterThan(0);
+  for (const reveal of reveals) {
+    expect(reveal.opacity, reveal.text).toBe("1");
+  }
+  const devBadge = await page.evaluate(() => {
+    return [...document.querySelectorAll("nextjs-portal")].flatMap((portal) => {
+      const root = portal.shadowRoot;
+      if (!root) return [];
+      return [...root.querySelectorAll("[data-nextjs-dev-tools-button], #next-logo")].map(
+        (button) => {
+          const style = getComputedStyle(button);
+          const rect = button.getBoundingClientRect();
+          return {
+            display: style.display,
+            visibility: style.visibility,
+            opacity: style.opacity,
+            width: rect.width,
+            height: rect.height,
+          };
+        },
+      );
+    });
+  });
+  const visibleBadge = devBadge.filter(
+    (badge) =>
+      badge.display !== "none" &&
+      badge.visibility !== "hidden" &&
+      badge.opacity !== "0" &&
+      badge.width > 0 &&
+      badge.height > 0,
+  );
+  expect(visibleBadge).toEqual([]);
   for (const name of UNUSED) {
     expect(text).not.toMatch(new RegExp(`\\b${name}\\b`, "i"));
   }
@@ -83,6 +130,17 @@ test("renders the architecture and the products we used", async ({ page }) => {
 
   expect(overlaps.scrollWidth).toBeLessThanOrEqual(overlaps.clientWidth + 1);
   expect(overlaps.hits).toEqual([]);
+
+  await page.evaluate(async () => {
+    const step = 600;
+    const limit = document.documentElement.scrollHeight;
+    for (let y = 0; y < limit; y += step) {
+      window.scrollTo(0, y);
+      await new Promise((resolve) => setTimeout(resolve, 60));
+    }
+    window.scrollTo(0, 0);
+  });
+  await page.waitForTimeout(500);
 
   await page.screenshot({
     path: "/opt/cursor/artifacts/screenshots/how-built-1440x900.png",
