@@ -3,7 +3,7 @@
  * Dollar strings have to match `formatCents` of the engine's cents.
  */
 import { describe, expect, it } from "vitest";
-import { formatCents } from "@/components/jeronimo/motion/format";
+import { formatCents, formatDisplayCents } from "@/components/jeronimo/motion/format";
 import { explainChoice, visibleCopy } from "@/components/jeronimo/explain/model";
 import { candidateTitle } from "@/components/jeronimo/state/plainCopy";
 import { parseRecommendation } from "@/components/jeronimo/state/model";
@@ -127,8 +127,25 @@ describe("explainChoice on the Jeronimo card analysis", () => {
       if (source) expect(row.name).toBe(candidateTitle(source));
     }
     expect(rejected?.reason).toBe(
-      `Leaves you ${formatCents(gap ?? 0)} short of your safety cushion.`,
+      `Leaves you ${formatDisplayCents(gap ?? 0)} short of your safety cushion.`,
     );
+    expect(rejected?.reason).not.toMatch(/\$[\d,]+\.00\b/);
+    const priced = model.steps.find((step) => step.id === "priced");
+    const accounts = model.steps.find((step) => step.id === "accounts");
+    const balanceLines = [
+      priced?.summary ?? "",
+      ...(priced?.details ?? []),
+      ...(accounts?.details ?? []),
+    ];
+    for (const line of balanceLines) {
+      if (/reserve|short of|holds |available|valued at/.test(line)) {
+        expect(line, line).not.toMatch(/\$[\d,]+\.00\b/);
+      }
+    }
+    expect(priced?.summary).toContain(
+      `Checked the ${formatDisplayCents(analysis.timeline.checkingFloorCents)} checking reserve.`,
+    );
+    expect(copy).toContain(formatCents(chosen?.costs.totalCents ?? 0));
     expect(
       analysis.candidates.some((candidate) =>
         candidate.portfolioImpact.notes.some((note) => note.includes("POLICY_")),

@@ -24,7 +24,10 @@ describe("plain decision copy", () => {
 
   it("turns a cent shortfall into dollars", () => {
     const text = plainSentence("Conditional lane is short 178500 cents against a reserve floor.");
-    expect(text).toBe("This path would leave you $1,785.00 short of your safety cushion.");
+    expect(text).toBe("This path would leave you $1,785 short of your safety cushion.");
+    expect(text).not.toMatch(/\.00\b/);
+    const odd = plainSentence("Conditional lane is short 19499 cents against a reserve floor.");
+    expect(odd).toBe("This path would leave you $194.99 short of your safety cushion.");
     expect(text).not.toMatch(/\bcents\b/i);
     expect(text).not.toMatch(RAW_CODE);
   });

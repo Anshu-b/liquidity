@@ -2,7 +2,7 @@
  * @module
  * The two public scenarios, quoted from the fixtures.
  */
-import { formatUsd, cents } from "@/lib/contracts";
+import { formatIllustrationUsd } from "@/components/landing/format";
 import { ButtonLink } from "@/components/ui";
 
 /** Fixture facts the landing cards are allowed to print. Amounts are integer cents. */
@@ -46,8 +46,8 @@ export function ScenarioCards({ facts }: { facts: ScenarioFacts }) {
             moves until a person agrees.
           </p>
           <p className="mt-4 font-mono text-sm tabular-nums text-ink">
-            {formatUsd(cents(facts.portfolioCents))} invested · group dinner{" "}
-            {formatUsd(cents(facts.purchaseCents))}
+            {formatIllustrationUsd(facts.portfolioCents)} invested · group dinner{" "}
+            {formatIllustrationUsd(facts.purchaseCents)}
           </p>
           <div className="mt-6">
             <ButtonLink href="/demo" variant="secondary">
@@ -68,8 +68,8 @@ export function ScenarioCards({ facts }: { facts: ScenarioFacts }) {
             already on the books. Hypothetical borrowing stays out of the feasible set.
           </p>
           <p className="mt-4 font-mono text-sm tabular-nums text-ink">
-            {formatUsd(cents(facts.needCents))} tuition in {facts.horizonDays} days · cash and a lot
-            sale versus an existing {facts.aprLabel} line
+            {formatIllustrationUsd(facts.needCents)} tuition in {facts.horizonDays} days · cash and
+            a lot sale versus an existing {facts.aprLabel} line
           </p>
           <div className="mt-6">
             <ButtonLink href="/demo?studio=jordan" variant="secondary">

@@ -41,8 +41,8 @@ if the header should link to it. Update `components/brand/Nav.tsx` when the anch
 a section means deleting the render and the nav link that pointed at it. Do not leave a link to a
 missing id.
 
-If a new section shows money, pass cents from the page. Format them with `formatUsd` from
-`@/lib/contracts`. Do not type a dollar amount into the component.
+If a new section shows money, pass cents from the page. Format them with `formatIllustrationUsd` so
+a whole dollar omits `.00`. Do not type a dollar amount into the component.
 
 ## Must not import
 

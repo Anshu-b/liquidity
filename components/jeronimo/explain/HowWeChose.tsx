@@ -33,10 +33,7 @@ export function HowWeChose({ analysis, onSelect }: HowWeChoseProps) {
   const model = analysis ? explainChoice(analysis) : null;
 
   return (
-    <div
-      className="relative flex h-full min-h-0 flex-col justify-center"
-      data-testid="how-we-chose"
-    >
+    <div className="relative flex h-full min-h-0 flex-col justify-start" data-testid="how-we-chose">
       <style>{`@keyframes explain-rise { from { transform: translateY(4px) } to { transform: none } }`}</style>
       <div
         inert={detailOpen ? true : undefined}

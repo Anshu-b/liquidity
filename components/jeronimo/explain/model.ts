@@ -2,10 +2,12 @@
  * @module
  * Copy for the Explain stage.
  *
- * Every dollar figure is an integer cent amount from `FundingAnalysis`, passed
- * through `formatCents`. This module does not rank again, invent a candidate,
- * or attach a duration. A chart is omitted when fewer than two different
- * modeled costs were published.
+ * Every dollar figure is an integer cent amount from `FundingAnalysis`.
+ * Modeled costs go through `formatCents` and keep cents. Balances, reserves,
+ * and shortfalls go through `formatDisplayCents`: whole dollars drop `.00`,
+ * and a remainder such as `$0.05` keeps cents. This module does not rank
+ * again, invent a candidate, or attach a duration. A chart is omitted when
+ * fewer than two different modeled costs were published.
  */
 import type {
   FundingAnalysis,
@@ -14,6 +16,7 @@ import type {
 } from "@/lib/contracts/fundingAnalysis";
 import {
   formatCents,
+  formatDisplayCents,
   formatScenarioDate,
   publishedCostLines,
 } from "@/components/jeronimo/motion/format";
@@ -246,7 +249,7 @@ function rejectedReason(candidate: FundingAnalysisCandidate, analysis: FundingAn
   }
   const gap = shortfallFromText(candidate);
   if (gap !== null) {
-    return `Leaves you ${formatCents(gap)} short of your safety cushion.`;
+    return `Leaves you ${formatDisplayCents(gap)} short of your safety cushion.`;
   }
   if (hasCode(candidate, "unapproved_credit")) {
     return "It depends on credit that is not already approved.";
@@ -258,7 +261,7 @@ function rejectedReason(candidate: FundingAnalysisCandidate, analysis: FundingAn
   if (clean) return clean;
   if (candidate.floorViolations.length > 0) {
     const worst = Math.max(...candidate.floorViolations.map((row) => row.shortfallCents));
-    return `Leaves you ${formatCents(worst)} short of your safety cushion.`;
+    return `Leaves you ${formatDisplayCents(worst)} short of your safety cushion.`;
   }
   return "This is not a complete way to pay.";
 }
@@ -276,7 +279,7 @@ function verdictSentence(
     if (count === 0) return "The engine returned no plans to compare.";
     if (gaps.length > 0) {
       const smallest = Math.min(...gaps);
-      return `None of the ${count} plans cover ${dinnerPhrase(analysis)}, and the smallest reserve gap is ${formatCents(smallest)}.`;
+      return `None of the ${count} plans cover ${dinnerPhrase(analysis)}, and the smallest reserve gap is ${formatDisplayCents(smallest)}.`;
     }
     return `None of the ${count} plans cover ${dinnerPhrase(analysis)} and still hold the reserve.`;
   }
@@ -372,7 +375,7 @@ function readAccounts(analysis: FundingAnalysis): ExplainActivityStep | null {
 }
 
 function accountDetail(node: FundingAnalysisNode): string {
-  const amount = formatCents(node.balanceCents);
+  const amount = formatDisplayCents(node.balanceCents);
   if (node.kind === "checking") return `Checking holds ${amount}.`;
   if (node.kind === "savings") return `Savings holds ${amount}.`;
   if (node.kind === "card") return `The card has ${amount} available.`;
@@ -422,7 +425,7 @@ function builtOptions(analysis: FundingAnalysis, names: Map<string, string>): Ex
 
 function pricedPlans(analysis: FundingAnalysis, names: Map<string, string>): ExplainActivityStep {
   const priced = analysis.candidates.filter((candidate) => candidate.costs.totalCents !== null);
-  const floor = formatCents(analysis.timeline.checkingFloorCents);
+  const floor = formatDisplayCents(analysis.timeline.checkingFloorCents);
   const taxed = analysis.candidates.some(
     (candidate) =>
       candidate.costs.combinedTaxCents !== null ||
@@ -437,13 +440,13 @@ function pricedPlans(analysis: FundingAnalysis, names: Map<string, string>): Exp
         : `Priced ${priced.length} complete ${priced.length === 1 ? "plan" : "plans"}.`;
   const details = priced.flatMap((candidate) => priceLines(candidate, names));
   details.push(
-    `Checking reserve is ${floor}. Savings reserve is ${formatCents(analysis.timeline.savingsFloorCents)}.`,
+    `Checking reserve is ${floor}. Savings reserve is ${formatDisplayCents(analysis.timeline.savingsFloorCents)}.`,
   );
   for (const candidate of analysis.candidates) {
     const gap = shortfallFromText(candidate);
     if (gap === null) continue;
     const name = names.get(candidate.id) ?? "A plan";
-    details.push(`${name}: ${formatCents(gap)} short of the checking reserve.`);
+    details.push(`${name}: ${formatDisplayCents(gap)} short of the checking reserve.`);
   }
   return {
     id: "priced",
@@ -583,7 +586,7 @@ function sanitizeSentence(text: string): string | null {
   sentence = sentence.replace(/\bmin_units_held\b/g, "minimum units");
   sentence = sentence.replace(/\b(\d+) cents\b/g, (_match, amount: string) => {
     const parsed = Number(amount);
-    return Number.isSafeInteger(parsed) ? formatCents(parsed) : "";
+    return Number.isSafeInteger(parsed) ? formatDisplayCents(parsed) : "";
   });
   sentence = sentence.replace(/\b(\d{4}-\d{2}-\d{2})\b/g, (_match, date: string) =>
     formatScenarioDate(date),
@@ -610,9 +613,7 @@ function speakLabel(label: string): string {
  * Side effects: none.
  */
 function dinnerPhrase(analysis: FundingAnalysis): string {
-  const rendered = formatCents(analysis.purchaseAmountCents);
-  const dollars = rendered.endsWith(".00") ? rendered.slice(0, -3) : rendered;
-  return `the ${dollars} group dinner at ${analysis.merchant}`;
+  return `the ${formatDisplayCents(analysis.purchaseAmountCents)} group dinner at ${analysis.merchant}`;
 }
 
 function speakKey(key: string): string | null {

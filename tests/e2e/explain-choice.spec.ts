@@ -72,8 +72,7 @@ test("explain ranks the engine's plans without raw codes or overlap", async ({ p
     };
   });
   expect(placement).not.toBeNull();
-  expect(placement?.above ?? 0).toBeGreaterThan(24);
-  expect(placement?.below ?? 0).toBeGreaterThan(24);
+  expect(placement?.above ?? 99).toBeLessThan(16);
 
   await page.evaluate(() =>
     Promise.all(
