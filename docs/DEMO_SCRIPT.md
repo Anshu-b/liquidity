@@ -34,9 +34,9 @@ doesn’t.”
 $3,709”. The total stays unpublished while the engine is running.
 
 **Say:** “Same optimizer. Payroll is now November 7, so the old plan depended on cash that is not
-there. Savings funding goes from $1,519 to $3,709. Rent, utilities, and the statement stay covered.
-The $1,000 checking floor and the $2,000 savings floor still hold. Safe to spend on Alex stays the
-protected-lane figure, $291.”
+there. Watch the savings figure count from $1,519 to $3,709. Rent, utilities, and the statement stay
+covered. The $1,000 checking floor and the $2,000 savings floor still hold. Safe to spend on Alex
+stays the protected-lane figure, $291.”
 
 **Sponsor:** the number is TypeScript, not the model.
 

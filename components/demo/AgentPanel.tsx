@@ -3,7 +3,7 @@
  * CREAO chip and the safe-to-spend gap.
  * Pending is never styled as a completed run.
  */
-import { MoneyFigure } from "@/components/demo/MoneyFigure";
+import { CountUpMoney, ThinkingTrail } from "@/components/motion";
 import { panelClass, eyebrowClass } from "@/components/demo/chrome";
 import type { AutopilotModel } from "@/components/demo/view-model/types";
 import { Badge } from "@/components/ui";
@@ -24,7 +24,7 @@ export function AgentPanel({ autopilot }: { autopilot: AutopilotModel }) {
           <Badge tone="neutral">Not computed</Badge>
         </div>
         <div className="mt-3">
-          <MoneyFigure
+          <CountUpMoney
             amountCents={autopilot.safeToSpend.amount.amountCents}
             size="lg"
             label="Safe to spend"
@@ -42,6 +42,15 @@ export function AgentPanel({ autopilot }: { autopilot: AutopilotModel }) {
         </div>
         <h3 className="mt-2 text-sm font-semibold text-ink">{autopilot.creao.title}</h3>
         <p className="mt-2 text-sm leading-relaxed text-muted">{autopilot.creao.body}</p>
+        <ThinkingTrail
+          active={autopilot.creao.pending}
+          label="CREAO investigating"
+          steps={[
+            "The broken plan is on screen",
+            "No CREAO request was sent",
+            "Approval does not wait on this chip",
+          ]}
+        />
       </section>
     </div>
   );

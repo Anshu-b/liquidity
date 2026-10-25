@@ -221,7 +221,7 @@ export function useLiveDemo(options?: { initialPresenter?: boolean }) {
         return;
       }
       if (action.type === "ask") {
-        patchChrome({ askPromptId: action.promptId, section: "ask" });
+        patchChrome({ askPromptId: action.promptId, section: "ask", askBusy: true });
         void enqueue(() => askLive(action.promptId));
         return;
       }
@@ -882,6 +882,7 @@ export function useLiveDemo(options?: { initialPresenter?: boolean }) {
         ...state,
         chrome: {
           ...state.chrome,
+          askBusy: false,
           assistant: {
             promptId,
             provenance: answer.provenance === "live" ? "live" : "fixture",
@@ -899,6 +900,7 @@ export function useLiveDemo(options?: { initialPresenter?: boolean }) {
         ...state,
         chrome: {
           ...state.chrome,
+          askBusy: false,
           assistant: {
             promptId,
             provenance: "fixture",

@@ -7,6 +7,7 @@
 import { useState } from "react";
 import { Button } from "@/components/ui";
 import { PolicyConfirmation } from "@/components/demo/PolicyConfirmation";
+import { ThinkingTrail } from "@/components/motion";
 import { panelClass, eyebrowClass } from "@/components/demo/chrome";
 import type { DemoAction } from "@/components/demo/state/types";
 import type { AskModel } from "@/components/demo/view-model/types";
@@ -60,7 +61,17 @@ export function AskPanel({
         </ul>
       </div>
       <div className={`${panelClass} p-5`} aria-live="polite">
-        {ask.answerTitle ? (
+        {ask.thinking ? (
+          <ThinkingTrail
+            active
+            label="Claude is reading the plan"
+            steps={[
+              "Using the engine explanation facts",
+              "Waiting on the assistant route",
+              "The answer cannot approve or move money",
+            ]}
+          />
+        ) : ask.answerTitle ? (
           <>
             <p className={eyebrowClass}>Deterministic quotation</p>
             <h3 className="mt-2 text-xl font-semibold tracking-tight text-ink">

@@ -471,3 +471,12 @@ arithmetic is in `lib/finance/README.md`. No contract type was added.
     render as sentences from `components/demo/policyCopy.ts`. Ask’s explanation rewrite, the
     `/how-built` technical description, an owner review, and three continuous Playwright runs are
     outside this change. The Alpaca adapter (A3) is not built.
+
+78. **Motion is presentation and stays off the presenter click path.** Count-up, stagger, the replan
+    morph, the thinking trail, the live-provider pulse, the approval flash, and the blocked leg
+    shake live in `components/motion`. They do not change `optimizeFunding`, a policy, or a sale.
+    The first paint shows the engine figure. A later change counts for 680ms.
+    `prefers-reduced-motion` snaps to the final value and skips shake, stagger, and confetti.
+    Provider pills pulse only when provenance is live and the call is verified. Fixture pills stay
+    still. The nine presenter steps are unchanged. `docs/MOTION.md` lists each piece and where it is
+    used.

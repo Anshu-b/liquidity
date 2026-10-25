@@ -10,6 +10,7 @@
 import { useEffect, useState } from "react";
 import { Badge, Button } from "@/components/ui";
 import { HoldingRiskBadge } from "@/components/demo/HoldingRiskBadge";
+import { Shake, StaggerCard, StaggerGroup } from "@/components/motion";
 import { MoneyFigure } from "@/components/demo/MoneyFigure";
 import {
   humanizeEngineText,
@@ -237,29 +238,34 @@ export function LiquidationComparison({
               </p>
               <ul className="mt-2 space-y-2">
                 {current.holdings.map((holding) => (
-                  <li key={holding.holdingId} className="flex flex-wrap items-center gap-2 text-sm">
-                    <label className="inline-flex items-center gap-2">
-                      <input
-                        type="checkbox"
-                        checked={excludedIds.includes(holding.holdingId)}
-                        onChange={() =>
-                          setExcludedIds((currentIds) =>
-                            currentIds.includes(holding.holdingId)
-                              ? currentIds.filter((id) => id !== holding.holdingId)
-                              : [...currentIds, holding.holdingId],
-                          )
-                        }
+                  <li key={holding.holdingId} className="text-sm">
+                    <Shake
+                      active={Boolean(holding.excludedReason)}
+                      className="flex flex-wrap items-center gap-2 rounded-xl"
+                    >
+                      <label className="inline-flex items-center gap-2">
+                        <input
+                          type="checkbox"
+                          checked={excludedIds.includes(holding.holdingId)}
+                          onChange={() =>
+                            setExcludedIds((currentIds) =>
+                              currentIds.includes(holding.holdingId)
+                                ? currentIds.filter((id) => id !== holding.holdingId)
+                                : [...currentIds, holding.holdingId],
+                            )
+                          }
+                        />
+                        <span className="font-medium text-ink">{holding.symbol}</span>
+                      </label>
+                      <HoldingRiskBadge
+                        provenance={provenance}
+                        priceStatus={holding.priceStatus}
+                        volatility={holding.annualizedVolatility}
                       />
-                      <span className="font-medium text-ink">{holding.symbol}</span>
-                    </label>
-                    <HoldingRiskBadge
-                      provenance={provenance}
-                      priceStatus={holding.priceStatus}
-                      volatility={holding.annualizedVolatility}
-                    />
-                    {holding.excludedReason ? (
-                      <Badge tone="risk">{humanizeEngineText(holding.excludedReason)}</Badge>
-                    ) : null}
+                      {holding.excludedReason ? (
+                        <Badge tone="risk">{humanizeEngineText(holding.excludedReason)}</Badge>
+                      ) : null}
+                    </Shake>
                   </li>
                 ))}
               </ul>
@@ -289,52 +295,59 @@ export function LiquidationComparison({
               recommended, and nothing was traded.
             </p>
           ) : (
-            <div className="mt-4 grid gap-3 lg:grid-cols-3">
+            <StaggerGroup className="mt-4 grid gap-3 lg:grid-cols-3">
               {shown.map((candidate, index) => (
-                <article key={candidate.id} className="rounded-xl border border-line p-3">
-                  <div className="flex items-center justify-between gap-2">
-                    <p className={eyebrowClass}>
-                      {index === 0 ? "First under this objective" : "Alternative"}
-                    </p>
-                    <Badge tone={candidate.feasible ? "positive" : "risk"}>
-                      {candidate.feasible ? "Meets the net need" : "Does not fund"}
-                    </Badge>
-                  </div>
-                  <div className="mt-2">
-                    <MoneyFigure
-                      amountCents={candidate.estimatedNetProceedsCents}
-                      size="sm"
-                      label="Modeled net proceeds"
-                    />
-                  </div>
-                  <p className="mt-2 text-sm text-muted">
-                    {candidate.legs
-                      .map((leg) => `${leg.unitsToSell} ${leg.symbol} (${leg.lotId})`)
-                      .join("; ") || "No lot in this bundle."}
-                  </p>
-                  <p className="mt-2 text-sm text-muted">
-                    HHI {formatRatio(candidate.concentrationBefore)} →{" "}
-                    {formatRatio(candidate.concentrationAfter)}
-                  </p>
-                  {candidate.fundingShortfallCents > 0 ? (
-                    <p className="mt-2 text-sm text-copper">
-                      Shortfall {candidate.fundingShortfallCents} cents. This bundle does not fund
-                      the need.
-                    </p>
-                  ) : null}
-                  {candidate.hardConstraintViolations.map((code) => (
-                    <p key={code} className="mt-2 text-sm text-copper">
-                      {humanizeEngineText(code)}
-                    </p>
-                  ))}
-                  {candidate.softPolicyWarnings.map((code) => (
-                    <p key={code} className="mt-2 text-sm text-muted">
-                      {humanizeEngineText(code)}
-                    </p>
-                  ))}
-                </article>
+                <StaggerCard key={candidate.id}>
+                  <Shake
+                    active={!candidate.feasible || candidate.hardConstraintViolations.length > 0}
+                    className="h-full rounded-xl"
+                  >
+                    <article className="h-full rounded-xl border border-line p-3">
+                      <div className="flex items-center justify-between gap-2">
+                        <p className={eyebrowClass}>
+                          {index === 0 ? "First under this objective" : "Alternative"}
+                        </p>
+                        <Badge tone={candidate.feasible ? "positive" : "risk"}>
+                          {candidate.feasible ? "Meets the net need" : "Does not fund"}
+                        </Badge>
+                      </div>
+                      <div className="mt-2">
+                        <MoneyFigure
+                          amountCents={candidate.estimatedNetProceedsCents}
+                          size="sm"
+                          label="Modeled net proceeds"
+                        />
+                      </div>
+                      <p className="mt-2 text-sm text-muted">
+                        {candidate.legs
+                          .map((leg) => `${leg.unitsToSell} ${leg.symbol} (${leg.lotId})`)
+                          .join("; ") || "No lot in this bundle."}
+                      </p>
+                      <p className="mt-2 text-sm text-muted">
+                        HHI {formatRatio(candidate.concentrationBefore)} →{" "}
+                        {formatRatio(candidate.concentrationAfter)}
+                      </p>
+                      {candidate.fundingShortfallCents > 0 ? (
+                        <p className="mt-2 text-sm text-copper">
+                          Shortfall {candidate.fundingShortfallCents} cents. This bundle does not
+                          fund the need.
+                        </p>
+                      ) : null}
+                      {candidate.hardConstraintViolations.map((code) => (
+                        <p key={code} className="mt-2 text-sm text-copper">
+                          {humanizeEngineText(code)}
+                        </p>
+                      ))}
+                      {candidate.softPolicyWarnings.map((code) => (
+                        <p key={code} className="mt-2 text-sm text-muted">
+                          {humanizeEngineText(code)}
+                        </p>
+                      ))}
+                    </article>
+                  </Shake>
+                </StaggerCard>
               ))}
-            </div>
+            </StaggerGroup>
           )}
           {shown[0] ? <Breakdown candidate={shown[0]} /> : null}
           <div className="mt-4 grid gap-4 sm:grid-cols-2">
@@ -387,11 +400,53 @@ async function loadAnalyses(
   excludedIds: readonly string[],
   signal: AbortSignal,
 ): Promise<Partial<Record<ObjectiveId, AnalysisView>>> {
-  const workspace = await fetchWorkspace();
+  let workspace = await fetchWorkspace();
   if (signal.aborted) return {};
-  const due = [...workspace.body.obligations].sort((left, right) =>
-    left.dueDate < right.dueDate ? -1 : 1,
-  )[0]?.dueDate;
+  try {
+    return await fetchObjectives(
+      workspace.body.snapshotVersion,
+      workspace.body.obligations,
+      netCashNeedCents,
+      excludedIds,
+      signal,
+    );
+  } catch (error) {
+    if (signal.aborted || !(error instanceof Error) || !error.message.includes("session changed")) {
+      throw error;
+    }
+    workspace = await fetchWorkspace();
+    if (signal.aborted) return {};
+    return await fetchObjectives(
+      workspace.body.snapshotVersion,
+      workspace.body.obligations,
+      netCashNeedCents,
+      excludedIds,
+      signal,
+    );
+  }
+}
+
+/**
+ * One pass of the three objective requests.
+ *
+ * @param snapshotVersion - Counter sent as `expectedSnapshotVersion`.
+ * @param obligations - Session obligations. The earliest due date is the cash date.
+ * @param netCashNeedCents - Net cash the bundles must raise, in cents.
+ * @param excludedIds - Holding ids sent as never-sell filters.
+ * @param signal - Abort signal.
+ * @returns One analysis per objective.
+ * @throws Error when the date is missing, the route refuses, or provenance is unnamed.
+ * Side effects: three liquidation HTTP calls.
+ */
+async function fetchObjectives(
+  snapshotVersion: number,
+  obligations: readonly { dueDate: string }[],
+  netCashNeedCents: number,
+  excludedIds: readonly string[],
+  signal: AbortSignal,
+): Promise<Partial<Record<ObjectiveId, AnalysisView>>> {
+  const due = [...obligations].sort((left, right) => (left.dueDate < right.dueDate ? -1 : 1))[0]
+    ?.dueDate;
   if (!due) {
     throw new Error("No obligation date is available, so no sale was modeled.");
   }
@@ -406,7 +461,7 @@ async function loadAnalyses(
           netCashNeedCents,
           cashNeededOn: due,
           objective: item.id,
-          expectedSnapshotVersion: workspace.body.snapshotVersion,
+          expectedSnapshotVersion: snapshotVersion,
           restrictions,
         }),
         signal,

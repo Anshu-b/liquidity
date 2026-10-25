@@ -132,6 +132,8 @@ export interface LiveChrome {
   guardrailNotice?: string | null;
   /** `working` while a draft, save, or removal is in flight. Absent means idle. */
   guardrailPhase?: "idle" | "working" | "error";
+  /** True while Ask is waiting on the assistant route. */
+  askBusy?: boolean;
   /** Last assistant reply. Provenance is `fixture` or `live`. The answer is not a plan. */
   assistant: {
     promptId: string;

@@ -8,6 +8,7 @@ import { AgentPanel } from "@/components/demo/AgentPanel";
 import { CashForecast } from "@/components/demo/CashForecast";
 import { FundingStack } from "@/components/demo/FundingStack";
 import { MoneyFigure } from "@/components/demo/MoneyFigure";
+import { ApproveBurst, CountUpMoney, MorphFrame } from "@/components/motion";
 import { ObligationsPanel } from "@/components/demo/ObligationsPanel";
 import { PlanCard } from "@/components/demo/PlanCard";
 import { StrategyComparison } from "@/components/demo/StrategyComparison";
@@ -41,7 +42,7 @@ export function AutopilotSection({
       ) : null}
       {autopilot.banner ? (
         <div
-          className={`rounded-2xl border border-copper/40 bg-copper/10 px-4 py-4 ${autopilot.replanPulse ? "animate-pulse" : ""}`}
+          className="rounded-2xl border border-copper/40 bg-copper/10 px-4 py-4"
           role="status"
           aria-live="polite"
         >
@@ -50,7 +51,7 @@ export function AutopilotSection({
             {autopilot.banner.title}
           </h2>
           <p className="mt-2 max-w-3xl text-sm text-muted">{autopilot.banner.body}</p>
-          <div className="mt-4 flex flex-wrap items-end gap-6">
+          <MorphFrame className="mt-4 flex flex-wrap items-end gap-6">
             <div>
               <p className={eyebrowClass}>Before</p>
               <MoneyFigure
@@ -62,13 +63,14 @@ export function AutopilotSection({
             </div>
             <div>
               <p className={eyebrowClass}>After</p>
-              <MoneyFigure
+              <CountUpMoney
                 amountCents={autopilot.banner.after?.amountCents ?? null}
+                fromCents={autopilot.banner.before?.amountCents ?? null}
                 size="lg"
                 label="Funding after the delay"
               />
             </div>
-          </div>
+          </MorphFrame>
         </div>
       ) : null}
       <header>
@@ -86,7 +88,8 @@ export function AutopilotSection({
       <div className="grid gap-3 xl:grid-cols-[minmax(0,1.4fr)_minmax(18rem,0.8fr)]">
         <ObligationsPanel rows={autopilot.obligations} total={autopilot.obligationsTotal} />
         <div className="flex flex-col gap-3">
-          <section className={`${panelClass} p-4 sm:p-5`}>
+          <section className={`${panelClass} relative p-4 sm:p-5`}>
+            <ApproveBurst active={autopilot.recommendation.approved} />
             <p className={eyebrowClass}>Liquidity recommends</p>
             <h3 className="mt-2 text-lg font-semibold text-ink">
               {autopilot.recommendation.title}
