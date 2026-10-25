@@ -25,6 +25,31 @@ export const CLAIM_ANSWER =
 export const ADVICE_NOTE = "Educational, not financial advice.";
 
 /**
+ * Internal strings that are not facts on screen.
+ * The route names them above the plan so a model does not treat them as balances.
+ */
+export const PLAN_CHAT_REDACTIONS = [
+  "SCN-A",
+  "SCN-B",
+  "BJ's Wholesale Club",
+  "US_EQUITY:",
+  "existing-line",
+  "property-equity-not-spendable",
+  "POLICY_",
+  "never_sell",
+] as const;
+
+/**
+ * The withheld-code line that sits above PLAN.
+ *
+ * @returns One sentence listing `PLAN_CHAT_REDACTIONS`. It contains no balances.
+ * Side effects: none.
+ */
+export function planChatRedactionLine(): string {
+  return `Withheld codes, do not write any of these: ${PLAN_CHAT_REDACTIONS.join(", ")}.`;
+}
+
+/**
  * Rules that sit above the plan text.
  * The plan text itself is appended by the route. This string has no balances.
  */

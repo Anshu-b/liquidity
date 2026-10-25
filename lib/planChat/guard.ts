@@ -5,7 +5,12 @@
  * Dollar checks use the same citation rule as the explainer.
  */
 import { uncitedDollarTokens } from "@/lib/agents/explainer/dollars";
-import { CLAIM_ANSWER, SENSITIVE_REFUSAL, UNGROUNDED_ANSWER } from "@/lib/planChat/messages";
+import {
+  CLAIM_ANSWER,
+  PLAN_CHAT_REDACTIONS,
+  SENSITIVE_REFUSAL,
+  UNGROUNDED_ANSWER,
+} from "@/lib/planChat/messages";
 
 /** What the pre-filter decided about one question. */
 export type QuestionDecision = "allow" | "off_topic" | "sensitive";
@@ -141,6 +146,9 @@ export function reviewModelText(answer: string, planText: string): ModelReview {
   if (isSensitive(trimmed)) return { action: "sensitive", text: SENSITIVE_REFUSAL };
   if (claimsSettlement(trimmed)) return { action: "claim", text: CLAIM_ANSWER };
   if (uncitedDollarTokens(trimmed, [planText]).length > 0) {
+    return { action: "ungrounded", text: UNGROUNDED_ANSWER };
+  }
+  if (PLAN_CHAT_REDACTIONS.some((code) => trimmed.includes(code))) {
     return { action: "ungrounded", text: UNGROUNDED_ANSWER };
   }
   return { action: "show", text: clip(trimmed) };

@@ -1,6 +1,6 @@
 /**
  * @module
- * View model for Jordan Lee's Capital Studio.
+ * View model for Ishayu's Capital Studio. The seed id remains `jordan`.
  *
  * The browser renders this and does not import the finance engine. Amounts are
  * integer cents. A strategy with `funded: false` must not be drawn as if it
@@ -21,9 +21,14 @@ export interface StudioSource {
   sourceId: string;
   /** Holding symbol when the slice is a sale. Null for cash and the line. */
   symbol: string | null;
-  /** Plain name, such as "Checking" or "SCN-B". */
+  /** Plain name, such as "Checking" or "Tech stock, lot B (stock)". */
   label: string;
   kind: StudioSourceKind;
+  /**
+   * One sentence of context for a lone source, such as the rate and borrowing room.
+   * Null when this slice has nothing extra to say. The diagram shows it only for a single source.
+   */
+  context: string | null;
   /** Proposed amount in integer cents. */
   amountCents: number;
   /** `YYYY-MM-DD` settlement date from the action. */

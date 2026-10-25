@@ -10,6 +10,28 @@ async function hideDevIndicator(page: Page): Promise<void> {
   });
 }
 
+/** Visible studio copy. Attributes such as `data-symbol` are not included. */
+async function expectNoRawCodes(page: Page): Promise<void> {
+  const text = await page.getByTestId("capital-studio").innerText();
+  expect(text).not.toMatch(/SCN-/);
+}
+
+/** The checked card's title is the diagram's source labels. */
+async function expectRecommendedTitleMatchesLegs(page: Page): Promise<void> {
+  const title = (
+    await page
+      .locator("[role='radio'][aria-checked='true'] [data-testid='strategy-title']")
+      .innerText()
+  ).trim();
+  const labels = (await page.getByTestId("source-label").allInnerTexts()).map((label) =>
+    label.trim(),
+  );
+  expect(labels.length).toBeGreaterThan(0);
+  if (labels.length === 1) expect(title).toBe(labels[0]);
+  else for (const label of labels) expect(title).toContain(label);
+  expect(title).not.toMatch(/\bCash\b/);
+}
+
 test("strategy selection morphs the funding diagram", async ({ page }) => {
   test.setTimeout(60_000);
   await page.setViewportSize({ width: 1440, height: 900 });
@@ -19,13 +41,20 @@ test("strategy selection morphs the funding diagram", async ({ page }) => {
   await expect(page.getByRole("heading", { level: 1 })).toContainText("tuition");
   await expect(page.getByText("Ishayu").first()).toBeVisible();
   await expect(page.getByText("$1,873.97").first()).toBeVisible({ timeout: 30_000 });
-  await expect(page.getByTestId("goal-amount")).toHaveText("$40,000.00");
+  await expect(page.getByTestId("goal-amount")).toHaveText("$40,000");
   await expect(page.getByText("Proposed funding").first()).toBeVisible();
   await expect(page.getByText("Fictional demo").first()).toBeVisible();
+  await expectNoRawCodes(page);
+  await expectRecommendedTitleMatchesLegs(page);
+  await expect(page.getByTestId("source-context")).toHaveText("Borrowed at 9.5% · room $60,000");
 
-  await page.getByRole("radio", { name: /Cash and a stock lot/ }).click();
-  await expect(page.getByTestId("funding-diagram")).toContainText("$40,000.00");
+  await page.locator("[data-spec='cash-and-tax-lot-sale']").click();
+  await expect(page.getByTestId("funding-diagram")).toContainText("$40,000");
+  await expect(page.getByTestId("funding-diagram")).not.toContainText("$40,000.00");
   await expect(page.getByTestId("funding-diagram")).not.toContainText("Bitcoin");
+  await expect(
+    page.locator("[data-spec='cash-and-tax-lot-sale'] [data-testid='strategy-title']"),
+  ).toHaveText("Tech stock, lot B (stock)");
 
   await page.getByTestId("source-node").first().click();
   await expect(page.getByRole("dialog")).toContainText("Proposed, not executed");
@@ -33,8 +62,9 @@ test("strategy selection morphs the funding diagram", async ({ page }) => {
   await expect(page.getByRole("dialog")).toHaveCount(0);
 
   await page.getByTestId("reset-studio").click();
-  await expect(page.getByRole("radio", { name: /Securities line alone/ })).toBeChecked();
+  await expect(page.locator("[data-spec='existing-line']")).toHaveAttribute("aria-checked", "true");
   await expect(page.getByTestId("funding-diagram")).toContainText("Securities line");
+  await expectRecommendedTitleMatchesLegs(page);
 });
 
 const STUDIO_VIEWPORTS = [
@@ -55,9 +85,13 @@ test("header text stays apart and each flow meets its card and the goal", async 
     await expect(page.getByTestId("funding-path").first()).toBeAttached();
     await expect(page.getByText("Capital One Nessie")).toBeHidden();
     await expect(page.getByTestId("heloc-excluded")).toContainText(
-      "Not an existing facility—requires application",
+      "Home equity $400,000 · not used",
     );
-    await expect(page.getByTestId("safe-to-spend")).toContainText("$0.00");
+    await expect(page.getByTestId("heloc-excluded")).not.toContainText("Not an existing facility");
+    await expect(page.getByTestId("safe-to-spend")).toContainText("Cash above reserves:");
+    await expect(page.getByTestId("safe-to-spend")).toContainText("$0");
+    await expect(page.getByTestId("safe-to-spend")).not.toContainText(".00");
+    await expectNoRawCodes(page);
 
     const report = await page.evaluate(() => {
       function intersects(a: DOMRect, b: DOMRect): boolean {
@@ -161,22 +195,31 @@ test("locking a holding reruns the optimizer only when that holding is in the mi
   await scnb.focus();
   await page.keyboard.press("Enter");
   await expect(page.getByTestId("protect-message")).toContainText("not in the recommended mix");
+  await expect(page.getByTestId("protect-message")).toContainText("Tech stock, lot B (stock)");
   await expect(page.locator("[data-symbol='SCN-B']")).toHaveAttribute("aria-pressed", "true");
-  await expect(page.getByRole("radio", { name: /Securities line alone/ })).toBeChecked();
-  await expect(page.getByRole("radio", { name: /Cash and a stock lot/ })).toContainText(
-    "$4,840.00",
-  );
-  await expect(page.getByTestId("source-node").filter({ hasText: "Stock SCN-B" })).toHaveCount(0);
+  await expect(page.locator("[data-spec='existing-line']")).toHaveAttribute("aria-checked", "true");
+  await expect(page.locator("[data-spec='cash-and-tax-lot-sale']")).toContainText("$4,840.00");
+  await expect(
+    page.locator("[data-spec='cash-and-tax-lot-sale'] [data-testid='strategy-title']"),
+  ).toHaveText("Index fund, lot A (stock)");
+  await expect(
+    page.getByTestId("source-node").filter({ hasText: "Tech stock, lot B (stock)" }),
+  ).toHaveCount(0);
+  await expectNoRawCodes(page);
 
   await page.getByTestId("reset-studio").click();
   await expect(page.getByText("$1,873.97").first()).toBeVisible();
-  await page.getByRole("radio", { name: /Cash and a stock lot/ }).click();
+  await page.locator("[data-spec='cash-and-tax-lot-sale']").click();
   await page.locator("[data-symbol='SCN-A']").click();
   await expect(page.getByTestId("protect-message")).toContainText("not in the recommended mix");
+  await expect(page.getByTestId("protect-message")).toContainText("Index fund, lot A (stock)");
   await expect(page.getByTestId("protect-message")).toContainText("picture stays the same");
-  await expect(page.getByTestId("funding-diagram")).toContainText("$40,000.00");
-  await expect(page.getByTestId("source-node").filter({ hasText: "Stock SCN-B" })).toBeVisible();
+  await expect(page.getByTestId("funding-diagram")).toContainText("$40,000");
+  await expect(
+    page.getByTestId("source-node").filter({ hasText: "Tech stock, lot B (stock)" }),
+  ).toBeVisible();
   await expect(page.getByTestId("locked-out")).toHaveCount(0);
+  await expectNoRawCodes(page);
 });
 
 test("one click applies the 25% drop and shows the reranked mix", async ({ page }) => {
@@ -185,6 +228,10 @@ test("one click applies the 25% drop and shows the reranked mix", async ({ page 
   await page.goto("/demo?studio=ishayu");
   await expect(page.getByText("$1,873.97").first()).toBeVisible({ timeout: 30_000 });
   await expect(page.getByText("Jordan")).toHaveCount(0);
+  await expect(page.getByTestId("goal-amount")).toHaveText("$40,000");
+  await expect(page.getByTestId("source-context")).toHaveText("Borrowed at 9.5% · room $60,000");
+  await expectNoRawCodes(page);
+  await expectRecommendedTitleMatchesLegs(page);
   await hideDevIndicator(page);
   await page.screenshot({
     path: "/opt/cursor/artifacts/screenshots/ishayu-tuition-default.png",
@@ -195,20 +242,40 @@ test("one click applies the 25% drop and shows the reranked mix", async ({ page 
   await page.keyboard.press("Enter");
   await expect(toggle).toHaveText("Clear 25% drop");
   await expect(page.getByTestId("stress-banner")).toContainText("Reranked to the $0.00 mix");
-  await expect(page.getByTestId("stress-banner")).toContainText(
-    "Borrowing room $60,000.00 → $54,375.00",
+  await expect(page.getByTestId("stress-banner")).toContainText("Borrowing room $60,000 → $54,375");
+  await expect(page.locator("[data-spec='cash-and-tax-lot-sale']")).toHaveAttribute(
+    "aria-checked",
+    "true",
   );
-  await expect(page.getByRole("radio", { name: /Cash and a stock lot/ })).toBeChecked();
-  await expect(page.getByRole("radio", { name: /Cash and a stock lot/ })).toContainText("$0.00");
+  await expect(page.locator("[data-spec='cash-and-tax-lot-sale']")).toContainText("$0.00");
+  await expect(
+    page.locator("[data-spec='cash-and-tax-lot-sale'] [data-testid='strategy-title']"),
+  ).toHaveText("Tech stock, lot B (stock)");
   await expect(page.getByTestId("funding-diagram")).toHaveAttribute("data-funded", "true");
+  await expect(page.getByTestId("source-label")).toHaveText("Tech stock, lot B (stock)");
+  await expectNoRawCodes(page);
+  await expectRecommendedTitleMatchesLegs(page);
+  await expect
+    .poll(async () =>
+      toggle.evaluate((element) => {
+        const style = getComputedStyle(element);
+        return { background: style.backgroundColor, color: style.color };
+      }),
+    )
+    .toEqual({ background: "rgb(17, 45, 42)", color: "rgb(246, 247, 242)" });
   await hideDevIndicator(page);
   await page.screenshot({
     path: "/opt/cursor/artifacts/screenshots/ishayu-tuition-stress.png",
   });
   await page.locator("[data-symbol='SCN-B']").click();
   await expect(page.getByTestId("protect-message")).toContainText("$1,873.97");
-  await expect(page.getByRole("radio", { name: /Securities line alone/ })).toBeChecked();
-  await expect(page.getByTestId("source-node").filter({ hasText: "Stock SCN-B" })).toHaveCount(0);
+  await expect(page.getByTestId("protect-message")).toContainText("Tech stock, lot B (stock)");
+  await expect(page.locator("[data-spec='existing-line']")).toHaveAttribute("aria-checked", "true");
+  await expect(
+    page.getByTestId("source-node").filter({ hasText: "Tech stock, lot B (stock)" }),
+  ).toHaveCount(0);
+  await expectNoRawCodes(page);
+  await expectRecommendedTitleMatchesLegs(page);
   const span = await page.evaluate(() => {
     const path = document.querySelector("[data-testid='funding-path']");
     if (!(path instanceof SVGPathElement)) return 0;

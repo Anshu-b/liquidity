@@ -38,6 +38,8 @@ test("Jeronimo explain refuses off-topic and sensitive questions", async ({ page
   await page.getByTestId("find-plan").click();
   await expect(page.getByTestId("capital-flow")).toBeVisible();
   await page.getByTestId("stage-explain").click();
+  await expectCurrentCopy(page);
+  await expectClosedButtonClear(page);
   await askBoth(page);
 });
 
@@ -46,6 +48,10 @@ test("Ishayu studio refuses off-topic and sensitive questions", async ({ page })
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/demo?studio=ishayu");
   await expect(page.getByText("$1,873.97").first()).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByTestId("capital-studio")).toContainText("Index fund, lot A (stock)");
+  await expect(page.getByTestId("capital-studio")).toContainText("Tech stock, lot B (stock)");
+  await expectCurrentCopy(page);
+  await expectClosedButtonClear(page);
   await askBoth(page);
 });
 
@@ -59,8 +65,57 @@ test("custom sandbox refuses off-topic and sensitive questions", async ({ page }
     return;
   }
   await expect(sandbox).toBeVisible();
+  await expect(page.getByTestId("cost-breakdown")).toContainText("Cost of this plan");
+  await expectCurrentCopy(page);
+  await expectClosedButtonClear(page);
   await askBoth(page);
 });
+
+const STALE_COPY = ["BJ's Wholesale Club", "SCN-A", "SCN-B"];
+
+async function expectCurrentCopy(page: import("@playwright/test").Page): Promise<void> {
+  const text = await page.locator("body").innerText();
+  for (const stale of STALE_COPY) expect(text).not.toContain(stale);
+}
+
+/** The closed button must not cover Connect, a footer, or a card. */
+async function expectClosedButtonClear(page: import("@playwright/test").Page): Promise<void> {
+  const toggle = page.getByTestId("plan-chat-toggle");
+  await expect(toggle).toBeVisible();
+  await expect(toggle).toHaveAttribute("aria-expanded", "false");
+  const report = await page.evaluate(() => {
+    const button = document.querySelector("[data-testid=plan-chat-toggle]");
+    if (!(button instanceof HTMLElement)) return { overlaps: ["missing button"] };
+    const buttonBox = button.getBoundingClientRect();
+    const selectors = [
+      "[data-testid=connect-extension]",
+      "footer",
+      "[data-testid=results-bar]",
+      "[data-testid=goal-node]",
+      "[data-testid=strategy-option]",
+      "[data-testid=source-node]",
+      "[data-testid=explain-alternative]",
+      "[data-testid=cost-breakdown]",
+      "[data-testid=diagram-target]",
+      "[data-testid=flow-node]",
+      "[data-testid=safe-to-spend]",
+      "[data-testid=demo-mode-switch]",
+    ];
+    const overlaps: string[] = [];
+    for (const selector of selectors) {
+      for (const node of document.querySelectorAll(selector)) {
+        if (!(node instanceof HTMLElement) || button.contains(node)) continue;
+        const box = node.getBoundingClientRect();
+        if (box.width < 2 || box.height < 2) continue;
+        const x = Math.min(buttonBox.right, box.right) - Math.max(buttonBox.left, box.left);
+        const y = Math.min(buttonBox.bottom, box.bottom) - Math.max(buttonBox.top, box.top);
+        if (x > 1 && y > 1) overlaps.push(`${selector}: ${node.innerText.trim().slice(0, 60)}`);
+      }
+    }
+    return { overlaps };
+  });
+  expect(report.overlaps).toEqual([]);
+}
 
 async function askBoth(page: import("@playwright/test").Page): Promise<void> {
   await page.getByTestId("plan-chat-toggle").click();

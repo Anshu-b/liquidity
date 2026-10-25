@@ -15,6 +15,7 @@ import { jeronimoBaselineLine, linesFromJeronimo, linesFromStudio } from "@/lib/
 import { classifyQuestion, isSensitive, reviewModelText } from "@/lib/planChat/guard";
 import {
   PLAN_CHAT_INSTRUCTIONS,
+  planChatRedactionLine,
   SCOPE_REFUSAL,
   SENSITIVE_REFUSAL,
   UNAVAILABLE_ANSWER,
@@ -150,7 +151,7 @@ export async function handlePlanChat(request: Request, now = Date.now()): Promis
     }
     const planText = lines.join("\n");
     const completed = await completePlanChat({
-      system: `${PLAN_CHAT_INSTRUCTIONS}\n\nPLAN:\n${planText}`,
+      system: `${PLAN_CHAT_INSTRUCTIONS}\n\n${planChatRedactionLine()}\n\nPLAN:\n${planText}`,
       messages: modelMessages(history, parsed.data.question),
     });
     if (!completed.ok) return chatJson({ status: "unavailable", answer: UNAVAILABLE_ANSWER });

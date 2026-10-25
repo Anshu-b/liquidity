@@ -8,7 +8,7 @@ const STEPS = [
   {
     kicker: "Surfaces",
     title: "Web app and extension",
-    body: "Three pages. /demo is the party story, and Ishayu opens Capital Studio. The extension pairs with a one-time code, then asks what a purchase would do.",
+    body: "Jeronimo's /demo is a group dinner for about ten at BJ's Restaurant & Brewhouse. Ishayu's Capital Studio is /demo?studio=ishayu: $40,000 of international tuition, borrowing against an asset. Your situation is a sandbox a judge can edit. The extension pairs with a one-time code, then asks what a purchase would do.",
   },
   {
     kicker: "Server",
@@ -23,15 +23,22 @@ const STEPS = [
   {
     kicker: "Record",
     title: "Convex",
-    body: "Sessions, stored plans, the audit, and pairing hashes. The party story does not write them. Without a deployment URL, the same functions run in memory.",
+    body: "Sessions, stored plans, the audit, and pairing hashes. The dinner story does not write them. Without a deployment URL, the same functions run in memory.",
   },
 ] as const;
 
 const ROUTES = [
-  ["POST /api/jeronimo/analyze", "The /demo party story. Read-only, on the server fixture."],
+  [
+    "POST /api/jeronimo/analyze",
+    "Jeronimo's group dinner at BJ's Restaurant & Brewhouse. Read-only, on the server fixture.",
+  ],
   [
     "POST /api/capital-studio",
-    "Ishayu, at /demo?persona=ishayu. /demo?persona=jordan is the same screen. Returns the picture. It does not store a plan.",
+    "Ishayu, at /demo?studio=ishayu. $40,000 of international tuition, borrowing against an asset. Returns the picture. It does not store a plan.",
+  ],
+  [
+    "POST /api/custom/analyze",
+    "Your situation, at /demo?studio=custom. A judge edits the books. The engine prices that picture and does not store a plan.",
   ],
   ["POST /api/purchase-impact", "The extension, after a pairing code. Read-only."],
   ["POST /api/plan", "Still runs the engine and storePlan for a session. /demo does not call it."],
@@ -81,10 +88,10 @@ export function ArchitectureSection() {
           How a decision is made
         </h2>
         <p data-check-overlap="" className="mt-4 max-w-3xl text-base leading-relaxed text-muted">
-          The browser never prices a plan. Jeronimo and Capital Studio call{" "}
-          <code className="font-mono text-[0.95em] text-ink">optimizeFunding</code> and render what
-          comes back. They do not store a plan. Claude and CREAO are separate routes. They can
-          explain or propose. They cannot approve, and they cannot invent a cent.
+          The browser never prices a plan. Jeronimo, Ishayu&apos;s Capital Studio, and Your
+          situation call <code className="font-mono text-[0.95em] text-ink">optimizeFunding</code>{" "}
+          and render what comes back. They do not store a plan. Claude and CREAO are separate
+          routes. They can explain or propose. They cannot approve, and they cannot invent a cent.
         </p>
       </Reveal>
 

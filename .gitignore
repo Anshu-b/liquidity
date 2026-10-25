@@ -3,8 +3,11 @@ node_modules/
 .pnpm-store/
 .next/
 out/
-dist/
+/dist/
 coverage/
+# Unpacked extension bundle. The committed archive is the exception.
+extension/dist/**
+!extension/dist/liquidity-extension.zip
 *.tsbuildinfo
 
 # Logs and local tool caches

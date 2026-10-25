@@ -150,8 +150,8 @@ not show tax lots, card-then-fund timing, or a protected holding. There is no si
 
 One screen. Jeronimo. No section tabs.
 
-1. Problem, 0–15s. "Jeronimo has $18,500 invested. So why can't he comfortably pay for a $2,400
-   party?" One control: "Find the smartest way to pay."
+1. Problem, 0–15s. "Jeronimo has $18,500 invested. So why can't he comfortably cover a $2,400 group
+   dinner?" One control: "Find the smartest way to pay."
 2. Analysis, 15–40s. Flows draw only after `FundingAnalysis` returns. Card checkout does not leave
    checking. Debit is rejected. NVDA is locked. DROP + ORCH costs less than PEAK. Cash-only is
    infeasible.
@@ -214,7 +214,7 @@ Fixture: `lib/demo/jeronimo/fixture.ts`. As-of 2026-10-24. Fictional.
 | Card      | limit $5,000, current $900, statement $380 due 2026-11-18, close 2026-10-28, APR 0.2499, grace on, not a funding source |
 | Bills     | rent $900 on 2026-11-03, phone $55 on 2026-11-10                                                                        |
 | Paycheck  | $1,200 on 2026-11-13, unverified                                                                                        |
-| Purchase  | BJ's Wholesale Club, $2,400, 2026-10-26                                                                                 |
+| Purchase  | BJ's Restaurant & Brewhouse, group dinner for about 10, $2,400, 2026-10-26                                              |
 
 No securities line. Cash above the floors is $750. Borrowing candidates are absent because none are
 approved.

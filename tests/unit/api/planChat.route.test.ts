@@ -8,7 +8,14 @@ import { resetPlanChatWindow } from "@/app/api/_lib/planChat";
 import { setCustomPlanSource } from "@/lib/planChat/customBridge";
 import { linesFromJeronimo, linesFromStudio } from "@/lib/planChat/dossier";
 import { isSensitive } from "@/lib/planChat/guard";
-import { SENSITIVE_REFUSAL, SCOPE_REFUSAL, UNAVAILABLE_ANSWER } from "@/lib/planChat/messages";
+import {
+  PLAN_CHAT_REDACTIONS,
+  planChatRedactionLine,
+  SENSITIVE_REFUSAL,
+  SCOPE_REFUSAL,
+  UNAVAILABLE_ANSWER,
+  UNGROUNDED_ANSWER,
+} from "@/lib/planChat/messages";
 import { analyzeCapitalStudio } from "@/lib/demo/capitalStudio/analyze";
 import { runJeronimoShellAnalysis } from "@/app/api/_lib/analyzeFunding";
 
@@ -54,8 +61,11 @@ describe("plan dossiers", () => {
     const report = runJeronimoShellAnalysis({}, "dossier");
     const text = linesFromJeronimo(report.analysis, 0).join("\n");
     expect(text).toContain("NVIDIA");
-    expect(text).toContain("Checking shown: $450.00.");
-    expect(text).toContain("fees: $0.00");
+    expect(text).toContain("BJ's Restaurant & Brewhouse");
+    expect(text).toContain("Checking shown: $450.");
+    expect(text).toContain("fees: $0.");
+    expect(text).not.toContain("BJ's Wholesale Club");
+    expect(text).not.toMatch(/\$[0-9,]+\.00/);
     expect(text.split("\n").every((line) => !isSensitive(line))).toBe(true);
   });
 
@@ -66,7 +76,12 @@ describe("plan dossiers", () => {
     const text = linesFromStudio(result.studio).join("\n");
     expect(text).toContain("$1,873.97");
     expect(text).toContain("Checking:");
+    expect(text).toContain("Index fund, lot A (stock)");
+    expect(text).toContain("Tech stock, lot B (stock)");
     expect(text).not.toContain("existing-line");
+    expect(text).not.toContain("SCN-A");
+    expect(text).not.toContain("SCN-B");
+    expect(text).not.toMatch(/\$[0-9,]+\.00/);
     expect(text.split("\n").every((line) => !isSensitive(line))).toBe(true);
   });
 });
@@ -206,9 +221,21 @@ describe("POST /api/plan-chat", () => {
     expect(calls).toHaveLength(1);
     expect(calls[0]?.url).toBe("https://api.anthropic.com/v1/messages");
     const sent = JSON.parse(calls[0]?.body ?? "{}") as { system?: string };
-    expect(sent.system).toContain("$1,873.97");
-    expect(sent.system).not.toContain("$9,999");
-    expect(sent.system).not.toContain("sk-ant");
+    const system = sent.system ?? "";
+    const plan = system.split("PLAN:\n")[1] ?? "";
+    expect(system).toContain(planChatRedactionLine());
+    for (const code of PLAN_CHAT_REDACTIONS) expect(system).toContain(code);
+    expect(plan).toContain("$1,873.97");
+    expect(plan).toContain("$40,000");
+    expect(plan).toContain("Index fund, lot A (stock)");
+    expect(plan).toContain("Tech stock, lot B (stock)");
+    expect(plan).not.toContain("SCN-A");
+    expect(plan).not.toContain("SCN-B");
+    expect(plan).not.toContain("BJ's Wholesale Club");
+    expect(plan).not.toContain("existing-line");
+    expect(plan).not.toMatch(/\$[0-9,]+\.00/);
+    expect(system).not.toContain("$9,999");
+    expect(system).not.toContain("sk-ant");
   });
 
   it("redacts a model reply that looks like an account number", async () => {
@@ -229,6 +256,23 @@ describe("POST /api/plan-chat", () => {
     const body = await response.json();
     expect(body).toMatchObject({ status: "refused_sensitive", answer: SENSITIVE_REFUSAL });
     expect(JSON.stringify(body)).not.toContain("123456789012");
+  });
+
+  it("drops a model reply that repeats a withheld code", async () => {
+    vi.stubEnv("ANTHROPIC_API_KEY", "sk-ant-test");
+    vi.stubEnv("LIQUIDITY_PROVIDER_MODE", "live");
+    vi.stubGlobal("fetch", async () => {
+      calls.push({ url: "https://api.anthropic.com/v1/messages", body: "" });
+      return new Response(
+        JSON.stringify({ content: [{ type: "text", text: "Sell SCN-A instead." }] }),
+        { status: 200 },
+      );
+    });
+    const response = await POST(request({ screen: "ishayu", question: "What fees are included?" }));
+    await expect(response.json()).resolves.toEqual({
+      status: "answered",
+      answer: UNGROUNDED_ANSWER,
+    });
   });
 
   it("replaces an invented dollar with the missing-plan sentence", async () => {

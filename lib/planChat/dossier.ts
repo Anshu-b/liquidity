@@ -17,6 +17,10 @@ export interface CustomPlanFacts {
   headline: string;
   recommendation: string;
   purchaseCents: number;
+  /** Diagram target. This is the bill, not the plan's total cost. */
+  targetLabel: string;
+  targetCents: number;
+  dueLines: { label: string; cents: number }[];
   netWorthCents: number;
   shortfallCents: number | null;
   addedCosts: { label: string; cents: number }[];
@@ -27,7 +31,7 @@ export interface CustomPlanFacts {
   mixLabel: string;
   disclaimer: string;
   feasible: boolean;
-  flows: { label: string; amountCents: number; date: string }[];
+  flows: { label: string; amountCents: number; date: string; note: string }[];
   checkingCents: number | null;
   savingsCents: number | null;
 }
@@ -44,7 +48,7 @@ export function linesFromJeronimo(analysis: FundingAnalysis, shockDecimal: numbe
   const model = explainChoice(analysis);
   const names = new Map(model.alternatives.map((row) => [row.id, row.name]));
   const lines = [
-    "Persona: Jeronimo. Fictional party purchase. This is a model. Nothing is approved, funded, or executed.",
+    "Persona: Jeronimo. Fictional group dinner. This is a model. Nothing is approved, funded, or executed.",
     `Purchase: ${money(analysis.purchaseAmountCents)} at ${analysis.merchant}.`,
     model.verdict,
   ];
@@ -87,7 +91,7 @@ export function linesFromJeronimo(analysis: FundingAnalysis, shockDecimal: numbe
       lines.push(`${name} modeled cost: ${money(candidate.costs.totalCents)}.`);
     }
   }
-  return lines;
+  return finish(lines);
 }
 
 /**
@@ -98,7 +102,11 @@ export function linesFromJeronimo(analysis: FundingAnalysis, shockDecimal: numbe
  * Side effects: none.
  */
 export function jeronimoBaselineLine(analysis: FundingAnalysis): string {
-  return `Without the price drop, the screen would say: ${explainChoice(analysis).verdict}`;
+  return (
+    finish([
+      `Without the price drop, the screen would say: ${explainChoice(analysis).verdict}`,
+    ])[0] ?? ""
+  );
 }
 
 /**
@@ -147,7 +155,7 @@ export function linesFromStudio(studio: StudioView): string[] {
     lines.push(`Set aside, ${row.label}: ${plain(row.reason)}`);
   }
   lines.push(plain(studio.borrowingNote));
-  return lines;
+  return finish(lines);
 }
 
 /**
@@ -162,7 +170,9 @@ export function linesFromCustom(facts: CustomPlanFacts): string[] {
     `Persona: ${facts.personaName}. Scenario date ${facts.asOfLabel}.`,
     facts.headline,
     facts.recommendation,
-    `Amount due: ${whole(facts.purchaseCents)}.`,
+    `Diagram target, ${facts.targetLabel}: ${whole(facts.targetCents)}.`,
+    "Cost of this plan:",
+    ...facts.dueLines.map((line) => `${line.label}: ${whole(line.cents)}.`),
     `Net worth shown: ${whole(facts.netWorthCents)}.`,
     facts.checkingCents === null
       ? "Checking was not provided."
@@ -170,9 +180,7 @@ export function linesFromCustom(facts: CustomPlanFacts): string[] {
     facts.savingsCents === null
       ? "Savings was not provided."
       : `Savings shown: ${whole(facts.savingsCents)}.`,
-    facts.feasible
-      ? "The model covers the amount due."
-      : "The model does not cover the amount due.",
+    facts.feasible ? "The model covers the bill." : "The model does not cover the bill.",
     facts.shortfallCents === null
       ? "No shortfall was published."
       : `Shortfall: ${whole(facts.shortfallCents)}.`,
@@ -188,16 +196,37 @@ export function linesFromCustom(facts: CustomPlanFacts): string[] {
   if (facts.addedCosts.length === 0) lines.push("No fee, tax, or interest line was published.");
   for (const cost of facts.addedCosts) lines.push(`${cost.label}: ${whole(cost.cents)}.`);
   for (const flow of facts.flows) {
-    lines.push(`${flow.label} on ${flow.date}: ${whole(flow.amountCents)}.`);
+    lines.push(`${flow.label} on ${flow.date}, ${flow.note}: ${whole(flow.amountCents)}.`);
   }
   for (const alternative of facts.alternatives) {
     lines.push(`Set aside, ${alternative.title}: ${alternative.reason}`);
   }
-  return lines;
+  return finish(lines);
 }
 
 function money(amount: number): string {
-  return formatUsd(cents(amount));
+  return formatUsd(cents(amount)).replace(/\.00$/, "");
+}
+
+/** Drops trailing `.00`, old merchant copy, and instrument codes. */
+function scrub(text: string): string {
+  return text
+    .replaceAll("BJ's Wholesale Club", "BJ's Restaurant & Brewhouse")
+    .replaceAll("SCN-A", "Index fund, lot A (stock)")
+    .replaceAll("SCN-B", "Tech stock, lot B (stock)")
+    .replace(/US_EQUITY:NVDA/g, "NVIDIA")
+    .replace(/US_EQUITY:[A-Z0-9.-]+/g, "a holding")
+    .replace(/\bexisting-line\b/g, "securities line")
+    .replace(/\bproperty-equity-not-spendable\b/g, "")
+    .replace(/\bPOLICY_[A-Z0-9_]+\b/g, "")
+    .replace(/\bnever_sell\b/g, "protected")
+    .replace(/\$([0-9,]+)\.00\b/g, "$$$1")
+    .replace(/[ \t]{2,}/g, " ")
+    .trim();
+}
+
+function finish(lines: string[]): string[] {
+  return lines.map((line) => scrub(line)).filter((line) => line.length > 0);
 }
 
 /** Turns a raw cent phrase into dollars and drops a trailing engine code. */
