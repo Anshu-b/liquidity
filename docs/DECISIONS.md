@@ -940,7 +940,7 @@ arithmetic is in `lib/finance/README.md`. No contract type was added.
      close, and Alex's card with no `statementCloseDate`, still use the previous rule. The $1,519
      and $3,709 identities do not move.
 
-124. **Funding analysis is a read-only view of the same draft.** `buildFundingAnalysis` and
+126. **Funding analysis is a read-only view of the same draft.** `buildFundingAnalysis` and
      `analyzeFunding` in `lib/finance/fundingAnalysis.ts` rank `optimizeFunding` on the books
      `scenarioOptimizeInputs` already built for `evaluateScenarioImpact`. They do not price a second
      tax and they do not store a plan. `POST /api/analyze` loads the Jeronimo fixture on the server.
