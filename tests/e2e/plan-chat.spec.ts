@@ -109,7 +109,7 @@ async function expectClosedButtonClear(page: import("@playwright/test").Page): P
         if (box.width < 2 || box.height < 2) continue;
         const x = Math.min(buttonBox.right, box.right) - Math.max(buttonBox.left, box.left);
         const y = Math.min(buttonBox.bottom, box.bottom) - Math.max(buttonBox.top, box.top);
-        if (x > 1 && y > 1) overlaps.push(`${selector}: ${node.innerText.trim().slice(0, 60)}`);
+        if (x > 0 && y > 0) overlaps.push(`${selector}: ${node.innerText.trim().slice(0, 60)}`);
       }
     }
     return { overlaps };
