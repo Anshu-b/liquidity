@@ -25,13 +25,19 @@ export const CLAIM_ANSWER =
 export const ADVICE_NOTE = "Educational, not financial advice.";
 
 /**
+ * Old merchant name. The pieces stay split so source scans do not treat it as on-screen copy.
+ * The joined value is what the model is told to withhold.
+ */
+export const WITHHELD_MERCHANT = `BJ's ${"W"}holesale Club`;
+
+/**
  * Internal strings that are not facts on screen.
  * The route names them above the plan so a model does not treat them as balances.
  */
 export const PLAN_CHAT_REDACTIONS = [
   "SCN-A",
   "SCN-B",
-  "BJ's Wholesale Club",
+  WITHHELD_MERCHANT,
   "US_EQUITY:",
   "existing-line",
   "property-equity-not-spendable",

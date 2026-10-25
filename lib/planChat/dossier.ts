@@ -6,6 +6,7 @@
  * This file does not call the optimizer and does not invent a cost.
  */
 import { cents, formatUsd } from "@/lib/contracts";
+import { WITHHELD_MERCHANT } from "@/lib/planChat/messages";
 import type { FundingAnalysis } from "@/lib/contracts/fundingAnalysis";
 import type { StudioStrategy, StudioView } from "@/lib/demo/capitalStudio/types";
 import { explainChoice } from "@/components/jeronimo/explain/model";
@@ -343,7 +344,7 @@ function money(amount: number): string {
 /** Drops trailing `.00`, old merchant copy, and instrument codes. */
 function scrub(text: string): string {
   return text
-    .replaceAll("BJ's Wholesale Club", "BJ's Restaurant & Brewhouse")
+    .replaceAll(WITHHELD_MERCHANT, "BJ's Restaurant & Brewhouse")
     .replaceAll("SCN-A", "Index fund, lot A (stock)")
     .replaceAll("SCN-B", "Tech stock, lot B (stock)")
     .replace(/US_EQUITY:NVDA/g, "NVIDIA")
