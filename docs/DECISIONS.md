@@ -939,3 +939,10 @@ arithmetic is in `lib/finance/README.md`. No contract type was added.
      funding line is one path measured from the source card's right edge to the goal card's left
      edge. Stroke width is linear in the slice's share of the goal, from 2 to 8 CSS pixels. The draw
      uses the path length, and the finished stroke is continuous.
+
+126. **Protect this investment is a main-screen lock, one symbol at a time.** The buttons call
+     `POST /api/capital-studio` with that symbol. The policy is not stored. If the symbol is in the
+     mix on screen, the pin clears and the diagram follows the new recommendation. Locking SCN-B
+     does that: the new recommendation is $910.71 and SCN-B is no longer a source. If the symbol is
+     not in the mix on screen, the pin stays. Locking SCN-A leaves that picture and the $170
+     recommendation in place, and the screen says so. Reset clears the lock.

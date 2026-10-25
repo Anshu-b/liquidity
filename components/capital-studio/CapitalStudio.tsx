@@ -44,9 +44,13 @@ export function CapitalStudio({
   scenario?: { personaId: DemoPersonaId; snapshotVersion: number } | null;
 }) {
   const [localStress, setLocalStress] = useState(false);
+  const [lockedSymbol, setLockedSymbol] = useState<string | null>(null);
+  /** True when the mix on screen included the symbol at the moment it was locked. */
+  const [lockedWasInView, setLockedWasInView] = useState(false);
   const stressOn = onToggleStress ? stressActive : localStress;
   const { studio, pending, error } = useCapitalStudio({
     marketShockPct: stressOn ? -25 : 0,
+    protectedSymbols: lockedSymbol ? [lockedSymbol] : [],
   });
   const [pinnedSpec, setPinnedSpec] = useState<string | null>(null);
   const [sourceId, setSourceId] = useState<string | null>(null);
@@ -84,12 +88,30 @@ export function CapitalStudio({
     else setLocalStress((value) => !value);
   }
 
+  function toggleLock(symbol: string) {
+    const turningOff = lockedSymbol === symbol;
+    const inView = selected?.sources.some((row) => row.symbol === symbol) ?? false;
+    setLockedWasInView(!turningOff && inView);
+    setLockedSymbol(turningOff ? null : symbol);
+    setSourceId(null);
+    if (!turningOff && inView) setPinnedSpec(null);
+  }
+
   function reset() {
     setPinnedSpec(null);
     setSourceId(null);
     setDetailsOpen(false);
+    setLockedSymbol(null);
+    setLockedWasInView(false);
     if (stressOn) toggleStress();
   }
+
+  const lockedHolding = studio?.holdings.find((holding) => holding.symbol === lockedSymbol) ?? null;
+  const lockedStillSold = selected?.sources.some((row) => row.symbol === lockedSymbol) ?? false;
+  const lockedNote =
+    lockedHolding && lockedWasInView && !lockedStillSold
+      ? `${lockedHolding.label} is locked. It is not sold in this proposal.`
+      : null;
 
   return (
     <section
@@ -185,8 +207,11 @@ export function CapitalStudio({
         </p>
       ) : null}
       {studio?.protection.message ? (
-        <p className="px-6 pt-2 text-sm text-ink" role="status">
+        <p className="px-6 pt-2 text-sm text-ink" role="status" data-testid="protect-message">
           {studio.protection.message}
+          {lockedSymbol && !lockedWasInView && pinnedSpec
+            ? " The mix on screen did not include it, so that picture stays the same."
+            : ""}
         </p>
       ) : null}
 
@@ -197,6 +222,7 @@ export function CapitalStudio({
             goalCents={studio?.goalCents ?? 0}
             onSelectSource={setSourceId}
             proposalNote={studio?.proposedNote ?? null}
+            lockedNote={lockedNote}
           />
         ) : (
           <p className="text-base text-muted" role="status">
@@ -217,6 +243,34 @@ export function CapitalStudio({
           />
         </div>
       ) : null}
+
+      <div
+        className="mt-2 flex flex-wrap items-center gap-2 px-6"
+        role="group"
+        aria-label="Protect this investment"
+        data-testid="protect-controls"
+      >
+        <p className="text-sm font-medium text-ink">Protect this investment</p>
+        {(studio?.holdings ?? []).map((holding) => {
+          const locked = lockedSymbol === holding.symbol;
+          return (
+            <button
+              key={holding.symbol}
+              type="button"
+              aria-pressed={locked}
+              data-testid="protect-holding"
+              data-symbol={holding.symbol}
+              onClick={() => toggleLock(holding.symbol)}
+              className={`rounded-full border px-3 py-1.5 text-sm font-medium focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-forest ${
+                locked ? "border-ink bg-ink text-canvas" : "border-line bg-surface text-ink"
+              }`}
+            >
+              {locked ? "Locked · " : ""}
+              {holding.label}
+            </button>
+          );
+        })}
+      </div>
 
       <footer className="flex items-center justify-between gap-3 px-6 py-3">
         <p className="text-sm text-muted">

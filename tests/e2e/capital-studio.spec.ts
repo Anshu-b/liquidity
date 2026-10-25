@@ -137,3 +137,31 @@ test("header text stays apart and each flow meets its card and the goal", async 
     expect(report.paths).toBeGreaterThan(0);
   }
 });
+
+test("locking a holding reruns the optimizer only when that holding is in the mix", async ({
+  page,
+}) => {
+  test.setTimeout(60_000);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/demo?studio=jordan");
+  await expect(page.getByText("$170.00").first()).toBeVisible({ timeout: 30_000 });
+
+  const scnb = page.locator("[data-symbol='SCN-B']");
+  await scnb.focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByTestId("protect-message")).toContainText("$910.71");
+  await expect(page.locator("[data-symbol='SCN-B']")).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByTestId("source-node").filter({ hasText: "Stock SCN-A" })).toBeVisible();
+  await expect(page.getByTestId("source-node").filter({ hasText: "Stock SCN-B" })).toHaveCount(0);
+  await expect(page.getByTestId("locked-out")).toContainText("Stock SCN-B is locked");
+
+  await page.getByTestId("reset-studio").click();
+  await expect(page.getByText("$170.00").first()).toBeVisible();
+  await page.getByRole("radio", { name: /Cash and a stock lot/ }).click();
+  await page.locator("[data-symbol='SCN-A']").click();
+  await expect(page.getByTestId("protect-message")).toContainText("not in the recommended mix");
+  await expect(page.getByTestId("protect-message")).toContainText("picture stays the same");
+  await expect(page.getByTestId("funding-diagram")).toContainText("$35,000.00");
+  await expect(page.getByTestId("source-node").filter({ hasText: "Stock SCN-B" })).toBeVisible();
+  await expect(page.getByTestId("locked-out")).toHaveCount(0);
+});
