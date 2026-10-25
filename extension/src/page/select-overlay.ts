@@ -15,7 +15,7 @@ export interface PriceSelectHandle {
  *
  * @param targets - Elements from {@link collectPriceTargets}.
  * @param element - The node under the pointer. Form controls are not targets.
- * @returns The price element, or null when the click missed every highlight.
+ * @returns The nearest highlighted container, or null when the click missed every highlight.
  * Side effects: none.
  */
 export function priceTargetAt(
@@ -23,7 +23,9 @@ export function priceTargetAt(
   element: Element | null,
 ): Element | null {
   if (!element) return null;
-  return targets.find((target) => target === element || target.contains(element)) ?? null;
+  const hits = targets.filter((target) => target === element || target.contains(element));
+  if (hits.length === 0) return null;
+  return hits.reduce((nearest, target) => (nearest.contains(target) ? target : nearest));
 }
 
 /**

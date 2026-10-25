@@ -190,24 +190,55 @@ describe("purchase extraction", () => {
     expect(JSON.stringify(outcome)).not.toContain("4242424242424242");
   });
 
-  it("reads a Best Buy-like split customer price", () => {
-    const outcome = extractPurchase(load("bestbuy-like.html"), PAGE, NOW);
+  it("reads a Best Buy-like split customer price and ignores financing, ranges, and was prices", () => {
+    const page = "https://www.bestbuy.com/site/bose-quietcomfort-ultra-headphones/123?skuId=1";
+    const document = load("bestbuy-like.html");
+    const outcome = extractPurchase(document, page, NOW);
     expect(outcome.draft).toMatchObject({
-      title: "Studio headphones",
-      amountCents: 19_999,
+      merchant: "bestbuy.com",
+      siteOrigin: "https://www.bestbuy.com",
+      title: "Bose QuietComfort Ultra Headphones (2nd Gen)",
+      amountCents: 44_900,
       currency: "USD",
     });
-    expect(outcome.draft?.amountCents).not.toBe(1_999_900);
-    expect(outcome.draft?.amountCents).not.toBe(5_000);
+    expect(outcome.draft?.amountCents).not.toBe(4_490_000);
+    expect(outcome.draft?.amountCents).not.toBe(3_742);
+    expect(outcome.draft?.amountCents).not.toBe(10_999);
+    expect(outcome.draft?.amountCents).not.toBe(33_399);
+    expect(outcome.draft?.amountCents).not.toBe(47_999);
     expect(outcome.warnings.join(" ")).not.toMatch(/more than one price/i);
     expect(JSON.stringify(outcome)).not.toContain("1 Test Street");
-    const block = load("bestbuy-like.html").querySelector(".priceView-customer-price");
-    expect(block).not.toBeNull();
-    if (!block) return;
-    expect(extractFromElement(block, PAGE, NOW).draft).toMatchObject({
-      amountCents: 19_999,
+    const cents = document.querySelector(".priceView-hero-price span[aria-hidden='true'] span");
+    expect(cents).not.toBeNull();
+    if (!cents) return;
+    expect(extractFromElement(cents, page, NOW).draft).toMatchObject({
+      amountCents: 44_900,
       extractionMethod: "user_selected",
     });
+  });
+
+  it("still reads the earlier Best Buy split of dollars and two-digit cents", () => {
+    const html = `<div class="priceView-hero-price priceView-customer-price">
+      <span aria-hidden="true">$</span>
+      <span aria-hidden="true">199</span>
+      <span class="priceView-hero-price-cents" aria-hidden="true">99</span>
+    </div>
+    <p>or $16.67/mo</p>`;
+    const document = new JSDOM(html, { url: PAGE }).window.document;
+    const outcome = extractPurchase(document, PAGE, NOW);
+    expect(outcome.draft?.amountCents).toBe(19_999);
+    expect(outcome.draft?.amountCents).not.toBe(1_999_900);
+  });
+
+  it("prefills merchant and title when a Best Buy-like price cannot be grounded", () => {
+    const page = "https://www.bestbuy.com/site/bose-quietcomfort-ultra-headphones/123";
+    const document = load("bestbuy-like.html");
+    document.querySelector("[data-testid='customer-price']")?.remove();
+    const outcome = extractPurchase(document, page, NOW);
+    expect(outcome.draft).toBeNull();
+    expect(outcome.merchantHint).toBe("bestbuy.com");
+    expect(outcome.titleHint).toBe("Bose QuietComfort Ultra Headphones (2nd Gen) - Black");
+    expect(outcome.titleHint).not.toMatch(/Best Buy/);
   });
 
   it("does not read element values in the extractor sources", () => {

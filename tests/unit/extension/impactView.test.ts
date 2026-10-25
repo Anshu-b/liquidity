@@ -3,7 +3,11 @@
  */
 import { describe, expect, it } from "vitest";
 import { purchaseDraftSchema, purchaseImpactResultSchema } from "@/lib/contracts";
-import { presentReason, viewPurchaseImpact } from "../../../extension/src/popup/impactView";
+import {
+  describeFunding,
+  presentReason,
+  viewPurchaseImpact,
+} from "../../../extension/src/popup/impactView";
 
 const purchase = purchaseDraftSchema.parse({
   merchant: "example-merchant.test",
@@ -145,5 +149,67 @@ describe("purchase impact popup view", () => {
     expect(view.details.join(" ")).toMatch(/issued statement stays \$3,000\.00/i);
     expect(view.details.join(" ")).toMatch(/2026-12-05/);
     expect(view.reasons.join(" ")).toMatch(/Available credit is not on file/);
+  });
+
+  it("explains a debit that stays inside safe to spend while the unfunded lane is short", () => {
+    const result = purchaseImpactResultSchema.parse({
+      requestId: "req_preview04",
+      workspaceVersion: 2,
+      scenarioHash: "abc12345",
+      asOfDate: "2026-10-24",
+      purchase: { ...purchase, amountCents: 10_000 },
+      affordability: "tradeoffs",
+      assumptions: [],
+      immediate: { debitCashDeltaCents: -10_000 },
+      paymentTiming: { timingConfidence: "confirmed" },
+      existingObligations: [],
+      incrementalFundingNeededCents: 10_000,
+      firstPotentialShortfallOn: "2026-10-29",
+      baselineForecast: [day("2026-10-29", 100_000)],
+      withPurchaseForecast: [
+        {
+          ...day("2026-10-29", 27_500),
+          policyBreaches: ["checking_floor:2026-10-29:pay-alex-rent"],
+        },
+      ],
+      candidateSummaries: [],
+      rejectionReasons: [],
+      warningCodes: [],
+      safeToSpend: { beforeCents: 29_100, afterCents: 19_100 },
+    });
+    const view = viewPurchaseImpact(result);
+    expect(view.safeBeforeCents).toBe(29_100);
+    expect(view.safeAfterCents).toBe(19_100);
+    expect(view.safeAfterCents).not.toBe(27_500);
+    expect(view.fundingNote).toBe(
+      "The unfunded forecast is short on Oct 29; this purchase adds $100.00 to that gap. Protected safe to spend above still covers this debit.",
+    );
+    expect(describeFunding(result)).toBe(view.fundingNote);
+  });
+
+  it("says the forecast is already short when the funded baseline is under water", () => {
+    const result = purchaseImpactResultSchema.parse({
+      requestId: "req_preview05",
+      workspaceVersion: 2,
+      scenarioHash: "abc12345",
+      asOfDate: "2026-10-24",
+      purchase: { ...purchase, amountCents: 10_000 },
+      affordability: "tradeoffs",
+      assumptions: [],
+      immediate: { debitCashDeltaCents: -10_000 },
+      paymentTiming: { timingConfidence: "confirmed" },
+      existingObligations: [],
+      incrementalFundingNeededCents: 10_000,
+      firstPotentialShortfallOn: "2026-10-29",
+      baselineForecast: [day("2026-10-29", -6_250)],
+      withPurchaseForecast: [day("2026-10-29", -7_250)],
+      candidateSummaries: [],
+      rejectionReasons: [],
+      warningCodes: [],
+      safeToSpend: { beforeCents: 29_100, afterCents: 19_100 },
+    });
+    expect(describeFunding(result)).toBe(
+      "Your forecast is already short on Oct 29; this purchase adds $100.00 to the gap.",
+    );
   });
 });

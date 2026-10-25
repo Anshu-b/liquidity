@@ -58,6 +58,8 @@ export interface ImpactViewModel {
   safeNote: string;
   /** Card timing and credit sentences. Empty for a debit. */
   details: string[];
+  /** Incremental funding and the shortfall date, in words. Not a second balance. */
+  fundingNote: string;
   reasons: string[];
   assumptions: { id: string; label: string }[];
   timeline: TimelinePoint[];
@@ -121,12 +123,106 @@ export function viewPurchaseImpact(result: PurchaseImpactResult): ImpactViewMode
     safeToSpendMode: mode,
     safeNote: safeNote(mode, before, after),
     details: cardDetails(result, mode),
+    fundingNote: describeFunding(result),
     reasons,
     assumptions: result.assumptions
       .map((item) => ({ id: item.id, label: presentReason(item.label) }))
       .filter((item) => !reasons.includes(item.label)),
     timeline,
   };
+}
+
+/**
+ * Explains extra funding and the shortfall date next to safe to spend.
+ *
+ * `incrementalFundingNeededCents` is the extra non-checking funding the plan would move.
+ * `firstPotentialShortfallOn` is the unfunded with-purchase lane, not the safe-to-spend figure.
+ * A funded baseline that still clears that day is described as an unfunded gap. A baseline that is
+ * already under water uses that earlier date. This function does not project cash.
+ *
+ * @param result - Parsed `PurchaseImpactResult`. Cents and dates are the evaluator's.
+ * @returns One or two sentences. A null funding figure with no date stays "not calculated".
+ * Side effects: none.
+ */
+export function describeFunding(result: PurchaseImpactResult): string {
+  const extra = result.incrementalFundingNeededCents;
+  const date = result.firstPotentialShortfallOn;
+  if (extra === null && !date) return "Additional funding: not calculated.";
+  if (extra === null && date) {
+    return `Without new funding, checking first goes under its floor on ${formatMonthDay(date)}.`;
+  }
+  if (extra === 0 && !date) return "No additional funding beyond the current plan.";
+  if (extra === 0 && date) {
+    return `No additional funding beyond the current plan. Without new funding, checking first goes under its floor on ${formatMonthDay(date)}.`;
+  }
+  if (extra === null) return "Additional funding: not calculated.";
+  const amount = formatCents(extra);
+  const when = date ? formatMonthDay(date) : null;
+  const prior = date ? baselineShortOnOrBefore(result.baselineForecast, date) : null;
+  const debit = result.immediate.debitCashDeltaCents;
+  const covered =
+    debit !== undefined &&
+    extra === -debit &&
+    extra > 0 &&
+    result.safeToSpend.afterCents !== null &&
+    result.safeToSpend.afterCents >= 0;
+  if (prior && extra > 0) {
+    return `Your forecast is already short on ${formatMonthDay(prior)}; this purchase adds ${amount} to the gap.`;
+  }
+  if (covered && when && date && fundedDayHolds(result, date)) {
+    return `The unfunded forecast is short on ${when}; this purchase adds ${amount} to that gap. Protected safe to spend above still covers this debit.`;
+  }
+  if (when && extra > 0) {
+    return `Additional funding could be needed on ${when}: this purchase adds ${amount} to the funding the current plan already uses.`;
+  }
+  if (when && extra < 0) {
+    return `This purchase lowers other funding by ${formatCents(Math.abs(extra))}. Without new funding, checking first goes under its floor on ${when}.`;
+  }
+  if (extra > 0) {
+    return `Additional funding could be needed: this purchase adds ${amount} to the funding the current plan already uses.`;
+  }
+  return `Additional funding change: ${amount}.`;
+}
+
+function baselineShortOnOrBefore(
+  days: PurchaseImpactResult["baselineForecast"],
+  date: string,
+): string | null {
+  for (const day of days) {
+    if (day.date > date) break;
+    if (day.protectedClosingCents < 0 || day.policyBreaches.length > 0) return day.date;
+  }
+  return null;
+}
+
+function fundedDayHolds(result: PurchaseImpactResult, date: string): boolean {
+  const day = result.baselineForecast.find((row) => row.date === date);
+  if (!day) return false;
+  return day.protectedClosingCents >= 0 && day.policyBreaches.length === 0;
+}
+
+const MONTHS = [
+  "Jan",
+  "Feb",
+  "Mar",
+  "Apr",
+  "May",
+  "Jun",
+  "Jul",
+  "Aug",
+  "Sep",
+  "Oct",
+  "Nov",
+  "Dec",
+] as const;
+
+function formatMonthDay(iso: string): string {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso);
+  if (!match?.[2] || !match[3]) return iso;
+  const month = MONTHS[Number(match[2]) - 1];
+  const day = Number(match[3]);
+  if (!month || day < 1) return iso;
+  return `${month} ${day}`;
 }
 
 function spendMode(result: PurchaseImpactResult): SafeToSpendMode {
