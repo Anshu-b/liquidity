@@ -1116,3 +1116,29 @@ arithmetic is in `lib/finance/README.md`. No contract type was added.
      $0.00. A diagram with one source adds the line's rate and borrowing room, or the sale's
      illustrative tax. Those figures are the existing quote and the plan's tax. No cost, room, or
      ranking changed. The securities line remains the unstressed top pick.
+
+139. **Try your own situation is a third mode of `/demo`, not a fourth page.** `?studio=custom` and
+     `?persona=judge` mount the sandbox. The switch lists Jeronimo, Ishayu, and Your situation.
+     Ishayu opens Capital Studio at `?persona=ishayu`. `compileSituation` in `lib/custom/compile.ts`
+     builds an `OptimizeInput` from the form, and `optimizeFunding` ranks it. No finance formula,
+     shared contract, or `CONTRACT_SCHEMA_VERSION` changed. A stock, ETF, or crypto holding becomes
+     one lot. Property becomes a property row plus a scenario-only HELOC when its loan-to-value is
+     above zero. A securities line is the unprotected stock and ETF value times the edited
+     loan-to-value. The engine's 25% collateral covenant and its crypto exclusion still apply.
+     `executionEnabled` stays false, so a feasible plan is proposed and is not executed. An
+     infeasible plan leaves `estimatedCostCents` null, states the shortfall in dollars, and does not
+     say funded, safe, or approved. When the winner records no transfer, the view still lists the
+     checking and unverified income that projection already counted. A rejected candidate with the
+     same legs, or the same mix and the same modeled cost, is not shown as an alternative.
+     `POST /api/custom/analyze` checks the body with Zod, rejects more than 48,000 characters, and
+     allows 40 requests per 10 seconds per address. It does not send `Access-Control-Allow-Origin`.
+     Presets only replace the inputs. The last situation is stored in the query string and in
+     localStorage. The sandbox clock is today's date in America/Los_Angeles, read when the server
+     renders `/demo` and when `/api/custom/analyze` runs. Preset due dates are fixed day offsets
+     from that clock, so one calendar day always builds the same books. Tests pin the clock. The
+     cost card lists each obligation, then any added costs, then the total cost. The diagram names
+     the bill and shows that amount, so the two figures are not both called amount due. A leg date
+     carries a subtitle for why that day matters, such as a transfer or sale settlement. A 25% drop
+     restates the balance sheet with stock, ETF, and crypto marks haircut by the engine's cent
+     rounding. The results stay at full opacity and keep bottom padding equal to the stress bar.
+     Dollar inputs show a `$` prefix. The header mounts `ExtensionConnect` with `screen="custom"`.

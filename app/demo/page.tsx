@@ -3,23 +3,27 @@
  * Demo route `/demo`.
  * The default screen is Jeronimo's group dinner. Ishayu's Capital Studio is
  * `?persona=ishayu` or `?studio=ishayu`. `?persona=jordan` and `?studio=jordan`
- * open the same screen. `?persona=alex` and `?presenter=1` fall through to Jeronimo.
+ * open the same screen. The custom sandbox is `?studio=custom` or `?persona=judge`.
+ * `?persona=alex` and `?presenter=1` fall through to Jeronimo.
  */
 import type { Metadata } from "next";
 import { CapitalStudioMount } from "@/app/demo/CapitalStudioMount";
+import { CustomSituation } from "@/components/custom-situation/CustomSituation";
+import { DemoModeSwitch } from "@/components/custom-situation/DemoModeSwitch";
 import { JeronimoDemo } from "@/components/jeronimo/JeronimoDemo";
+import { decodeSituation, defaultSituation } from "@/lib/custom/situation";
 
 export const metadata: Metadata = {
   title: "Demo",
   description:
-    "Jeronimo's fictional group dinner at BJ's Restaurant & Brewhouse, and Ishayu's Capital Studio. No real money moves.",
+    "Jeronimo's fictional group dinner at BJ's Restaurant & Brewhouse, Ishayu's Capital Studio, and a sandbox you can edit. No real money moves.",
 };
 
 /**
  * Demo page.
  *
- * @param props.searchParams - `persona=ishayu` and `studio=ishayu` open Capital Studio and pair as Ishayu. `persona=jordan` and `studio=jordan` are aliases and pair as the `jordan` seed. `present=1` starts Jeronimo's stage walk. `persona=alex` and `presenter=1` render Jeronimo.
- * @returns Jeronimo, or Capital Studio for the Ishayu and Jordan routes. An unknown persona renders Jeronimo.
+ * @param props.searchParams - `persona=ishayu` and `studio=ishayu` open Capital Studio and pair as Ishayu. `persona=jordan` and `studio=jordan` are aliases and pair as the `jordan` seed. `studio=custom` and `persona=judge` open the custom sandbox, and `situation` restores one. `present=1` starts Jeronimo's stage walk. `persona=alex` and `presenter=1` render Jeronimo.
+ * @returns Jeronimo, Capital Studio, or the custom sandbox. There is no fourth route.
  * Side effects: none.
  */
 export default async function DemoPage({
@@ -30,18 +34,38 @@ export default async function DemoPage({
     persona?: string | string[];
     studio?: string | string[];
     present?: string | string[];
+    situation?: string | string[];
   }>;
 }) {
   const params = await searchParams;
   const persona = firstParam(params.persona);
   const studio = firstParam(params.studio);
   const present = params.present === "1";
+  const encoded = firstParam(params.situation);
   const ishayu = persona === "ishayu" || studio === "ishayu";
 
-  if (ishayu || persona === "jordan" || studio === "jordan") {
-    return <CapitalStudioMount screen={ishayu ? "ishayu" : "jordan"} />;
+  if (persona === "judge" || studio === "custom") {
+    return (
+      <CustomSituation
+        initial={decodeSituation(encoded) ?? defaultSituation()}
+        fromUrl={Boolean(encoded)}
+      />
+    );
   }
-  return <JeronimoDemo initialPresentation={present} />;
+  if (ishayu || persona === "jordan" || studio === "jordan") {
+    return (
+      <>
+        <CapitalStudioMount screen={ishayu ? "ishayu" : "jordan"} />
+        <DemoModeSwitch current="ishayu" placement="floating" />
+      </>
+    );
+  }
+  return (
+    <>
+      <JeronimoDemo initialPresentation={present} />
+      <DemoModeSwitch current="jeronimo" placement="floating" />
+    </>
+  );
 }
 
 function firstParam(value: string | string[] | undefined): string | undefined {
