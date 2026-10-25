@@ -426,6 +426,7 @@ function buildCapital(input: LiveScreenInput): CapitalModel {
         id: strategy.id,
         strategy: strategy.title,
         cost: strategy.cost,
+        taxDragCents: strategy.taxDragCents,
         risk:
           strategy.tone === "excluded"
             ? "Not an existing facility"
@@ -442,6 +443,7 @@ function buildCapital(input: LiveScreenInput): CapitalModel {
         id: "heloc-excluded",
         strategy: "Home equity",
         cost: engineSlot(null, "Not ranked. A hypothetical facility cannot fund a due date."),
+        taxDragCents: null,
         risk: "Requires an application",
         status: "Excluded",
         excluded: true,
@@ -552,7 +554,8 @@ function buildActivity(input: LiveScreenInput): ActivityModel {
       {
         id: "executed",
         title: "Not posted",
-        detail: "Browser execute is refused. Nessie is not configured.",
+        detail:
+          "Browser execute is refused until a live Nessie acknowledgement. A missing credential stays not configured.",
         tone: "neutral",
       },
     ],
@@ -796,6 +799,20 @@ function obligationRows(snapshot: WorkspaceSnapshot): ObligationRowModel[] {
   return [...bills, ...income];
 }
 
+function taxDragCents(plan: FundingPlan): number | null {
+  const sells = plan.actions.some(
+    (action) => action.kind === "sell_security" || action.kind === "sell_crypto",
+  );
+  if (!sells) return null;
+  return plan.costBreakdown.capital_gains_tax ?? 0;
+}
+
+function costNote(plan: FundingPlan): string {
+  if (plan.estimatedCostCents === null) return "The engine left estimatedCostCents null.";
+  if (taxDragCents(plan) === null) return "estimatedCostCents from the engine.";
+  return "estimatedCostCents from the engine. Illustrative federal tax is included.";
+}
+
 function strategyColumns(plans: FundingPlan[], selectedId: string): StrategyColumnModel[] {
   const seen = new Set<string>();
   const columns: StrategyColumnModel[] = [];
@@ -811,11 +828,9 @@ function strategyColumns(plans: FundingPlan[], selectedId: string): StrategyColu
       cost: {
         amountCents: plan.estimatedCostCents,
         source: "engine",
-        note:
-          plan.estimatedCostCents === null
-            ? "The engine left estimatedCostCents null."
-            : "estimatedCostCents from the engine.",
+        note: costNote(plan),
       },
+      taxDragCents: taxDragCents(plan),
     });
   }
   return columns;

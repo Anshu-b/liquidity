@@ -10,6 +10,7 @@ import { Boundaries } from "@/components/how-built/Boundaries";
 import { FormulaCard } from "@/components/how-built/FormulaCard";
 import { SponsorMatrix } from "@/components/how-built/SponsorMatrix";
 import { TraceExample } from "@/components/how-built/TraceExample";
+import { illustrativeTaxFacts } from "@/app/illustrativeTaxCopy";
 import { alexOracle } from "@/lib/demo";
 
 export const metadata: Metadata = {
@@ -41,7 +42,7 @@ export default function HowBuiltPage() {
           today.
         </p>
       </header>
-      <ArchitectureDiagram />
+      <ArchitectureDiagram tax={illustrativeTaxFacts()} />
       <Boundaries />
       <section aria-labelledby="lifecycle-heading">
         <h2 id="lifecycle-heading" className="text-2xl font-semibold tracking-tight text-ink">
@@ -50,7 +51,10 @@ export default function HowBuiltPage() {
         <ol className="mt-4 grid gap-3 md:grid-cols-4">
           {[
             ["Detect", "A scenario event changes the forecast hash."],
-            ["Propose", "The engine, when it runs, stores a new plan. The demo shows the oracle."],
+            [
+              "Propose",
+              "The engine stores a new plan. The demo shows that plan's estimatedCostCents.",
+            ],
             ["Approve", "A person accepts that version. Models cannot."],
             ["Execute", "The gateway posts only after a real provider ack. Here it withholds."],
           ].map(([title, body], index) => (

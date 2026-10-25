@@ -70,26 +70,27 @@ and the modeled sale comparison are already on Capital Studio.
 
 **Say:** “Jordan needs $40,000 in 60 days. The studio compares a tax-lot sale, the existing
 fictional securities line, and a blend. Before the haircut, the chosen cash cost is the engine’s,
-$170. On this same screen, Protected assets starts with no saved restriction, and the modeled sale
-comparison is labeled with fixture marks. Nothing there is an order. The 25% drop is illustrative,
-not a live quote. On this seed the stressed ranking chooses a loss lot and the modeled cash cost
-becomes $0, because a loss is not a cash refund. Borrowing capacity steps down from $60,000 to
-$54,375. Home equity says ‘Not an existing facility—requires application’ and stays out of the
-ranking. Safe to spend is the protected lane. On this seed that figure is $0, because verified cash
-is already reserved. Hyphenate’s ask is the moment the plan breaks and a person still has to
-approve. Microsoft’s interest is the same audit: what changed, who allowed it, and what was
-refused.”
+$170. On this same screen, the portfolio breakdown shows the book, and each sale option shows
+illustrative federal tax inside that cost and as after-tax cash. Protected assets starts with no
+saved restriction, and the modeled sale comparison is labeled with fixture marks. Nothing there is
+an order. The 25% drop is illustrative, not a live quote. On this seed the stressed ranking chooses
+a loss lot and the modeled cash cost becomes $0, because a loss is not a cash refund. Borrowing
+capacity steps down from $60,000 to $54,375. Home equity says ‘Not an existing facility—requires
+application’ and stays out of the ranking. Safe to spend is the protected lane. On this seed that
+figure is $0, because verified cash is already reserved. Hyphenate’s ask is the moment the plan
+breaks and a person still has to approve. Microsoft’s interest is the same audit: what changed, who
+allowed it, and what was refused.”
 
 **Sponsor glance:**
 
-| Sponsor              | What they should see                                                                          |
-| -------------------- | --------------------------------------------------------------------------------------------- |
-| Anthropic            | Ask why, provenance fixture or live. The answer is not a new funding plan                     |
-| CREAO                | “CREAO investigating” and “not a completed agent run” unless a live run finished              |
-| Convex               | Session, plan version, and the audit rows surviving a refresh                                 |
-| Capital One / Nessie | Not configured, or `degraded: empty sandbox`. Never “sandbox posted” without a live reference |
-| Hyphenate            | The paycheck miss, the replan, and the human approval                                         |
-| Microsoft            | The append-only activity log and the withheld execution                                       |
+| Sponsor              | What they should see                                                                                                                                    |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Anthropic            | Ask why, provenance fixture or live. The answer is not a new funding plan                                                                               |
+| CREAO                | “CREAO investigating” and “not a completed agent run” unless a live run finished                                                                        |
+| Convex               | Session, plan version, and the audit rows surviving a refresh                                                                                           |
+| Capital One / Nessie | Not configured when no key is set, or `degraded: empty sandbox`. Live only with a real acknowledgement. Never “sandbox posted” without a live reference |
+| Hyphenate            | The paycheck miss, the replan, and the human approval                                                                                                   |
+| Microsoft            | The append-only activity log and the withheld execution                                                                                                 |
 
 ## Fallback when a live provider is down
 
@@ -109,7 +110,10 @@ them.
 - **Convex:** if the deployment URL is unset, the demo uses the in-memory gateway and the source
   line says so. If the URL is set and the deployment is down, say that and switch with
   `LIQUIDITY_CONVEX_DRIVER=memory pnpm dev`. Do not pretend the cloud deployment answered.
-- **CRS, market prices, FHFA:** cut. The pills stay “Not configured.”
+- **CRS and FHFA:** cut. Those pills stay “Not configured.”
+- **Market prices:** Alpaca is gated, not cut. Daily bars are volatility-only when
+  `LIQUIDITY_ENABLE_LIVE_MARKET_DATA` is on and keys are set. Sale marks stay the scenario seed. Do
+  not call a seed mark a live quote.
 
 The offline fixture banner (“finance engine session did not open”) means the route failed. Those
 totals are the oracle. Start the story over once `/demo` shows “Finance engine.”
