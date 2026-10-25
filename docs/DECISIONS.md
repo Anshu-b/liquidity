@@ -757,3 +757,14 @@ arithmetic is in `lib/finance/README.md`. No contract type was added.
      warning `forecast_truncated`. `requestId` is not hashed. The function does not write and does
      not read the clock. `POST /api/purchase-impact` stays `501` (decision 93) until a later phase
      calls these two functions. This change does not edit `extension/` or `app/api/purchase-impact`.
+
+111. **The scenario lab is a draft and the timeline plots preview rows only.** Controls live in
+     `components/demo/scenario-lab`. The chart lives in `components/demo/timeline`. Both mount from
+     Autopilot and Capital Studio on the live session. The fixture fallback does not call
+     `POST /api/scenario-preview`. The panel starts collapsed, so the nine presenter steps and the
+     stress-test menu are unchanged. Opening it requests a preview. Until that response arrives,
+     Autopilot keeps `CashForecast`. The three-lane chart then replaces that cell. Pixel positions
+     are layout. A payroll delay changes `scenario-funding` (`hypotheticalRaisedCents`) and leaves
+     the stored recommendation on `funding-total`. Reset requests the untouched snapshot again.
+     Activity and Ask do not mount the lab. There is no save control and no purchase slider. The
+     purchase change carries `PurchaseDraft` for the extension agent.

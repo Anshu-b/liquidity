@@ -26,6 +26,8 @@ import {
   startRecoveryResponseSchema,
   workActionRequestSchema,
   workActionResponseSchema,
+  scenarioPreviewRequestSchema,
+  scenarioPreviewResponseSchema,
   workspaceSnapshotSchema,
   type CreatePlanRequest,
   type CreatePlanResponse,
@@ -41,6 +43,8 @@ import {
   type RecoveryStatusResponse,
   type StartRecoveryRequest,
   type StartRecoveryResponse,
+  type ScenarioPreviewRequest,
+  type ScenarioPreviewResponse,
   type WorkActionRequest,
   type WorkActionResponse,
   type WorkspaceSnapshot,
@@ -299,6 +303,27 @@ export function fetchRecovery(recoveryRunId: string): Promise<RecoveryStatusResp
     `/api/recovery?${query.toString()}`,
     { method: "GET" },
     recoveryStatusResponseSchema,
+  ).then((result) => result.body);
+}
+
+/**
+ * Dry-run a draft scenario for the cookie session.
+ *
+ * @param input - Snapshot counter, nonce, horizon, and draft changes. Amounts are cents.
+ * @param signal - Aborts the fetch when a newer edit supersedes it.
+ * @returns The preview body. It is not a stored plan.
+ * @throws ApiClientError when the session is missing, the version is stale, or the body is rejected.
+ * Side effects: `POST /api/scenario-preview`. Does not inject an event.
+ */
+export function previewScenario(
+  input: ScenarioPreviewRequest,
+  signal?: AbortSignal,
+): Promise<ScenarioPreviewResponse> {
+  const body = scenarioPreviewRequestSchema.parse(input);
+  return requestJson(
+    "/api/scenario-preview",
+    { method: "POST", body: JSON.stringify(body), signal },
+    scenarioPreviewResponseSchema,
   ).then((result) => result.body);
 }
 
