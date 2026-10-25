@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { runJeronimoShellAnalysis } from "@/app/api/_lib/analyzeFunding";
 import {
+  DIAGRAM,
   FLOW_STROKE_MAX,
   FLOW_STROKE_MIN,
+  cardRoomAfterCheckout,
   flowAccessibleName,
   flowStrokeWidth,
   layoutCapitalFlow,
@@ -175,6 +177,23 @@ describe("capital flow layout", () => {
       expect(checkout.length, `protect ${protectNvda}`).toBeGreaterThan(0);
       const drop = layout.nodes.find((node) => node.node.label === "DROP");
       expect(drop).toBeDefined();
+      const peak = layout.nodes.find((node) => node.node.label === "PEAK");
+      const card = layout.nodes.find((node) => node.node.kind === "card");
+      expect(peak?.column).toBe("source");
+      expect(layout.height).toBeLessThanOrEqual(DIAGRAM.top + 4 * DIAGRAM.gap + DIAGRAM.nodeH);
+      expect(card).toBeDefined();
+      if (peak && card) {
+        expect(Math.abs(peak.y - card.y)).toBeGreaterThan(DIAGRAM.nodeH);
+      }
+      const room = card
+        ? cardRoomAfterCheckout(
+            card.node,
+            report.analysis.candidates.find(
+              (row) => row.id === report.analysis.recommendedCandidateId,
+            )?.flows ?? [],
+          )
+        : null;
+      expect(room).toEqual({ availableCents: 410_000, leftCents: 170_000 });
       for (const flow of layout.flows) {
         const points = [...flow.d.matchAll(/(-?\d+(?:\.\d+)?) (-?\d+(?:\.\d+)?)/g)].map(
           (match) => ({

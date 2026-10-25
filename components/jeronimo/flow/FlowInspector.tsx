@@ -28,11 +28,14 @@ import { AnimatedNumber } from "@/components/jeronimo/motion/AnimatedNumber";
 export function FlowInspector({
   selection,
   node,
+  unused = false,
   placed,
   candidate,
 }: {
   selection: FlowSelection | null;
   node: FundingAnalysisNode | null;
+  /** True when this holding is drawn but the plan does not sell it. */
+  unused?: boolean;
   placed: PlacedFlow | null;
   candidate: FundingAnalysisCandidate | null;
 }) {
@@ -47,7 +50,7 @@ export function FlowInspector({
           Select a source, a destination, or a path for the amount, date, and cost.
         </p>
       ) : null}
-      {selection?.type === "node" && node ? <NodeDetail node={node} /> : null}
+      {selection?.type === "node" && node ? <NodeDetail node={node} unused={unused} /> : null}
       {selection?.type === "flow" && placed ? (
         <FlowDetail placed={placed} candidate={candidate} />
       ) : null}
@@ -58,11 +61,11 @@ export function FlowInspector({
   );
 }
 
-function NodeDetail({ node }: { node: FundingAnalysisNode }) {
+function NodeDetail({ node, unused }: { node: FundingAnalysisNode; unused: boolean }) {
   return (
     <div>
       <p className="font-mono text-[11px] uppercase tracking-[0.14em] text-muted">
-        {node.locked ? "Protected" : "Account"}
+        {node.locked ? "Protected" : unused ? "Not used" : "Account"}
       </p>
       <h3 className="mt-1 text-base font-semibold tracking-tight text-ink">
         {node.kind === "holding" ? holdingWithKind(node.label) : node.label}
@@ -70,6 +73,7 @@ function NodeDetail({ node }: { node: FundingAnalysisNode }) {
       {node.locked ? (
         <p className="mt-1 text-sm text-ink">Protected. Excluded from funding.</p>
       ) : null}
+      {unused ? <p className="mt-1 text-sm text-ink">Not used in this plan.</p> : null}
       <p className="mt-3 font-mono text-lg tabular-nums text-ink">
         {node.locked ? "Excluded" : formatDisplayCents(node.balanceCents)}
       </p>

@@ -4,6 +4,7 @@
 import { act, createElement, type ComponentProps } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { runJeronimoShellAnalysis } from "@/app/api/_lib/analyzeFunding";
 import { CapitalFlowDiagram } from "@/components/jeronimo/flow/CapitalFlowDiagram";
 import { cardThenSellFixture, debitFixture } from "@/tests/unit/jeronimo/fixtures";
 
@@ -86,10 +87,36 @@ describe("CapitalFlowDiagram", () => {
     expect(bjsNodes[0]?.getAttribute("data-column")).toBe("checkout");
     expect(container.textContent).toContain("Card statement");
     expect(container.textContent).toContain("NVIDIA (stock)");
+    expect(container.textContent).toContain("PEAK (stock)");
+    expect(container.querySelector("[data-node-id='jeronimo-peak']")?.textContent).toContain(
+      "$6,500",
+    );
+    expect(container.querySelector("[data-node-id='jeronimo-peak']")?.textContent).toContain(
+      "Not used",
+    );
     expect(container.textContent).not.toContain("NVDA (stock)");
     expect(container.textContent).not.toMatch(/\bNVDA\b/);
     expect(container.textContent).not.toMatch(/Wholesale/);
     expect(container.textContent).not.toMatch(/party supplies/i);
+  });
+
+  it("captions the live card with the room before dinner and the room left", async () => {
+    const report = runJeronimoShellAnalysis(
+      { protectNvda: true, requestId: "88888888-8888-4888-8888-888888888888" },
+      "req_card",
+    );
+    await renderDiagram({ analysis: report.analysis });
+    const card = container.querySelector("button[data-node-id='jeronimo-card']");
+    expect(card?.textContent).toContain("Credit card");
+    expect(card?.textContent).toContain("$4,100 available");
+    expect(card?.textContent).toContain("$1,700 left after dinner");
+    expect(card?.getAttribute("aria-label")).toBe(
+      "Credit card, $4,100 available, $1,700 left after dinner",
+    );
+    const peak = container.querySelector("button[data-node-id='jeronimo-peak']");
+    expect(peak?.getAttribute("data-unused")).toBe("true");
+    expect(peak?.className).not.toContain("opacity-50");
+    expect(peak?.textContent).toContain("$6,500 · Not used");
   });
 
   it("opens the inspector from a click", async () => {
