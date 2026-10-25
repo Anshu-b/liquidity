@@ -6,21 +6,26 @@ move money. The website stays three pages. Pairing starts from **Connect Chrome 
 
 ## Install the unpacked extension
 
-From the repository root:
-
-```bash
-pnpm install
-pnpm ext:build
-```
-
-`pnpm ext:build` writes `extension/dist`. It does not run the Next.js build.
+The archive for this revision is
+[`extension/dist/liquidity-extension.zip`](dist/liquidity-extension.zip). Unzip it, then:
 
 1. Open `chrome://extensions`.
 2. Turn on Developer mode.
-3. Choose **Load unpacked** and select the `extension/dist` folder.
+3. Choose **Load unpacked** and select the unzipped folder, the one that contains `manifest.json`.
 4. Pin **Liquidity Everywhere**.
 
-Reload the unpacked extension after the next build.
+To rebuild that archive from this checkout:
+
+```bash
+pnpm install
+node scripts/build-extension-zip.mjs
+```
+
+The script bundles the extension and writes `extension/dist/liquidity-extension.zip`. It does not
+call a zip program. A second run with the same sources writes the same bytes. It packages the
+extension source as it is at build time, so a later pairing persona is included on the next run.
+`pnpm ext:build` still writes only the unpacked folder. That command clears `extension/dist`,
+including the archive, until the zip script runs again. Neither command runs the Next.js build.
 
 ## Stable extension id
 

@@ -14,6 +14,7 @@
     "start": "next start",
     "typecheck": "tsc --noEmit && tsc -p extension --noEmit",
     "ext:build": "node extension/build.mjs",
+    "ext:zip": "node scripts/build-extension-zip.mjs",
     "lint": "eslint .",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
