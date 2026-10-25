@@ -138,7 +138,8 @@ describe("Jeronimo analysis application", () => {
     expect(applied?.planStatus).toBe("feasible");
     expect(applied?.checkoutMethod).toBe("Credit card");
     expect(applied?.checkoutDetail).toMatch(/Checking does not/);
-    expect(applied?.fundingWhen).toBe("2026-11-18");
+    expect(applied?.fundingWhen).toBe("Nov 18");
+    expect(applied?.fundingWhenLabel).toBe("Funds settle");
     expect(shouldAnimateAsFeasible(applied!)).toBe(true);
   });
 
@@ -156,5 +157,45 @@ describe("Jeronimo analysis application", () => {
     same.costCents = 800;
     const subtle = diffRecommendations(first, same);
     expect(subtle.emphasis).toBe("subtle");
+    expect(diffRecommendations(null, first).lines).toEqual([]);
+  });
+
+  it("names the NVIDIA lot and the 5 cent cost after the lock is removed", () => {
+    const requestId = "33333333-3333-4333-8333-333333333333";
+    const before = applyAnalysisResult({
+      aborted: false,
+      callRequestId: requestId,
+      latestRequestId: requestId,
+      body: runJeronimoShellAnalysis({ protectNvda: true, requestId }, "req_x"),
+    });
+    const afterId = "44444444-4444-4444-8444-444444444444";
+    const after = applyAnalysisResult({
+      aborted: false,
+      callRequestId: afterId,
+      latestRequestId: afterId,
+      body: runJeronimoShellAnalysis({ protectNvda: false, requestId: afterId }, "req_y"),
+    });
+    expect(before.status).toBe("applied");
+    expect(after.status).toBe("applied");
+    if (before.status !== "applied" || after.status !== "applied") return;
+    expect(before.view.costCents).toBe(5_915);
+    expect(after.view.costCents).toBe(5);
+    expect(before.view.fundingWhen).toBe("Nov 18");
+    expect(before.view.fundingWhenLabel).toBe("Statement due");
+    expect(before.view.why ?? "").not.toMatch(/US_EQUITY|never_sell|POLICY_/);
+    expect(before.view.constraints.join(" ")).toContain(
+      "NVIDIA is protected, so we won't sell it.",
+    );
+    const change = diffRecommendations(before.view, after.view);
+    expect(change.lines).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ label: "Sale", next: expect.stringContaining("NVIDIA") }),
+        expect.objectContaining({
+          label: "Modeled cost",
+          previous: "$59.15",
+          next: "$0.05",
+        }),
+      ]),
+    );
   });
 });

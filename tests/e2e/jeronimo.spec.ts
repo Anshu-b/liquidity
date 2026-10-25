@@ -209,6 +209,30 @@ function layoutIssues() {
   };
 }
 
+test("reoptimize unlocks NVIDIA and shows a different cost", async ({ page }) => {
+  test.setTimeout(30_000);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/demo");
+  await page.getByTestId("find-plan").click();
+  await expect(page.getByTestId("modeled-cost")).toContainText("$59.15");
+  await expect(page.getByTestId("plan-change")).toHaveCount(0);
+  await expect(page.getByTestId("reveal-stage")).toContainText("Statement due");
+  await expect(page.getByTestId("reveal-stage")).toContainText("Nov 18");
+  await expect(page.getByTestId("reveal-stage")).not.toContainText("US_EQUITY:");
+  await expect(page.getByTestId("reveal-stage")).not.toContainText("never_sell");
+  await page.getByTestId("stage-reoptimize").click();
+  await expect(page.getByTestId("modeled-cost")).toContainText("$0.05", { timeout: 15_000 });
+  await expect(page.getByTestId("twist-transition")).toContainText("Now sold: NVIDIA");
+  await expect(page.getByTestId("twist-transition")).toContainText("$59.15");
+  await expect(page.getByTestId("twist-transition")).toContainText("$0.05");
+  await expect(page.getByTestId("plan-change")).toContainText("$59.15");
+  await expect(page.getByTestId("plan-change")).toContainText("$0.05");
+  await expect(page.getByTestId("plan-change")).toContainText("NVIDIA");
+  await expect(page.getByTestId("later-funding")).toContainText("Later funding totals");
+  await expect(page.getByTestId("why-not")).toBeVisible();
+  await expect(page.getByText("Checking then savings")).toBeHidden();
+});
+
 test("an infeasible analysis keeps the infeasible sentence", async ({ page }) => {
   await page.route("**/api/jeronimo/analyze", async (route) => {
     await route.fulfill({

@@ -146,6 +146,12 @@ export function useJeronimoDemo(initialPresentation: boolean): JeronimoControlle
       if (next === "analyze" && (phaseRef.current === "idle" || phaseRef.current === "error")) {
         void run(twistRef.current);
       }
+      if (next === "reoptimize" && twistRef.current.protectNvda && fundingRef.current) {
+        const unlocked = { ...twistRef.current, protectNvda: false };
+        twistRef.current = unlocked;
+        setTwist(unlocked);
+        void run(unlocked);
+      }
     },
     [run],
   );
