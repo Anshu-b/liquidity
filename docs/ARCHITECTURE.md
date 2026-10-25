@@ -20,9 +20,9 @@ Two scenarios are the product:
 - **Alex Morgan** (`/demo`, Autopilot). Month-to-month bills, a conditional paycheck, a checking
   floor, and a savings floor. The published results are $1,519 of savings if the paycheck is on
   time, $3,709 if it is late, and a $625 top-up that has to settle before October 29.
-- **Jordan Lee** (Capital Studio, same `/demo` route, different section). A $40,000 need in 60 days,
-  securities with two tax lots, a fictional approved securities-backed line at 9.5%, and a home
-  whose equity is not cash.
+- **Ishayu** (Capital Studio, `/demo?studio=ishayu`; `jordan` is an alias). A $40,000 spring tuition
+  bill due in 60 days, short-term lots, a fictional approved securities-backed line at 9.5%, and
+  family-home equity that is not cash. The internal persona id stays `jordan`.
 
 ## Target shape
 

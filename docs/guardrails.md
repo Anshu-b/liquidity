@@ -134,7 +134,7 @@ An empty policy list or an empty leg list returns `{ ok: true, violations: [], w
    amount. Extra ticks that do not raise another cent are not a larger sale. If no quantity inside
    the lot explains the cents, the leg is unverified and the plan is infeasible.
 3. **Ranking.** `compareDrafts` prefers a plan without `asset_policy_avoided` before it compares
-   cost. Both flags absent leaves the previous order, including Jordan's $170 plan.
+   cost. Both flags absent leaves the previous order, including Ishayu's $1,873.97 securities line.
 4. **Action gateway.** `performWorkAction` loads the work item's plan and calls `validateSaleLegs`
    before `approve` or `execute`. A violation calls `recordSaleDenial` (`allowed: false`, no work
    transition, no trade) and throws the policy code. Browser `execute` with no violation is still
@@ -181,8 +181,8 @@ The product still has three routes (`/`, `/demo`, `/how-built`) and two personas
    a clarification and does not guess a symbol.
 
 Buttons are text, not color alone. The copy does not say "Assets sold" or "Trade placed". Presenter
-mode (`/demo?presenter=1`) still walks Alex $1,519 → $3,709, Jordan $170, and the excluded HELOC.
-Empty policies do not change those figures.
+mode (`/demo?presenter=1`) still walks Alex $1,519 → $3,709, Ishayu $1,873.97, and the excluded
+HELOC. Empty policies do not change those figures.
 
 ## How to turn the feature off
 

@@ -81,8 +81,8 @@ export function JeronimoShell({ demo }: { demo: JeronimoController }) {
           <Link href="/demo?persona=alex" className="text-muted">
             Alex
           </Link>
-          <Link href="/demo?persona=jordan" className="text-muted">
-            Jordan
+          <Link href="/demo?persona=ishayu" className="text-muted">
+            Ishayu
           </Link>
           <button
             type="button"

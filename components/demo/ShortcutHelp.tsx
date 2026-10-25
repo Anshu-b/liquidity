@@ -13,7 +13,7 @@ const SHORTCUTS = [
   ["3", "Activity"],
   ["4", "Ask"],
   ["A", "Scenario A · Alex"],
-  ["B", "Scenario B · Jordan"],
+  ["B", "Scenario B · Ishayu"],
   ["D", "Delay paycheck 8 days"],
   ["E", "Unexpected expense"],
   ["T", "Reject transfer"],

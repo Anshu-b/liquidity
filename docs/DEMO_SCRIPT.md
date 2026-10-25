@@ -62,24 +62,26 @@ simulated.”
 
 **Sponsor:** Convex stores the audit. Nessie is honest about being unconfigured or degraded.
 
-## 1:10–1:30 — Jordan
+## 1:10–1:30 — Ishayu
 
 **Click:** **Next step** switches to Scenario B. **Next step** runs **Simulate 25% market drop**.
-**Next step** leaves you on the HELOC line and safe to spend. Do not add a click. Protected assets
-and the modeled sale comparison are already on Capital Studio.
+**Next step** leaves you on the HELOC line and safe to spend. Do not add a click. `?studio=ishayu`
+and `?persona=ishayu` open the same screen. `?studio=jordan` and `?persona=jordan` stay as aliases.
 
-**Say:** “Jordan needs $40,000 in 60 days. The studio compares a tax-lot sale, the existing
-fictional securities line, and a blend. Before the haircut, the chosen cash cost is the engine’s,
-$170. On this same screen, the portfolio breakdown shows the book, and each sale option shows
-illustrative federal tax inside that cost and as after-tax cash. Protected assets starts with no
-saved restriction, and the modeled sale comparison is labeled with fixture marks. Nothing there is
-an order. The 25% drop is illustrative, not a live quote. On this seed the stressed ranking chooses
-a loss lot and the modeled cash cost becomes $0, because a loss is not a cash refund. Borrowing
-capacity steps down from $60,000 to $54,375. Home equity says ‘Not an existing facility—requires
-application’ and stays out of the ranking. Safe to spend is the protected lane. On this seed that
-figure is $0, because verified cash is already reserved. Hyphenate’s ask is the moment the plan
-breaks and a person still has to approve. Microsoft’s interest is the same audit: what changed, who
-allowed it, and what was refused.”
+**Say:** “Ishayu’s spring tuition is $40,000, due December 23. Checking and the high-yield savings
+are reserved, and the brokerage lots are short-term gains. The engine’s chosen cash cost is
+$1,873.97 of interest on the existing fictional securities line, because selling the lower-gain lot
+would cost $2,112 of illustrative short-term tax. The blend is $1,992.99. Nothing is borrowed. The
+25% drop is illustrative, not a live quote. On this seed the stressed ranking sells that lot at a
+modeled cash cost of $0, because the haircut wipes out the gain and a loss is not a cash refund.
+Borrowing room steps down from $60,000 to $54,375, and the line is still funded at $1,873.97 but is
+no longer cheapest. Locking that lot after the drop sends the optimizer back to the line, because
+the other lot’s tax is still higher than the interest. Home equity says ‘Not an existing
+facility—requires application’ and stays out of the ranking. Safe to spend is the protected lane. On
+this seed that figure is $0, because verified cash is already reserved. A confirmed stipend arrives
+in February, after the bursar’s date, so it does not pay the bill. Hyphenate’s ask is the moment the
+plan breaks and a person still has to approve. Microsoft’s interest is the same audit: what changed,
+who allowed it, and what was refused.”
 
 **Sponsor glance:**
 

@@ -150,7 +150,7 @@ export function LiquidationComparison({
           Modeled sale comparison
         </h3>
         <p className="mt-2 text-sm text-muted">
-          Sale modeling is shown for Jordan. Alex&apos;s plan does not sell investments, and nothing
+          Sale modeling is shown for Ishayu. Alex&apos;s plan does not sell investments, and nothing
           on this screen is an order.
         </p>
       </section>

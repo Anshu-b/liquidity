@@ -20,7 +20,7 @@ export function ArchitectureDiagram({ tax }: { tax: IllustrativeTaxFacts }) {
     },
     {
       title: "Demo session",
-      body: "The demo opens a session and runs the finance engine on the Alex and Jordan seeds. If that session fails, the screen falls back to the oracle and says so.",
+      body: "The demo opens a session and runs the finance engine on the Alex and Ishayu seeds. If that session fails, the screen falls back to the oracle and says so.",
       tag: "Session or fixture",
     },
     {

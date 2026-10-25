@@ -410,7 +410,7 @@ function buildCapital(input: LiveScreenInput): CapitalModel {
   const need = factCents(facts, "stress_need_cents") ?? chrome.amountCents;
   const property = bundle.snapshot.properties[0];
   return {
-    heading: "How would you fund a major purchase without breaking reserves?",
+    heading: "How would you pay Ishayu's tuition without breaking reserves?",
     asOfLabel: formatLongDate(bundle.snapshot.persona.asOfDate),
     assets: assetCards(bundle.snapshot),
     amountCents: chrome.amountCents,
@@ -493,7 +493,7 @@ function buildCapital(input: LiveScreenInput): CapitalModel {
 
 function emptyCapital(chrome: LiveChrome["jordan"]): CapitalModel {
   return {
-    heading: "How would you fund a major purchase without breaking reserves?",
+    heading: "How would you pay Ishayu's tuition without breaking reserves?",
     asOfLabel: "Loading",
     assets: [],
     amountCents: chrome.amountCents,
@@ -501,12 +501,12 @@ function emptyCapital(chrome: LiveChrome["jordan"]): CapitalModel {
     repaymentMonths: chrome.repaymentMonths,
     keepFloors: chrome.keepFloors,
     inputsDirty: false,
-    dirtyNote: "Opening Jordan's session.",
-    recommendedLabel: "The engine has not run for Jordan yet.",
+    dirtyNote: "Opening Ishayu's session.",
+    recommendedLabel: "The engine has not run for Ishayu yet.",
     strategies: [],
     comparison: [],
     helocLabel: "Not an existing facility—requires application",
-    safeToSpend: engineSlot(null, "Jordan's session is still opening."),
+    safeToSpend: engineSlot(null, "Ishayu's session is still opening."),
     valuation: null,
     stress: {
       active: chrome.marketDrop,

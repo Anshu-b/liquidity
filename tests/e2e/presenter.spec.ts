@@ -49,7 +49,8 @@ test("presenter walks both scenarios", async ({ page }) => {
   });
 
   await page.getByRole("button", { name: "Next step" }).click();
-  await expect(page.getByText("$170.00").first()).toBeVisible({ timeout: 60_000 });
+  await expect(page.getByText("$1,873.97").first()).toBeVisible({ timeout: 60_000 });
+  await expect(page.getByText("Ishayu").first()).toBeVisible();
   await expect(page.getByTestId("heloc-excluded")).toContainText(
     "Not an existing facility—requires application",
   );

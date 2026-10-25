@@ -59,7 +59,7 @@ export function ExtensionConnect() {
     }
   }
 
-  const persona = state.status === "code" ? (state.personaId === "alex" ? "Alex" : "Jordan") : null;
+  const persona = state.status === "code" ? (state.personaId === "alex" ? "Alex" : "Ishayu") : null;
 
   return (
     <div className="relative">

@@ -601,7 +601,7 @@ function buildCapital(input: DemoScreenInput): CapitalModel {
   const btc = seed.holdings.find((holding) => holding.symbol === "BTC");
   const eth = seed.holdings.find((holding) => holding.symbol === "ETH");
   const notComputed = pendingSlot(
-    "This offline fixture leaves Jordan's cost unpublished. A live session publishes estimatedCostCents, which includes illustrative federal tax on sales.",
+    "This offline fixture leaves Ishayu's cost unpublished. A live session publishes estimatedCostCents from the engine.",
   );
 
   const strategies: StrategyColumnModel[] = [
@@ -609,7 +609,7 @@ function buildCapital(input: DemoScreenInput): CapitalModel {
       id: "cash_and_tax_lot_sale",
       eyebrow: "1 · Comparison",
       title: "Cash and a specific lot",
-      body: `Protected cash ${usd(oracle.protectedSpendableCashCents)} plus a sale. Lot-level gain is shown from the marks. This offline screen does not recompute illustrative tax. Ranking waits on the live engine.`,
+      body: `Spendable cash above reserves is ${usd(oracle.protectedSpendableCashCents)}. Lot-level gain is shown from the marks. This offline screen does not recompute illustrative tax. Ranking waits on the live engine.`,
       tone: "plain",
       cost: notComputed,
       taxDragCents: null,
@@ -683,7 +683,7 @@ function buildCapital(input: DemoScreenInput): CapitalModel {
   ];
 
   return {
-    heading: "How would you fund a major purchase without breaking reserves?",
+    heading: "How would you pay Ishayu's tuition without breaking reserves?",
     asOfLabel: formatLongDate(oracle.asOfDate),
     assets: [
       {
@@ -933,7 +933,7 @@ function answerFor(
     case "line":
       return {
         title: "The line is real inside the fiction, and still not priced.",
-        body: `Jordan's securities-backed line is an existing fictional facility at ${formatAnnualRate(input.jordanOracle.sbloc.apr)} variable, limit ${usd(input.jordanOracle.sbloc.limitCents)}. Using it would leave principal owed and tie the loan to collateral. costOracle is null, so this page will not call it cheaper or more expensive than a sale.`,
+        body: `Ishayu's securities-backed line is an existing fictional facility at ${formatAnnualRate(input.jordanOracle.sbloc.apr)} variable, limit ${usd(input.jordanOracle.sbloc.limitCents)}. Using it would leave principal owed and tie the loan to collateral. costOracle is null, so this offline page will not call it cheaper or more expensive than a sale.`,
         evidence: [input.jordanOracle.sbloc.accountId, "existing_credit_line"],
       };
     case "heloc":

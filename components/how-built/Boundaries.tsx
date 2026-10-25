@@ -27,13 +27,13 @@ const ROWS = [
 ] as const;
 
 const LEGEND = [
-  ["Fictional scenario", "Alex, Jordan, and every dollar in the demo."],
+  ["Fictional scenario", "Alex, Ishayu, and every dollar in the demo."],
   ["Real sandbox", "A Nessie acknowledgement, only when one exists."],
   [
     "Actual public observation",
     "A sourced quote when the market-data gate is open. Scenario marks stay labeled scenario.",
   ],
-  ["Hypothetical", "Jordan's home-equity line. It cannot fund a due date."],
+  ["Hypothetical", "Ishayu's home-equity line. It cannot fund a due date."],
 ] as const;
 
 /**

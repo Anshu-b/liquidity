@@ -1,6 +1,6 @@
 /**
  * @module
- * Jordan Lee's Capital Studio. One viewport: the question, a snapshot, the goal,
+ * Ishayu's Capital Studio. One viewport: the question, a snapshot, the goal,
  * the funding diagram, and three strategies. Detail opens on top.
  */
 "use client";
@@ -149,14 +149,14 @@ export function CapitalStudio({
       >
         <div className="min-w-0 flex-1">
           <p className="text-sm font-medium text-muted" data-header-item>
-            {studio?.personaName ?? "Jordan Lee"} · Capital Studio · Fictional scenario
+            {studio?.personaName ?? "Ishayu"} · Capital Studio · Fictional scenario
           </p>
           <h1
             className="mt-1 max-w-full font-serif text-2xl font-semibold leading-snug tracking-tight"
             data-header-item
           >
             {studio?.question ??
-              "What's the smartest way to access $40,000 without unnecessarily sacrificing investments, paying excessive taxes, or taking on financial risk?"}
+              "What's the smartest way to pay $40,000 of tuition without unnecessarily selling investments, paying excessive taxes, or taking on financial risk?"}
           </h1>
         </div>
         <div className="flex shrink-0 items-center gap-2">

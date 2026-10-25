@@ -32,7 +32,8 @@ test("delay, replan to the delayed oracle, approve, and record the audit", async
   await expect(log).not.toContainText("Sandbox posted");
 
   await page.getByRole("radio", { name: "Scenario B" }).click();
-  await expect(page.getByText("$170.00").first()).toBeVisible({ timeout: 60_000 });
+  await expect(page.getByText("$1,873.97").first()).toBeVisible({ timeout: 60_000 });
+  await expect(page.getByText("Ishayu").first()).toBeVisible();
   await page.screenshot({
     path: "/opt/cursor/artifacts/screenshots/jordan-capital-studio.png",
     fullPage: true,

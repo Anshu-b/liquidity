@@ -19,8 +19,8 @@ export interface FixtureNessieAccount {
 const ACCOUNTS: readonly FixtureNessieAccount[] = [
   account("alex", "fixture-alex-checking", "Checking", "Alex checking", 1_800),
   account("alex", "fixture-alex-savings", "Savings", "Alex savings", 6_000),
-  account("jordan", "fixture-jordan-checking", "Checking", "Jordan checking", 4_000),
-  account("jordan", "fixture-jordan-savings", "Savings", "Jordan savings", 8_000),
+  account("jordan", "fixture-jordan-checking", "Checking", "Ishayu checking", 4_000),
+  account("jordan", "fixture-jordan-savings", "Savings", "Ishayu savings", 8_000),
 ];
 
 /**

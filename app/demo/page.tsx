@@ -2,7 +2,8 @@
  * @module
  * Demo route `/demo`.
  * The default screen is Jeronimo's party story. Alex stays on `?persona=alex`
- * and `?presenter=1`. Jordan's Capital Studio is `?persona=jordan` or `?studio=jordan`.
+ * and `?presenter=1`. Ishayu's Capital Studio is `?persona=ishayu` or `?studio=ishayu`.
+ * `?persona=jordan` and `?studio=jordan` open the same screen.
  */
 import type { Metadata } from "next";
 import { CapitalStudioMount } from "@/app/demo/CapitalStudioMount";
@@ -13,13 +14,13 @@ import { alexOracle, alexPersona, jordanOracle, jordanPersona } from "@/lib/demo
 
 export const metadata: Metadata = {
   title: "Demo",
-  description: "Jeronimo's fictional party purchase, plus Alex and Jordan. No real money moves.",
+  description: "Jeronimo's fictional party purchase, plus Alex and Ishayu. No real money moves.",
 };
 
 /**
  * Demo page.
  *
- * @param props.searchParams - `presenter=1` keeps Alex's presenter. `persona=alex` opens Alex. `persona=jordan` and `studio=jordan` open Capital Studio. `present=1` starts Jeronimo presentation mode.
+ * @param props.searchParams - `presenter=1` keeps Alex's presenter. `persona=alex` opens Alex. `persona=ishayu`, `studio=ishayu`, `persona=jordan`, and `studio=jordan` open Capital Studio. `present=1` starts Jeronimo presentation mode.
  * @returns One of the three demo screens.
  * Side effects: none. Importing the fixtures parses them.
  */
@@ -53,7 +54,7 @@ export default async function DemoPage({
       </>
     );
   }
-  if (persona === "jordan" || studio === "jordan") {
+  if (persona === "ishayu" || persona === "jordan" || studio === "ishayu" || studio === "jordan") {
     return <CapitalStudioMount />;
   }
   return <JeronimoDemo initialPresentation={present} />;

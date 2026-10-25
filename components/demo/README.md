@@ -103,7 +103,7 @@ Ignored while an input, textarea, or select is focused. Also ignored with a modi
 | `3`   | Activity                                          |
 | `4`   | Ask                                               |
 | `A`   | Scenario A, Alex                                  |
-| `B`   | Scenario B, Jordan                                |
+| `B`   | Scenario B, Ishayu                                |
 | `D`   | Delay paycheck 8 days, and show Autopilot         |
 | `E`   | Unexpected expense. Invalidates the plan.         |
 | `T`   | Reject the current transfer                       |

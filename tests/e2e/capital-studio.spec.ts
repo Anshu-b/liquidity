@@ -6,15 +6,18 @@ import { expect, test } from "@playwright/test";
 test("strategy selection morphs the funding diagram", async ({ page }) => {
   test.setTimeout(60_000);
   await page.setViewportSize({ width: 1440, height: 900 });
-  await page.goto("/demo?studio=jordan");
+  await page.goto("/demo?studio=ishayu");
   await expect(page.getByTestId("capital-studio")).toBeVisible();
   await expect(page.getByRole("heading", { level: 1 })).toContainText("$40,000");
-  await expect(page.getByText("$170.00").first()).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("tuition");
+  await expect(page.getByText("Ishayu").first()).toBeVisible();
+  await expect(page.getByText("$1,873.97").first()).toBeVisible({ timeout: 30_000 });
   await expect(page.getByTestId("goal-amount")).toHaveText("$40,000.00");
   await expect(page.getByText("Proposed funding").first()).toBeVisible();
+  await expect(page.getByText("Fictional demo").first()).toBeVisible();
 
   await page.getByRole("radio", { name: /Cash and a stock lot/ }).click();
-  await expect(page.getByTestId("funding-diagram")).toContainText("$35,000.00");
+  await expect(page.getByTestId("funding-diagram")).toContainText("$40,000.00");
   await expect(page.getByTestId("funding-diagram")).not.toContainText("Bitcoin");
 
   await page.getByTestId("source-node").first().click();
@@ -23,10 +26,8 @@ test("strategy selection morphs the funding diagram", async ({ page }) => {
   await expect(page.getByRole("dialog")).toHaveCount(0);
 
   await page.getByTestId("reset-studio").click();
-  await expect(
-    page.getByRole("radio", { name: /Cash, crypto, and a small stock sale/ }),
-  ).toBeChecked();
-  await expect(page.getByTestId("funding-diagram")).toContainText("Bitcoin");
+  await expect(page.getByRole("radio", { name: /Securities line alone/ })).toBeChecked();
+  await expect(page.getByTestId("funding-diagram")).toContainText("Securities line");
 });
 
 const STUDIO_VIEWPORTS = [
@@ -40,7 +41,8 @@ test("header text stays apart and each flow meets its card and the goal", async 
   for (const viewport of STUDIO_VIEWPORTS) {
     await page.setViewportSize(viewport);
     await page.goto("/demo?studio=jordan");
-    await expect(page.getByText("$170.00").first()).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByText("$1,873.97").first()).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByText("Ishayu").first()).toBeVisible();
     await expect(page.getByTestId("funding-path").first()).toBeVisible();
     await expect(page.getByText("Capital One Nessie")).toBeHidden();
     await expect(page.getByTestId("heloc-excluded")).toContainText(
@@ -143,25 +145,27 @@ test("locking a holding reruns the optimizer only when that holding is in the mi
 }) => {
   test.setTimeout(60_000);
   await page.setViewportSize({ width: 1440, height: 900 });
-  await page.goto("/demo?studio=jordan");
-  await expect(page.getByText("$170.00").first()).toBeVisible({ timeout: 30_000 });
+  await page.goto("/demo?studio=ishayu");
+  await expect(page.getByText("$1,873.97").first()).toBeVisible({ timeout: 30_000 });
 
   const scnb = page.locator("[data-symbol='SCN-B']");
   await scnb.focus();
   await page.keyboard.press("Enter");
-  await expect(page.getByTestId("protect-message")).toContainText("$910.71");
+  await expect(page.getByTestId("protect-message")).toContainText("not in the recommended mix");
   await expect(page.locator("[data-symbol='SCN-B']")).toHaveAttribute("aria-pressed", "true");
-  await expect(page.getByTestId("source-node").filter({ hasText: "Stock SCN-A" })).toBeVisible();
+  await expect(page.getByRole("radio", { name: /Securities line alone/ })).toBeChecked();
+  await expect(page.getByRole("radio", { name: /Cash and a stock lot/ })).toContainText(
+    "$4,840.00",
+  );
   await expect(page.getByTestId("source-node").filter({ hasText: "Stock SCN-B" })).toHaveCount(0);
-  await expect(page.getByTestId("locked-out")).toContainText("Stock SCN-B is locked");
 
   await page.getByTestId("reset-studio").click();
-  await expect(page.getByText("$170.00").first()).toBeVisible();
+  await expect(page.getByText("$1,873.97").first()).toBeVisible();
   await page.getByRole("radio", { name: /Cash and a stock lot/ }).click();
   await page.locator("[data-symbol='SCN-A']").click();
   await expect(page.getByTestId("protect-message")).toContainText("not in the recommended mix");
   await expect(page.getByTestId("protect-message")).toContainText("picture stays the same");
-  await expect(page.getByTestId("funding-diagram")).toContainText("$35,000.00");
+  await expect(page.getByTestId("funding-diagram")).toContainText("$40,000.00");
   await expect(page.getByTestId("source-node").filter({ hasText: "Stock SCN-B" })).toBeVisible();
   await expect(page.getByTestId("locked-out")).toHaveCount(0);
 });
@@ -170,7 +174,10 @@ test("one click applies the 25% drop and shows the reranked mix", async ({ page 
   test.setTimeout(60_000);
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/demo?studio=jordan");
-  await expect(page.getByText("$170.00").first()).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByText("$1,873.97").first()).toBeVisible({ timeout: 30_000 });
+  await page.screenshot({
+    path: "/opt/cursor/artifacts/screenshots/ishayu-tuition-default.png",
+  });
 
   const toggle = page.getByTestId("stress-toggle");
   await toggle.focus();
@@ -183,6 +190,13 @@ test("one click applies the 25% drop and shows the reranked mix", async ({ page 
   await expect(page.getByRole("radio", { name: /Cash and a stock lot/ })).toBeChecked();
   await expect(page.getByRole("radio", { name: /Cash and a stock lot/ })).toContainText("$0.00");
   await expect(page.getByTestId("funding-diagram")).toHaveAttribute("data-funded", "true");
+  await page.screenshot({
+    path: "/opt/cursor/artifacts/screenshots/ishayu-tuition-stress.png",
+  });
+  await page.locator("[data-symbol='SCN-B']").click();
+  await expect(page.getByTestId("protect-message")).toContainText("$1,873.97");
+  await expect(page.getByRole("radio", { name: /Securities line alone/ })).toBeChecked();
+  await expect(page.getByTestId("source-node").filter({ hasText: "Stock SCN-B" })).toHaveCount(0);
   const span = await page.evaluate(() => {
     const path = document.querySelector("[data-testid='funding-path']");
     if (!(path instanceof SVGPathElement)) return 0;

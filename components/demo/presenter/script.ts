@@ -55,8 +55,8 @@ export const PRESENTER_STEPS: readonly PresenterStep[] = [
   },
   {
     id: "jordan",
-    title: "Jordan · Capital Studio",
-    hint: "Compare ways to fund $40,000. The chosen cost is estimatedCostCents from the engine. The portfolio breakdown and illustrative federal tax are on this screen, with protected assets and the modeled sale comparison. Nothing is traded.",
+    title: "Ishayu · tuition",
+    hint: "Compare ways to pay $40,000 of tuition. The chosen cost is estimatedCostCents from the engine. The securities line is on screen with the sale and the blend. Nothing is traded.",
     forward: "jordan",
   },
   {

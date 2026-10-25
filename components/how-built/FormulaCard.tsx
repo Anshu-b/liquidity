@@ -45,8 +45,8 @@ export function FormulaCard({ figures }: { figures: FormulaFigures }) {
         Published identities
       </h2>
       <p className="mt-2 text-sm text-muted">
-        These rows are the Alex oracle. Capital Studio shows Jordan&apos;s estimatedCostCents from
-        the engine. Jordan has no stored optimal-cost oracle.
+        These rows are the Alex oracle. Capital Studio shows Ishayu&apos;s estimatedCostCents from
+        the engine. Ishayu has no stored optimal-cost oracle.
       </p>
       <table className="mt-4 w-full text-left text-sm">
         <caption className="sr-only">Alex oracle identities</caption>

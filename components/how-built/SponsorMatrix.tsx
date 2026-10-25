@@ -79,7 +79,7 @@ const SPONSORS: readonly {
       "Alpaca daily bars when the market-data gate is open and keys are set. Otherwise scenario marks.",
     reference: "A live bar is labeled live. A seed mark is labeled scenario.",
     simulated:
-      "Jordan's sale prices are scenario assumptions unless the value observation is live.",
+      "Ishayu's sale prices are scenario assumptions unless the value observation is live.",
   },
   {
     service: "FHFA",

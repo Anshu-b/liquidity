@@ -2,9 +2,9 @@
 
 Liquidity is a Cal Hacks 13.0 prototype. It decides which pool of money should fund an upcoming
 obligation, when to move it, and when to leave it alone. The two worked examples are a student
-cash-flow demo (Alex Morgan) and a larger funding comparison (Jordan Lee). A deterministic
-TypeScript engine owns every dollar figure. Language models may explain a result. They may not
-calculate the authoritative amount or move money.
+cash-flow demo (Alex Morgan) and a tuition funding comparison (Ishayu; seed id `jordan`). A
+deterministic TypeScript engine owns every dollar figure. Language models may explain a result. They
+may not calculate the authoritative amount or move money.
 
 The app shell, shared types, design tokens, and demo fixtures are in place. `/`, `/demo`, and
 `/how-built` are built. `/demo` runs the golden path on fixtures: it does not forecast through
@@ -119,10 +119,10 @@ Scenario dates are `YYYY-MM-DD`. The demo clock is `2026-10-24`.
 
 Alex, on time, needs **$1,519** from savings, including an early **$625** top-up that must settle
 before **October 29**. If the October 30 paycheck misses the November 5 card statement, the savings
-need is **$3,709**, and the plan stays feasible. Jordan needs **$40,000** in 60 days and has a
-fictional securities-backed line at **9.5%**. Those figures are checked by `pnpm test` and
-`pnpm validate-seeds`. They are not computed by `lib/finance` yet. Jordan's optimal cost is
-deliberately absent.
+need is **$3,709**, and the plan stays feasible. Ishayu needs **$40,000** of spring tuition in 60
+days and has a fictional securities-backed line at **9.5%**. The engine's chosen modeled cost on
+that seed is **$1,873.97** of interest. The seed id stays `jordan`, and `costOracle` stays null.
+Those identities are checked by `pnpm test` and `pnpm validate-seeds`.
 
 Personas are fictional. Do not add real bank exports, CSVs, statements, or secrets. `.gitignore`
 rejects the usual export extensions.
@@ -143,7 +143,7 @@ Keys do nothing while a field is focused.
 | Key       | Action                                                               |
 | --------- | -------------------------------------------------------------------- |
 | `1`–`4`   | Autopilot, Capital Studio, Activity, Ask                             |
-| `A` / `B` | Alex (Scenario A) / Jordan (Scenario B)                              |
+| `A` / `B` | Alex (Scenario A) / Ishayu (Scenario B)                              |
 | `D`       | Delay the October 30 paycheck by 8 days                              |
 | `E`       | Unexpected expense. The plan needs review. No new total is invented. |
 | `T`       | Reject the current transfer                                          |

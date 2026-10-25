@@ -436,7 +436,7 @@ export function useLiveDemo(options?: {
       section: personaId === "jordan" ? "capital" : "autopilot",
       stressMenuOpen: false,
       approvalOpen: false,
-      statusNote: personaId === "jordan" ? "Opening Jordan's session…" : null,
+      statusNote: personaId === "jordan" ? "Opening Ishayu's session…" : null,
     });
     if (personaId === "jordan" && !dataRef.current.jordan) {
       const jordan = await loadPersona("jordan", dataRef.current.chrome);
@@ -732,7 +732,7 @@ export function useLiveDemo(options?: {
       patchChrome({ marketDropRecorded: true });
     }
     if (version === undefined) {
-      patchChrome({ statusNote: "Jordan's session did not open." });
+      patchChrome({ statusNote: "Ishayu's session did not open." });
       return;
     }
     const jordan = await planPersona(
