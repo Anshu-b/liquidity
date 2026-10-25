@@ -124,9 +124,17 @@ described the `/v2` client. Decision 58 replaces it. The adapter does not call `
 `GET` of the app, `/schema`, and `/inputs` returned 403 `API_KEY_SCOPE_RESTRICTED`. The trigger key
 cannot read the input schema. The body above is the one that returned 202.
 
-`result.text` on a finished run is a JSON string `{"response":"..."}`. Parse the HTTP body, parse
-`result.text`, then parse `response` when it is itself JSON. `result.chatText` is plain text and is
-not accepted as the proposal. `cancelled` is stored as `failed`.
+A pending poll returns `result: null`. That run stays `pending` with `provenance: "live"`. One poll
+that fails to parse keeps the stored live handle and is retried. A poll timeout after a run id
+exists stays `provenance: "live"` and `providerStatus: "timed_out"`.
+
+A finished run puts the six-key proposal in `result.artifacts[]`, the JSON file
+`liquidity-recovery-<workItemId>.json`. The adapter downloads that URL with the Bearer key. The
+response is a 302 to S3, and the redirect is followed with no `Authorization` header. The artifact
+is validated with the strict schema below. `result.text` is run metadata and can contain the
+operator's login email, so it is not logged, stored, or shown. A legacy `result.text` of
+`{"response":"<json>"}` is still accepted. `result.chatText` is prose. The first JSON object in that
+prose is a last fallback. `cancelled` is stored as `failed`.
 
 `completed` does not mean the text is a recovery. The hosted agent that answered the probe was a
 market-analysis agent and said the input did not match its form. The adapter validates `response`
@@ -181,16 +189,18 @@ A start that fails before a run id exists returns the fixture note: `providerSta
 - `POST /runs` with `{"inputs":{"incident":"<text>"}}` returns 202
   `{ id, status: "pending", appId, appName }`. A string `inputs` returns 400 `INVALID_INPUT`.
 - `GET /runs/{id}` moves `pending` → `running` → `completed` in about 12 seconds.
+- A pending body is
+  `{ id, status: "pending", threadId, result: null, errorCode: null, startedAt, completedAt: null, createdAt }`.
 - A completed body is
-  `{ id, status, threadId, result: { text, chatText, artifacts? }, errorCode, startedAt, completedAt, createdAt }`.
-- `result.text` is the JSON string `{"response":"..."}`. `result.chatText` is plain text.
-- The current hosted agent completed with a market-analysis refusal, which this adapter treats as
-  fixture.
+  `{ id, status, threadId, result: { text, chatText, artifacts }, errorCode, startedAt, completedAt, createdAt }`.
+- `result.text` is metadata (`task`, `input`, `operator`, `children_count`). `operator` is an email
+  and is not stored. `result.chatText` is prose.
+- `result.artifacts[0]` is `{ id, url, type: "application/json", title }` for
+  `liquidity-recovery-<workItemId>.json`. That file is the six-key proposal. The download URL is
+  `https://agent.creao.ai/api/v1/runs/{id}/artifacts/download` and redirects to S3.
 
 Not verified:
 
-- A completed run whose `response` is the Recovery Investigator JSON. The agent still has to be
-  rebuilt with the prompt below.
 - A share URL.
 
 ### System prompt for the rebuilt agent

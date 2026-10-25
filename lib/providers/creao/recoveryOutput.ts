@@ -3,9 +3,11 @@
  * Recovery Investigator input and output.
  *
  * The app API accepts `{"inputs":{"incident":"<text>"}}`. The text is a JSON
- * string of flat packet fields. `result.text` is itself a JSON string
- * `{"response":"..."}`, and `response` must be the proposal JSON below.
- * A completed HTTP status with any other text is not a recovery.
+ * string of flat packet fields. A finished run stores the six-key proposal in
+ * the JSON artifact `liquidity-recovery-<workItemId>.json`. `result.text` is
+ * run metadata and is only a fallback when it is `{"response":"<json>"}`.
+ * `result.chatText` is prose. A completed body that is not this proposal is
+ * not a recovery. Operator email and `result.text` are never copied out.
  */
 import { z } from "zod";
 import type { CreaoIncidentPacket } from "@/lib/contracts";
@@ -58,13 +60,16 @@ export function incidentRequestBody(packet: CreaoIncidentPacket): {
   return { inputs: { incident } };
 }
 
+const EMAIL = /[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i;
+
 /**
  * Reads a Recovery Investigator proposal from `result.text`.
  *
  * @param text - `result.text`. Parsed once as `{"response":"..."}`, then `response` is parsed as JSON.
+ *   A JSON object with no `response` key is parsed as the proposal itself.
  * @param packet - Incident used to accept `proposedCandidateId`, or null after a process restart.
  * @returns The proposal, or a failure that must not be shown as a completed sponsor run.
- * Side effects: none. `result.chatText` is ignored.
+ * Side effects: none. The raw text is not returned.
  */
 export function readRecoveryProposal(
   text: string | undefined,
@@ -72,33 +77,74 @@ export function readRecoveryProposal(
 ): { ok: true; proposal: RecoveryProposal } | { ok: false; reason: string } {
   const unwrapped = unwrapResponse(text);
   if (!unwrapped.ok) return unwrapped;
-  const parsed = recoveryProposalSchema.safeParse(unwrapped.value);
+  return acceptProposal(unwrapped.value, packet);
+}
+
+/**
+ * Reads a proposal from a completed run.
+ *
+ * Tries the JSON artifact body, then `result.text`, then the first JSON object
+ * in `result.chatText`. The first value that passes the strict schema wins.
+ *
+ * @param input - Artifact JSON and the two result strings. `text` is not copied into the result.
+ * @param packet - Incident used to accept `proposedCandidateId`, or null after a process restart.
+ * @returns The proposal, or a failure that must not be shown as a completed sponsor run.
+ * Side effects: none.
+ */
+export function readRecoveryProposalFromRun(
+  input: { artifact?: unknown; text?: string; chatText?: string },
+  packet: CreaoIncidentPacket | null,
+): { ok: true; proposal: RecoveryProposal } | { ok: false; reason: string } {
+  const candidates: unknown[] = [];
+  if (input.artifact !== undefined && input.artifact !== null) candidates.push(input.artifact);
+  if (typeof input.text === "string") candidates.push(input.text);
+  for (const value of chatJsonValues(input.chatText)) candidates.push(value);
+  for (const candidate of candidates) {
+    const parsed = candidateFrom(candidate, packet);
+    if (parsed.ok) return parsed;
+  }
+  return { ok: false, reason: CREAO_CONTENT_FALLBACK };
+}
+
+/**
+ * @param value - A parsed proposal object.
+ * @param packet - Incident used to accept `proposedCandidateId`, or null.
+ * @returns The proposal, or a content failure. Raw metadata is not copied.
+ * Side effects: none.
+ */
+function acceptProposal(
+  value: unknown,
+  packet: CreaoIncidentPacket | null,
+): { ok: true; proposal: RecoveryProposal } | { ok: false; reason: string } {
+  const parsed = recoveryProposalSchema.safeParse(value);
   if (!parsed.success) return { ok: false, reason: CREAO_CONTENT_FALLBACK };
-  const value = parsed.data;
+  const fields = parsed.data;
   const joined = [
-    value.failureCause,
-    value.comparison,
-    value.proposal,
-    value.nextQuestion,
-    ...value.evidence,
+    fields.failureCause,
+    fields.comparison,
+    fields.proposal,
+    fields.nextQuestion,
+    ...fields.evidence,
   ].join("\n");
-  if (looksLikeSecret(joined)) return { ok: false, reason: CREAO_CONTENT_FALLBACK };
+  if (looksLikeSecret(joined) || EMAIL.test(joined)) {
+    return { ok: false, reason: CREAO_CONTENT_FALLBACK };
+  }
 
   let proposedCandidateId: string | undefined;
-  if (typeof value.proposedCandidateId === "string") {
-    const allowed = packet?.approvedCandidateIds.includes(value.proposedCandidateId) ?? false;
-    if (!allowed || !idSchema.safeParse(value.proposedCandidateId).success) {
+  if (typeof fields.proposedCandidateId === "string") {
+    const allowed = packet?.approvedCandidateIds.includes(fields.proposedCandidateId) ?? false;
+    if (!allowed || !idSchema.safeParse(fields.proposedCandidateId).success) {
       if (packet) return { ok: false, reason: CREAO_CONTENT_FALLBACK };
     } else {
-      proposedCandidateId = value.proposedCandidateId;
+      proposedCandidateId = fields.proposedCandidateId;
     }
   }
 
   const analysis = [
-    `Failure: ${value.failureCause}`,
-    `Comparison: ${value.comparison}`,
-    `Proposal: ${value.proposal}`,
-    `Next question: ${value.nextQuestion}`,
+    `Failure: ${fields.failureCause}`,
+    `Comparison: ${fields.comparison}`,
+    `Proposal: ${fields.proposal}`,
+    `Next question: ${fields.nextQuestion}`,
   ]
     .join(" ")
     .slice(0, 2_000);
@@ -106,11 +152,11 @@ export function readRecoveryProposal(
   return {
     ok: true,
     proposal: {
-      failureCause: value.failureCause,
-      comparison: value.comparison,
-      proposal: value.proposal,
-      evidence: value.evidence,
-      nextQuestion: value.nextQuestion,
+      failureCause: fields.failureCause,
+      comparison: fields.comparison,
+      proposal: fields.proposal,
+      evidence: fields.evidence,
+      nextQuestion: fields.nextQuestion,
       ...(proposedCandidateId ? { proposedCandidateId } : {}),
       analysis,
     },
@@ -118,10 +164,109 @@ export function readRecoveryProposal(
 }
 
 /**
+ * @param candidate - An artifact object or a `result.text` string.
+ * @param packet - Incident used to accept `proposedCandidateId`, or null.
+ * @returns The proposal, or a content failure.
+ * Side effects: none.
+ */
+function candidateFrom(
+  candidate: unknown,
+  packet: CreaoIncidentPacket | null,
+): { ok: true; proposal: RecoveryProposal } | { ok: false; reason: string } {
+  if (typeof candidate === "string") return readRecoveryProposal(candidate, packet);
+  if (candidate && typeof candidate === "object" && "response" in candidate) {
+    return readRecoveryProposal(JSON.stringify(candidate), packet);
+  }
+  return acceptProposal(candidate, packet);
+}
+
+/**
  * @param text - Raw `result.text`.
  * @returns The inner JSON value.
  * Side effects: none.
  */
+/**
+ * @param chatText - Prose from `result.chatText`.
+ * @returns The first fenced or bare JSON object, if one parses. The prose itself is not returned.
+ * Side effects: none.
+ */
+function chatJsonValues(chatText: string | undefined): unknown[] {
+  if (!chatText) return [];
+  const fenced: unknown[] = [];
+  for (const match of chatText.matchAll(/```(?:json)?\s*([\s\S]*?)```/gi)) {
+    const parsed = parseJson(match[1] ?? "");
+    if (parsed !== undefined) fenced.push(parsed);
+  }
+  if (fenced.length > 0) return fenced;
+  const bare = firstJsonObject(chatText);
+  return bare === undefined ? [] : [bare];
+}
+
+/**
+ * @param text - A slice that might be JSON.
+ * @returns The parsed value, or undefined when it is not JSON.
+ * Side effects: none.
+ */
+function parseJson(text: string): unknown | undefined {
+  try {
+    return JSON.parse(text) as unknown;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * @param text - Prose that may contain one JSON object.
+ * @returns The first balanced `{...}` value that parses, or undefined.
+ * Side effects: none.
+ */
+function firstJsonObject(text: string): unknown | undefined {
+  for (let start = text.indexOf("{"); start >= 0; start = text.indexOf("{", start + 1)) {
+    const slice = balancedObject(text, start);
+    if (!slice) continue;
+    const parsed = parseJson(slice);
+    if (parsed !== undefined) return parsed;
+  }
+  return undefined;
+}
+
+/**
+ * @param text - Source text.
+ * @param start - Index of an opening `{`.
+ * @returns The balanced object slice, or null when the braces do not close.
+ * Side effects: none.
+ */
+function balancedObject(text: string, start: number): string | null {
+  let depth = 0;
+  let inString = false;
+  let escape = false;
+  for (let index = start; index < text.length; index += 1) {
+    const char = text[index];
+    if (inString) {
+      if (escape) {
+        escape = false;
+        continue;
+      }
+      if (char === "\\") {
+        escape = true;
+        continue;
+      }
+      if (char === '"') inString = false;
+      continue;
+    }
+    if (char === '"') {
+      inString = true;
+      continue;
+    }
+    if (char === "{") depth += 1;
+    else if (char === "}") {
+      depth -= 1;
+      if (depth === 0) return text.slice(start, index + 1);
+    }
+  }
+  return null;
+}
+
 function unwrapResponse(
   text: string | undefined,
 ): { ok: true; value: unknown } | { ok: false; reason: string } {

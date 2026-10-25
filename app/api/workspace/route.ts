@@ -6,6 +6,7 @@
 import { workspaceSnapshotSchema } from "@/lib/contracts";
 import { getGateway } from "@/app/api/_lib/gateway";
 import { jsonError, jsonOk, newRequestId } from "@/app/api/_lib/http";
+import { workspaceProviderStatuses } from "@/app/api/_lib/providerStatus";
 import { requireSession } from "@/app/api/_lib/session";
 
 export const runtime = "nodejs";
@@ -20,6 +21,7 @@ export async function GET(): Promise<Response> {
     const workspace = await gateway.getWorkspace(opened.session);
     const body = workspaceSnapshotSchema.parse({
       ...workspace.snapshot,
+      providerStatuses: await workspaceProviderStatuses(workspace.snapshot.providerStatuses),
       requestId,
     });
     return jsonOk(body, {

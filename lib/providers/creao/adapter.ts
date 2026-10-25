@@ -5,10 +5,13 @@
  * Live calls use the app API: `POST /runs` and `GET /runs/{id}` on
  * `https://agent.creao.ai/api/v1/apps/{CREAO_AGENT_ID}`. They do not call
  * `developer.creao.ai`. A failed start returns a fixture handle. A run that
- * was accepted stays `live` when a later poll times out. A `completed` body
- * that is not a Recovery Investigator proposal is returned as fixture.
+ * was accepted stays `live` when a later poll times out or fails to parse.
+ * The proposal is downloaded from the JSON artifact. A `completed` body that
+ * is not a Recovery Investigator proposal is returned as fixture.
+ * `result.text` is not logged or stored.
  */
 import { randomUUID } from "node:crypto";
+import { ZodError } from "zod";
 import type {
   CreaoAdapter,
   CreaoIncidentPacket,
@@ -21,7 +24,7 @@ import type { ResponseProvenance } from "@/lib/contracts";
 import { ProviderHttpError } from "@/lib/providers/errors";
 import { logFixtureFallback, requestJson } from "@/lib/providers/http";
 import { selectProviderMode } from "@/lib/providers/mode";
-import type { AdapterOptions } from "@/lib/providers/options";
+import type { AdapterOptions, FetchLike } from "@/lib/providers/options";
 import { resolveLog } from "@/lib/providers/options";
 import { CREAO_ATTEMPT_TIMEOUT_MS, readCreaoConfig } from "@/lib/providers/creao/config";
 import { fixtureRecoveryHandle, fixtureRunId } from "@/lib/providers/creao/fixture";
@@ -29,13 +32,19 @@ import {
   creaoRunId,
   creaoRunObjectSchema,
   creaoRunsListSchema,
+  recoveryArtifactUrls,
 } from "@/lib/providers/creao/inbound";
 import type { CreaoRunObject } from "@/lib/providers/creao/inbound";
 import {
   CREAO_CONTENT_FALLBACK,
   incidentRequestBody,
-  readRecoveryProposal,
+  readRecoveryProposalFromRun,
 } from "@/lib/providers/creao/recoveryOutput";
+
+/** Largest artifact body we will parse, in characters. Larger files are a content fallback. */
+const ARTIFACT_MAX_CHARS = 64 * 1024;
+
+const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);
 
 const PURPOSE = "Proposes a recovery after a plan is invalidated. Cannot write financial state.";
 
@@ -140,7 +149,7 @@ export function createCreaoAdapter(options: AdapterOptions = {}): CreaoAdapter {
           false,
         );
         const run = creaoRunObjectSchema.parse(body);
-        const handle = handleFromRun(localRunId(), run, parsed);
+        const handle = await handleFromRun(localRunId(), run, parsed, downloadArtifact);
         if (handle.provenance === "fixture") {
           logFixtureFallback(
             "creao",
@@ -180,7 +189,7 @@ export function createCreaoAdapter(options: AdapterOptions = {}): CreaoAdapter {
         );
         const localId =
           stored?.handle.recoveryRunId ?? (fitsId(recoveryRunId) ? recoveryRunId : localRunId());
-        const handle = handleFromRun(localId, run, stored?.packet ?? null);
+        const handle = await handleFromRun(localId, run, stored?.packet ?? null, downloadArtifact);
         if (handle.provenance === "fixture") {
           logFixtureFallback(
             "creao",
@@ -200,6 +209,9 @@ export function createCreaoAdapter(options: AdapterOptions = {}): CreaoAdapter {
             fallbackReason: failureReason(error),
           });
         }
+        if (stored && error instanceof ZodError) {
+          return stored.handle;
+        }
         const why = failureReason(error);
         logFixtureFallback("creao", "getRecovery", why, log);
         return creaoRunHandleSchema.parse({
@@ -213,6 +225,28 @@ export function createCreaoAdapter(options: AdapterOptions = {}): CreaoAdapter {
     },
   };
 
+  /**
+   * Downloads one recovery artifact.
+   *
+   * The CREAO URL is requested with the Bearer key and `redirect: "manual"`.
+   * A 302 to S3 is followed with no `Authorization` header. Sending the key to
+   * S3 returns 400. A bad host, a non-JSON body, or a network error is a miss,
+   * not a thrown provider failure.
+   *
+   * @param url - Artifact URL from `result.artifacts`.
+   * @returns The parsed JSON body, or null when this URL cannot be used.
+   * Side effects: one or two GETs. The body is not logged.
+   */
+  async function downloadArtifact(url: string): Promise<unknown | null> {
+    if (!apiKey || !appBaseUrl) return null;
+    return downloadCreaoArtifact(url, {
+      apiKey,
+      origin: new URL(appBaseUrl).origin,
+      fetchImpl: options.fetchImpl ?? ((input, init) => fetch(input, init)),
+      createSignal: options.createSignal,
+    });
+  }
+
   return adapter;
 }
 
@@ -220,17 +254,26 @@ export function createCreaoAdapter(options: AdapterOptions = {}): CreaoAdapter {
  * @param recoveryRunId - Local id remembered by this process.
  * @param run - Parsed app-API run.
  * @param packet - Incident from `startRecovery`, when this process still has it.
- * @returns A contract handle. Unusable completed text is fixture, not `completed`.
- * Side effects: none.
+ * @param download - Fetches one artifact URL. Failures return null.
+ * @returns A contract handle. Unusable completed content is fixture, not `completed`.
+ * Side effects: may download the recovery artifact. `result.text` is not stored.
  */
-function handleFromRun(
+async function handleFromRun(
   recoveryRunId: string,
   run: CreaoRunObject,
   packet: CreaoIncidentPacket | null,
-): CreaoRunHandle {
+  download: (url: string) => Promise<unknown | null>,
+): Promise<CreaoRunHandle> {
   const externalReference = creaoRunId(run);
   if (run.status === "completed") {
-    const proposal = readRecoveryProposal(run.result?.text, packet);
+    const proposal = readRecoveryProposalFromRun(
+      {
+        artifact: await firstArtifact(run, download),
+        text: run.result?.text,
+        chatText: run.result?.chatText,
+      },
+      packet,
+    );
     if (!proposal.ok) {
       if (packet) {
         const fixture = fixtureRecoveryHandle(packet, CREAO_CONTENT_FALLBACK);
@@ -345,6 +388,107 @@ function fitsId(value: string): boolean {
  */
 function localRunId(): string {
   return `creao-${randomUUID()}`;
+}
+
+/**
+ * @param run - A completed run.
+ * @param download - Artifact fetch. A miss returns null.
+ * @returns The first artifact JSON that downloads, or null.
+ * Side effects: GETs matching artifact URLs until one returns JSON.
+ */
+async function firstArtifact(
+  run: CreaoRunObject,
+  download: (url: string) => Promise<unknown | null>,
+): Promise<unknown | null> {
+  for (const url of recoveryArtifactUrls(run.result?.artifacts)) {
+    const body = await download(url);
+    if (body !== null) return body;
+  }
+  return null;
+}
+
+/** What `downloadCreaoArtifact` needs. The key is not logged. */
+interface ArtifactDownload {
+  apiKey: string;
+  origin: string;
+  fetchImpl: FetchLike;
+  createSignal?: (timeoutMs: number) => AbortSignal;
+}
+
+/**
+ * Downloads a CREAO artifact and follows one redirect without the API key.
+ *
+ * @param url - Artifact URL. The key is sent only when its origin matches `origin`.
+ * @param deps - Key, allowed origin, and fetch.
+ * @returns Parsed JSON, or null when the download or the body cannot be used.
+ * Side effects: HTTP GET. The response body is not logged.
+ */
+async function downloadCreaoArtifact(url: string, deps: ArtifactDownload): Promise<unknown | null> {
+  let artifact: URL;
+  try {
+    artifact = new URL(url);
+  } catch {
+    return null;
+  }
+  if (artifact.origin !== deps.origin) return null;
+  const signal = (deps.createSignal ?? ((timeoutMs: number) => AbortSignal.timeout(timeoutMs)))(
+    CREAO_ATTEMPT_TIMEOUT_MS,
+  );
+  let first: Response;
+  try {
+    first = await deps.fetchImpl(artifact.toString(), {
+      method: "GET",
+      redirect: "manual",
+      headers: {
+        accept: "application/json",
+        authorization: `Bearer ${deps.apiKey}`,
+      },
+      signal,
+    });
+  } catch {
+    return null;
+  }
+  if (REDIRECT_STATUSES.has(first.status)) {
+    const location = first.headers.get("location");
+    if (!location) return null;
+    let next: URL;
+    try {
+      next = new URL(location, artifact);
+    } catch {
+      return null;
+    }
+    if (next.protocol !== "https:" || !next.hostname.endsWith(".amazonaws.com")) return null;
+    let second: Response;
+    try {
+      second = await deps.fetchImpl(next.toString(), {
+        method: "GET",
+        redirect: "manual",
+        headers: { accept: "application/json" },
+        signal,
+      });
+    } catch {
+      return null;
+    }
+    if (!second.ok) return null;
+    return readCappedJson(second);
+  }
+  if (!first.ok) return null;
+  return readCappedJson(first);
+}
+
+/**
+ * @param response - Artifact response. The body has not been read.
+ * @returns Parsed JSON, or null when the body is empty, too large, or not JSON.
+ * Side effects: reads the body. The text is not logged.
+ */
+async function readCappedJson(response: Response): Promise<unknown | null> {
+  const text = await response.text();
+  if (text.length === 0 || text.length > ARTIFACT_MAX_CHARS) return null;
+  try {
+    return JSON.parse(text) as unknown;
+  } catch {
+    return null;
+  }
 }
 
 /**
