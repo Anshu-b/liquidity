@@ -2,8 +2,9 @@
  * @module
  * Process-wide adapter instances.
  *
- * CREAO remembers runs on the instance, so start and poll must share it.
- * These imports stay on the server. Client components do not load this file.
+ * CREAO may cache a run on the instance. A fresh process does not need that
+ * cache: the stored external id is passed into `getRecovery`. These imports
+ * stay on the server. Client components do not load this file.
  */
 import { createClaudeAdapter } from "@/lib/agents";
 import { createCreaoAdapter, createNessieAdapter } from "@/lib/providers";

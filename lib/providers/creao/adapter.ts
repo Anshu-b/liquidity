@@ -8,8 +8,11 @@
  * was accepted stays `live` when a later poll times out or fails to parse.
  * The proposal is downloaded from the JSON artifact. A live `completed`
  * proposal is remembered and later reads do not call CREAO or download the
- * artifact again. A 429, a 5xx, a missing artifact, or a failed artifact
- * download on a run CREAO reports completed stays `running` for
+ * artifact again. The memory is a cache: a caller that already stored CREAO's
+ * run id passes it as `externalReference`, and the status URL is that id.
+ * A synthetic `creao-<localId>` path is never requested. A status poll is one
+ * `GET /runs/{id}` with no inner retry. A 429, a 5xx, a missing artifact, or a
+ * failed artifact download on a run CREAO reports completed stays `running` for
  * {@link CREAO_COMPLETED_TRANSIENT_LIMIT} polls before a fixture fallback.
  * A stored live completion is never replaced by that fixture.
  * `result.text` is not logged or stored.
@@ -61,7 +64,8 @@ const PURPOSE = "Proposes a recovery after a plan is invalidated. Cannot write f
 
 interface StoredRun {
   handle: CreaoRunHandle;
-  packet: CreaoIncidentPacket;
+  /** Incident from `startRecovery`. Null when this process only has a polled handle. */
+  packet: CreaoIncidentPacket | null;
   /** Misses after CREAO reported `completed` and the artifact was not usable. */
   transientFailures: number;
   /** True once a poll body said `completed`. A 429 before that does not count toward the fixture fallback. */
@@ -92,6 +96,8 @@ export function createCreaoAdapter(options: AdapterOptions = {}): CreaoAdapter {
   const selection = selectProviderMode(env, config.apiKey);
   const log = resolveLog(options);
   const runs = new Map<string, StoredRun>();
+  /** In-flight status polls, keyed by local id plus external id. One HTTP call per key. */
+  const statusFlights = new Map<string, Promise<CreaoRunHandle>>();
   let healthCache: ProviderHealth | null = null;
   const live = selection.mode === "live" && config.apiKey !== null && config.appBaseUrl !== null;
   const apiKey = config.apiKey;
@@ -108,6 +114,7 @@ export function createCreaoAdapter(options: AdapterOptions = {}): CreaoAdapter {
     path: string,
     init: RequestInit | undefined,
     retryNetwork: boolean,
+    retryStatuses?: readonly number[],
   ): Promise<unknown> {
     if (!apiKey || !appBaseUrl) throw new ProviderHttpError("creao", null, false, "network");
     const response = await requestJson({
@@ -125,7 +132,7 @@ export function createCreaoAdapter(options: AdapterOptions = {}): CreaoAdapter {
       attemptTimeoutMs: CREAO_ATTEMPT_TIMEOUT_MS,
       totalBudgetMs: options.totalBudgetMs,
       retryNetwork,
-      retryStatuses: retryNetwork ? [429, 502, 503] : [429],
+      retryStatuses: retryStatuses ?? (retryNetwork ? [429, 502, 503] : [429]),
       fetchImpl: options.fetchImpl,
       createSignal: options.createSignal,
     });
@@ -134,7 +141,7 @@ export function createCreaoAdapter(options: AdapterOptions = {}): CreaoAdapter {
 
   function remember(
     handle: CreaoRunHandle,
-    packet: CreaoIncidentPacket,
+    packet: CreaoIncidentPacket | null,
     meta: Pick<StoredRun, "transientFailures" | "sawCompleted" | "settled">,
   ): void {
     const existing = runs.get(handle.recoveryRunId);
@@ -151,7 +158,7 @@ export function createCreaoAdapter(options: AdapterOptions = {}): CreaoAdapter {
     if (handle.externalReference) runs.set(handle.externalReference, row);
   }
 
-  function rememberDefault(handle: CreaoRunHandle, packet: CreaoIncidentPacket): void {
+  function rememberDefault(handle: CreaoRunHandle, packet: CreaoIncidentPacket | null): void {
     remember(handle, packet, {
       transientFailures: 0,
       sawCompleted: handle.providerStatus === "completed",
@@ -223,79 +230,106 @@ export function createCreaoAdapter(options: AdapterOptions = {}): CreaoAdapter {
       }
     },
 
-    async getRecovery(recoveryRunId: string): Promise<CreaoRunHandle> {
-      const stored = runs.get(recoveryRunId);
+    async getRecovery(recoveryRunId: string, externalReference?: string): Promise<CreaoRunHandle> {
+      const stored = lookupRun(recoveryRunId, externalReference);
       if (stored?.settled) return stored.handle;
       if (!live) {
         if (stored) return stored.handle;
-        return creaoRunHandleSchema.parse({
-          recoveryRunId: fitsId(recoveryRunId) ? recoveryRunId : fixtureRunId("missing", 0),
-          providerStatus: "failed",
-          evidenceRefs: [],
-          provenance: "fixture",
-          fallbackReason: "No fixture recovery is stored for that id.",
-        });
+        return missingFixture(recoveryRunId, "No fixture recovery is stored for that id.");
       }
-      const external = stored?.handle.externalReference ?? recoveryRunId;
-      try {
-        const run = creaoRunObjectSchema.parse(
-          await call(`/runs/${encodeURIComponent(external)}`, undefined, true),
-        );
-        const localId =
-          stored?.handle.recoveryRunId ?? (fitsId(recoveryRunId) ? recoveryRunId : localRunId());
-        const packet = stored?.packet ?? null;
-        const classified = await classifyRun(localId, run, packet, downloadArtifact, log);
-        if (classified.kind === "miss") {
-          return settleMiss(localId, classified, stored, packet);
-        }
-        if (classified.handle.provenance === "fixture") {
-          logFixtureFallback(
-            "creao",
-            "getRecovery",
-            classified.handle.fallbackReason ?? CREAO_CONTENT_FALLBACK,
-            log,
-          );
-        }
-        if (packet) rememberDefault(classified.handle, packet);
-        return classified.handle;
-      } catch (error) {
-        if (stored && error instanceof ProviderHttpError) {
-          const status = error.status;
-          const transient = status === 429 || (status !== null && status >= 500);
-          if (stored.sawCompleted && transient) {
-            return settleMiss(
-              stored.handle.recoveryRunId,
-              {
-                kind: "miss",
-                externalReference: stored.handle.externalReference ?? external,
-                reason: `http ${status ?? "error"}`,
-              },
-              stored,
-              stored.packet,
-            );
-          }
-          return creaoRunHandleSchema.parse({
-            ...stored.handle,
-            providerStatus: error.kind === "timeout" ? "timed_out" : stored.handle.providerStatus,
-            provenance: "live",
-            fallbackReason: failureReason(error),
-          });
-        }
-        if (stored && error instanceof ZodError) {
-          return stored.handle;
-        }
-        const why = failureReason(error);
-        logFixtureFallback("creao", "getRecovery", why, log);
-        return creaoRunHandleSchema.parse({
-          recoveryRunId: fitsId(recoveryRunId) ? recoveryRunId : fixtureRunId("missing", 0),
-          providerStatus: "failed",
-          evidenceRefs: [],
-          provenance: "fixture",
-          fallbackReason: why,
-        });
+      const external = externalRunId(recoveryRunId, externalReference, stored);
+      if (!external) {
+        logFixtureFallback("creao", "getRecovery", "CREAO run id is not stored", log);
+        return missingFixture(recoveryRunId, "CREAO run id is not stored.");
       }
+      const flightKey = `${recoveryRunId}\n${external}`;
+      const inflight = statusFlights.get(flightKey);
+      if (inflight) return inflight;
+      const flight = pollStatus(recoveryRunId, external, stored).finally(() => {
+        statusFlights.delete(flightKey);
+      });
+      statusFlights.set(flightKey, flight);
+      return flight;
     },
   };
+
+  /**
+   * One status request. Overlapping callers share this promise.
+   *
+   * @param recoveryRunId - Local id returned to the browser.
+   * @param external - CREAO run id. Never a `creao-` local id.
+   * @param stored - Cache row, when this process has one.
+   * @returns The handle. HTTP failures stay on the cached live handle when one exists.
+   * Side effects: one `GET /runs/{external}` and maybe one artifact download.
+   */
+  async function pollStatus(
+    recoveryRunId: string,
+    external: string,
+    stored: StoredRun | undefined,
+  ): Promise<CreaoRunHandle> {
+    try {
+      const run = creaoRunObjectSchema.parse(
+        await call(`/runs/${encodeURIComponent(external)}`, undefined, false, []),
+      );
+      const localId =
+        stored?.handle.recoveryRunId ?? (fitsId(recoveryRunId) ? recoveryRunId : localRunId());
+      const packet = stored?.packet ?? null;
+      const classified = await classifyRun(localId, run, packet, downloadArtifact, log);
+      if (classified.kind === "miss") {
+        return settleMiss(localId, classified, stored, packet);
+      }
+      if (classified.handle.provenance === "fixture") {
+        logFixtureFallback(
+          "creao",
+          "getRecovery",
+          classified.handle.fallbackReason ?? CREAO_CONTENT_FALLBACK,
+          log,
+        );
+      }
+      rememberDefault(classified.handle, packet);
+      return classified.handle;
+    } catch (error) {
+      if (stored && error instanceof ProviderHttpError) {
+        const status = error.status;
+        const transient = status === 429 || (status !== null && status >= 500);
+        if (stored.sawCompleted && transient) {
+          return settleMiss(
+            stored.handle.recoveryRunId,
+            {
+              kind: "miss",
+              externalReference: stored.handle.externalReference ?? external,
+              reason: `http ${status ?? "error"}`,
+            },
+            stored,
+            stored.packet,
+          );
+        }
+        return creaoRunHandleSchema.parse({
+          ...stored.handle,
+          providerStatus: error.kind === "timeout" ? "timed_out" : stored.handle.providerStatus,
+          provenance: "live",
+          fallbackReason: failureReason(error),
+        });
+      }
+      if (stored && error instanceof ZodError) return stored.handle;
+      const why = failureReason(error);
+      logFixtureFallback("creao", "getRecovery", why, log);
+      return missingFixture(recoveryRunId, why);
+    }
+  }
+
+  /**
+   * @param recoveryRunId - Id the caller asked for.
+   * @param externalReference - CREAO run id from Convex, when the caller has it.
+   * @returns The cache row for the local id or the external id.
+   * Side effects: none.
+   */
+  function lookupRun(
+    recoveryRunId: string,
+    externalReference: string | undefined,
+  ): StoredRun | undefined {
+    return runs.get(recoveryRunId) ?? (externalReference ? runs.get(externalReference) : undefined);
+  }
 
   /**
    * Counts one transient miss on a completed run.
@@ -341,7 +375,7 @@ export function createCreaoAdapter(options: AdapterOptions = {}): CreaoAdapter {
       );
       return fixture;
     }
-    return creaoRunHandleSchema.parse({
+    const handle = creaoRunHandleSchema.parse({
       recoveryRunId,
       providerStatus: next <= CREAO_COMPLETED_TRANSIENT_LIMIT ? "running" : "failed",
       externalReference: miss.externalReference,
@@ -349,6 +383,20 @@ export function createCreaoAdapter(options: AdapterOptions = {}): CreaoAdapter {
       provenance: next <= CREAO_COMPLETED_TRANSIENT_LIMIT ? "live" : "fixture",
       fallbackReason: retryReason(miss.reason, next),
     });
+    remember(handle, null, {
+      transientFailures: next,
+      sawCompleted: true,
+      settled: next > CREAO_COMPLETED_TRANSIENT_LIMIT,
+    });
+    if (handle.provenance === "fixture") {
+      logFixtureFallback(
+        "creao",
+        "getRecovery",
+        handle.fallbackReason ?? CREAO_CONTENT_FALLBACK,
+        log,
+      );
+    }
+    return handle;
   }
 
   /**
@@ -600,6 +648,53 @@ function fitsId(value: string): boolean {
  */
 function localRunId(): string {
   return `creao-${randomUUID()}`;
+}
+
+/**
+ * @param id - Candidate run id.
+ * @returns True for ids this process minted (`creao-` or `fxcreao-`). Those are not CREAO's ids.
+ * Side effects: none.
+ */
+function isLocalCreaoId(id: string): boolean {
+  return id.startsWith("creao-") || id.startsWith("fxcreao-");
+}
+
+/**
+ * Chooses the id CREAO will accept on `GET /runs/{id}`.
+ *
+ * @param recoveryRunId - Local id, or the external id when the caller has only that.
+ * @param externalReference - Stored CREAO run id, when the caller passed one.
+ * @param stored - Cache row. Its `externalReference` is used when the argument is absent.
+ * @returns The CREAO run id, or null when the only id is a synthetic local id.
+ * Side effects: none. Does not build a URL.
+ */
+function externalRunId(
+  recoveryRunId: string,
+  externalReference: string | undefined,
+  stored: StoredRun | undefined,
+): string | null {
+  const fromCaller = externalReference?.trim();
+  if (fromCaller && !isLocalCreaoId(fromCaller)) return fromCaller;
+  const fromStored = stored?.handle.externalReference;
+  if (fromStored && !isLocalCreaoId(fromStored)) return fromStored;
+  if (!isLocalCreaoId(recoveryRunId)) return recoveryRunId;
+  return null;
+}
+
+/**
+ * @param recoveryRunId - Id the caller asked for.
+ * @param fallbackReason - Safe sentence. It does not include a response body.
+ * @returns A failed fixture handle. Not a sponsor result.
+ * Side effects: none.
+ */
+function missingFixture(recoveryRunId: string, fallbackReason: string): CreaoRunHandle {
+  return creaoRunHandleSchema.parse({
+    recoveryRunId: fitsId(recoveryRunId) ? recoveryRunId : fixtureRunId("missing", 0),
+    providerStatus: "failed",
+    evidenceRefs: [],
+    provenance: "fixture",
+    fallbackReason,
+  });
 }
 
 /**

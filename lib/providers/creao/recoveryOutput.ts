@@ -138,11 +138,12 @@ function acceptProposal(
   let proposedCandidateId: string | undefined;
   const warnings: string[] = [];
   if (typeof fields.proposedCandidateId === "string") {
-    const allowed = packet?.approvedCandidateIds.includes(fields.proposedCandidateId) ?? false;
     const idOk = idSchema.safeParse(fields.proposedCandidateId).success;
-    if (allowed && idOk) {
+    if (!packet) {
+      if (idOk) proposedCandidateId = fields.proposedCandidateId;
+    } else if (idOk && packet.approvedCandidateIds.includes(fields.proposedCandidateId)) {
       proposedCandidateId = fields.proposedCandidateId;
-    } else if (packet) {
+    } else {
       warnings.push(
         `proposedCandidateId ${fields.proposedCandidateId.slice(0, 80)} is not an approved candidate.`,
       );
