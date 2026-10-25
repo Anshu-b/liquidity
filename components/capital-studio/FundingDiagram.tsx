@@ -153,11 +153,11 @@ export function FundingDiagram({
   return (
     <div
       ref={rootRef}
-      className="relative h-full min-h-0 w-full"
+      className="relative w-full"
       data-testid="funding-diagram"
       data-funded={funded ? "true" : "false"}
     >
-      <div className="grid h-full w-full grid-cols-[minmax(20rem,24rem)_minmax(4rem,1fr)_minmax(12rem,16rem)] items-center gap-3">
+      <div className="grid w-full grid-cols-[minmax(20rem,24rem)_minmax(4rem,1fr)_minmax(12rem,16rem)] items-start gap-3">
         <ul className="col-start-1 flex min-h-0 flex-col justify-center gap-3">
           {sources.map((source) => {
             const lone = sources.length === 1;
@@ -222,7 +222,7 @@ export function FundingDiagram({
           ) : null}
         </ul>
         <div className="col-start-2 h-full" aria-hidden="true" />
-        <div className="col-start-3 flex h-full items-center">
+        <div className="col-start-3 flex items-start">
           <div
             ref={goalRef}
             className={`w-full rounded-3xl border px-4 py-5 text-center ${
