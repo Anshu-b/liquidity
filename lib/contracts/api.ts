@@ -315,7 +315,19 @@ export const recoveryStatusResponseSchema = z
     recoveryRunId: idSchema,
     status: z.enum(["pending", "running", "completed", "failed", "timed_out"]),
     analysis: z.string().optional(),
+    /** Recovery Investigator field. Omitted until a proposal is parsed. */
+    failureCause: z.string().min(1).optional(),
+    /** Recovery Investigator field. Omitted until a proposal is parsed. */
+    comparison: z.string().min(1).optional(),
+    /** Recovery Investigator field. It does not mean a transfer posted. */
+    proposal: z.string().min(1).optional(),
+    /** Recovery Investigator evidence. `evidenceRefs` repeats the same strings. */
+    evidence: z.array(z.string().min(1)).optional(),
+    /** Recovery Investigator field. Omitted until a proposal is parsed. */
+    nextQuestion: z.string().min(1).optional(),
     proposedCandidateId: idSchema.optional(),
+    /** Set when a returned candidate id was dropped because it was not approved. */
+    warnings: z.array(z.string().min(1)).max(8).optional(),
     evidenceRefs: z.array(z.string()),
     requestId: requestIdSchema,
     provenance: responseProvenanceSchema.optional(),
@@ -325,6 +337,33 @@ export const recoveryStatusResponseSchema = z
 
 /** See `recoveryStatusResponseSchema`. */
 export type RecoveryStatusResponse = z.infer<typeof recoveryStatusResponseSchema>;
+
+/**
+ * Parsed CREAO proposal stored for a later read.
+ * `result.text` is not a field. A live `completed` row is not replaced by a fixture.
+ */
+export const storedRecoveryResultSchema = z
+  .object({
+    recoveryRunId: idSchema,
+    providerRunId: idSchema,
+    status: z.enum(["pending", "running", "completed", "failed", "timed_out"]),
+    provenance: responseProvenanceSchema,
+    externalReference: z.string().min(1).optional(),
+    analysis: z.string().optional(),
+    evidenceRefs: z.array(z.string()),
+    failureCause: z.string().min(1).optional(),
+    comparison: z.string().min(1).optional(),
+    proposal: z.string().min(1).optional(),
+    evidence: z.array(z.string().min(1)).optional(),
+    nextQuestion: z.string().min(1).optional(),
+    proposedCandidateId: idSchema.optional(),
+    warnings: z.array(z.string().min(1)).max(8).optional(),
+    fallbackReason: z.string().min(1).optional(),
+  })
+  .strict();
+
+/** See `storedRecoveryResultSchema`. */
+export type StoredRecoveryResult = z.infer<typeof storedRecoveryResultSchema>;
 
 /** One row of `GET /api/providers/status`. No secret material. */
 export const providerStatusRowSchema = z

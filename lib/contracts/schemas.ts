@@ -111,6 +111,7 @@ export {
   startRecoveryResponseSchema,
   recoveryStatusQuerySchema,
   recoveryStatusResponseSchema,
+  storedRecoveryResultSchema,
   providerStatusRowSchema,
   providerStatusResponseSchema,
 } from "@/lib/contracts/api";
