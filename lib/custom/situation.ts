@@ -1,0 +1,733 @@
+/**
+ * @module
+ * Inputs for the custom sandbox on `/demo?studio=custom`.
+ *
+ * Money is integer cents. Rates are decimals (`0.079` is 7.9%). Dates are
+ * `YYYY-MM-DD` on the scenario calendar, which starts October 24, 2026.
+ * This module does not import the finance engine. The browser and the route
+ * share the schema. `analyzeCustomSituation` is the only planner.
+ */
+import { z } from "zod";
+
+/** Scenario clock shared with the other demos. Not the wall clock. */
+export const SCENARIO_AS_OF = "2026-10-24";
+
+/** How far a custom plan looks ahead. Matches the engine's 180-day horizon. */
+export const SCENARIO_HORIZON_DAYS = 180;
+
+/** Largest amount the sandbox will plan, in cents. One billion dollars. */
+export const MAX_CENTS = 100_000_000_000;
+
+const MONTHS = [
+  "January",
+  "February",
+  "March",
+  "April",
+  "May",
+  "June",
+  "July",
+  "August",
+  "September",
+  "October",
+  "November",
+  "December",
+] as const;
+
+/**
+ * Adds calendar days on the scenario clock.
+ *
+ * @param iso - `YYYY-MM-DD`. The caller validates it.
+ * @param days - Whole days. Negative counts backward.
+ * @returns The resulting `YYYY-MM-DD`, using UTC so a timezone cannot shift the day.
+ * Side effects: none.
+ */
+export function addScenarioDays(iso: string, days: number): string {
+  const [year, month, day] = iso.split("-").map(Number);
+  const utc = new Date(Date.UTC(year ?? 1970, (month ?? 1) - 1, (day ?? 1) + days));
+  const y = utc.getUTCFullYear();
+  const m = String(utc.getUTCMonth() + 1).padStart(2, "0");
+  const d = String(utc.getUTCDate()).padStart(2, "0");
+  return `${y}-${m}-${d}`;
+}
+
+/**
+ * Adds calendar months, clamping the day to the target month.
+ *
+ * @param iso - `YYYY-MM-DD`.
+ * @param months - Whole months. Negative counts backward.
+ * @returns The resulting `YYYY-MM-DD`.
+ * Side effects: none.
+ */
+export function addScenarioMonths(iso: string, months: number): string {
+  const [year, month, day] = iso.split("-").map(Number);
+  const cursor = new Date(Date.UTC(year ?? 1970, (month ?? 1) - 1 + months, 1));
+  const dim = new Date(Date.UTC(cursor.getUTCFullYear(), cursor.getUTCMonth() + 1, 0)).getUTCDate();
+  const clamped = Math.min(day ?? 1, dim);
+  const result = new Date(Date.UTC(cursor.getUTCFullYear(), cursor.getUTCMonth(), clamped));
+  const y = result.getUTCFullYear();
+  const m = String(result.getUTCMonth() + 1).padStart(2, "0");
+  const d = String(result.getUTCDate()).padStart(2, "0");
+  return `${y}-${m}-${d}`;
+}
+
+/** Last day the custom planner will schedule. */
+export const SCENARIO_HORIZON_END = addScenarioDays(SCENARIO_AS_OF, SCENARIO_HORIZON_DAYS);
+
+/**
+ * Formats a scenario date in English without using the host timezone.
+ *
+ * @param iso - `YYYY-MM-DD`.
+ * @returns A date such as `October 24, 2026`, or the original text when it is not a date.
+ * Side effects: none.
+ */
+export function formatScenarioDate(iso: string): string {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso);
+  if (!match) return iso;
+  const month = MONTHS[Number(match[2]) - 1];
+  if (!month) return iso;
+  return `${month} ${Number(match[3])}, ${match[1]}`;
+}
+
+/**
+ * Rounds cents to a dollar string. The engine stays in cents.
+ *
+ * @param amountCents - Integer cents. A non-integer returns an em dash.
+ * @returns A dollar amount such as `$1,500`. Amounts from 1 to 49 cents return `under $1`.
+ * Side effects: none.
+ */
+export function wholeDollars(amountCents: number): string {
+  if (!Number.isSafeInteger(amountCents)) return "—";
+  const negative = amountCents < 0;
+  const abs = Math.abs(amountCents);
+  if (abs > 0 && abs < 50) return negative ? "-under $1" : "under $1";
+  const dollars = Math.floor((abs + 50) / 100);
+  const grouped = dollars.toString().replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+  return `${negative ? "-" : ""}$${grouped}`;
+}
+
+const localId = z
+  .string()
+  .regex(/^[A-Za-z0-9][A-Za-z0-9_-]{0,40}$/, "Use letters, digits, or hyphens.");
+
+const label = z.string().trim().min(1, "Enter a name.").max(40, "Use a shorter name.");
+
+const dateText = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Use a YYYY-MM-DD date.");
+
+function money(min: number, minMessage: string) {
+  return z
+    .number({ invalid_type_error: "Enter a number.", required_error: "Enter a number." })
+    .int("Use whole dollars.")
+    .min(min, minMessage)
+    .max(MAX_CENTS, "Use an amount under $1,000,000,000.");
+}
+
+const nonnegative = money(0, "Amounts cannot be negative.");
+const positive = money(1, "Enter an amount greater than zero.");
+
+const rate = z
+  .number({ invalid_type_error: "Enter a rate.", required_error: "Enter a rate." })
+  .finite("Enter a rate from 0% to 100%.")
+  .min(0, "Enter a rate from 0% to 100%.")
+  .max(1, "Enter a rate from 0% to 100%.");
+
+const ratio = z
+  .number({ invalid_type_error: "Enter a percent.", required_error: "Enter a percent." })
+  .finite("Enter a loan-to-value from 0% to 100%.")
+  .min(0, "Enter a loan-to-value from 0% to 100%.")
+  .max(1, "Enter a loan-to-value from 0% to 100%.");
+
+export const HOLDING_TYPES = ["stock", "etf", "crypto", "property", "other"] as const;
+export const PAY_FREQUENCIES = ["weekly", "biweekly", "monthly"] as const;
+
+const holdingSchema = z
+  .object({
+    id: localId,
+    type: z.enum(HOLDING_TYPES),
+    name: label,
+    valueCents: nonnegative,
+    costBasisCents: nonnegative,
+    holdingPeriod: z.enum(["short", "long", "dated"]),
+    purchasedOn: dateText.optional(),
+    protect: z.boolean(),
+  })
+  .strict();
+
+const cardSchema = z
+  .object({
+    id: localId,
+    name: label,
+    limitCents: nonnegative,
+    balanceCents: nonnegative,
+    apr: rate,
+    dueDate: dateText,
+  })
+  .strict();
+
+const paycheckSchema = z
+  .object({
+    id: localId,
+    amountCents: positive,
+    frequency: z.enum(PAY_FREQUENCIES),
+    nextDate: dateText,
+  })
+  .strict();
+
+const otherInflowSchema = z
+  .object({
+    id: localId,
+    title: label,
+    amountCents: positive,
+    expectedOn: dateText,
+    confirmed: z.boolean(),
+  })
+  .strict();
+
+const expenseSchema = z.discriminatedUnion("kind", [
+  z
+    .object({
+      id: localId,
+      kind: z.literal("one_time"),
+      title: label,
+      amountCents: positive,
+      dueDate: dateText,
+    })
+    .strict(),
+  z
+    .object({
+      id: localId,
+      kind: z.literal("card_purchase"),
+      title: label,
+      amountCents: positive,
+      payoffBy: dateText,
+    })
+    .strict(),
+  z
+    .object({
+      id: localId,
+      kind: z.literal("recurring"),
+      title: label,
+      amountCents: positive,
+      dueDate: dateText,
+      frequency: z.enum(PAY_FREQUENCIES),
+    })
+    .strict(),
+]);
+
+const advancedSchema = z
+  .object({
+    securitiesApr: rate,
+    securitiesLtv: ratio,
+    propertyApr: rate,
+    propertyLtv: ratio,
+    repaymentMonths: z
+      .number({ invalid_type_error: "Enter a number of months." })
+      .int("Use a whole number of months.")
+      .min(1, "Choose a repayment length from 1 to 36 months.")
+      .max(36, "Choose a repayment length from 1 to 36 months."),
+  })
+  .strict();
+
+/**
+ * One custom situation. Amounts are cents. Rates and loan-to-value are decimals.
+ */
+export const customSituationSchema = z
+  .object({
+    personaName: label,
+    checkingCents: nonnegative,
+    savingsCents: nonnegative,
+    savingsApy: rate,
+    cushionCents: nonnegative,
+    holdings: z.array(holdingSchema).max(8, "Use at most 8 holdings."),
+    cards: z.array(cardSchema).max(4, "Use at most 4 cards."),
+    paychecks: z.array(paycheckSchema).max(4, "Use at most 4 paychecks."),
+    otherInflows: z.array(otherInflowSchema).max(6, "Use at most 6 other inflows."),
+    expenses: z.array(expenseSchema).max(8, "Use at most 8 expenses."),
+    advanced: advancedSchema,
+  })
+  .strict()
+  .superRefine((value, ctx) => {
+    const ids = [
+      ...value.holdings.map((row) => row.id),
+      ...value.cards.map((row) => row.id),
+      ...value.paychecks.map((row) => row.id),
+      ...value.otherInflows.map((row) => row.id),
+      ...value.expenses.map((row) => row.id),
+    ];
+    const seen = new Set<string>();
+    for (const id of ids) {
+      if (seen.has(id)) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ["holdings"],
+          message: "Two rows share an id. Remove one and add it again.",
+        });
+        break;
+      }
+      seen.add(id);
+    }
+    value.holdings.forEach((holding, index) => {
+      if (holding.holdingPeriod === "dated") {
+        if (!holding.purchasedOn) {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            path: ["holdings", index, "purchasedOn"],
+            message: "Enter the purchase date.",
+          });
+        } else {
+          checkDate(holding.purchasedOn, ["holdings", index, "purchasedOn"], ctx, "acquired");
+        }
+      }
+    });
+    value.cards.forEach((card, index) => {
+      if (card.balanceCents > card.limitCents) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ["cards", index, "balanceCents"],
+          message: "The balance cannot be higher than the limit.",
+        });
+      }
+      checkDate(card.dueDate, ["cards", index, "dueDate"], ctx, "due");
+    });
+    value.paychecks.forEach((paycheck, index) => {
+      checkDate(paycheck.nextDate, ["paychecks", index, "nextDate"], ctx, "due");
+    });
+    value.otherInflows.forEach((inflow, index) => {
+      checkDate(inflow.expectedOn, ["otherInflows", index, "expectedOn"], ctx, "due");
+    });
+    value.expenses.forEach((expense, index) => {
+      const due = expense.kind === "card_purchase" ? expense.payoffBy : expense.dueDate;
+      const path =
+        expense.kind === "card_purchase"
+          ? ["expenses", index, "payoffBy"]
+          : ["expenses", index, "dueDate"];
+      checkDate(due, path, ctx, "due");
+    });
+  });
+
+/** See `customSituationSchema`. */
+export type CustomSituation = z.infer<typeof customSituationSchema>;
+
+/** One holding row. */
+export type CustomHolding = CustomSituation["holdings"][number];
+
+/** One expense row. */
+export type CustomExpense = CustomSituation["expenses"][number];
+
+/** A field the form can point at. */
+export interface FieldIssue {
+  path: string;
+  message: string;
+}
+
+const ADVANCED = {
+  securitiesApr: 0.079,
+  securitiesLtv: 0.5,
+  propertyApr: 0.075,
+  propertyLtv: 0.6,
+  repaymentMonths: 6,
+} as const;
+
+function baseCash(): Pick<
+  CustomSituation,
+  "personaName" | "checkingCents" | "savingsCents" | "savingsApy" | "cushionCents" | "advanced"
+> {
+  return {
+    personaName: "Judge",
+    checkingCents: 850_000,
+    savingsCents: 1_400_000,
+    savingsApy: 0.041,
+    cushionCents: 200_000,
+    advanced: { ...ADVANCED },
+  };
+}
+
+/**
+ * The situation shown before anyone edits.
+ *
+ * @returns A parsed situation. Checking and savings can cover the default bills.
+ * Side effects: none.
+ */
+export function defaultSituation(): CustomSituation {
+  return customSituationSchema.parse({
+    ...baseCash(),
+    holdings: [
+      {
+        id: "holding-vti",
+        type: "etf",
+        name: "VTI",
+        valueCents: 2_400_000,
+        costBasisCents: 1_900_000,
+        holdingPeriod: "long",
+        protect: false,
+      },
+      {
+        id: "holding-aapl",
+        type: "stock",
+        name: "AAPL",
+        valueCents: 1_100_000,
+        costBasisCents: 640_000,
+        holdingPeriod: "short",
+        protect: false,
+      },
+      {
+        id: "holding-btc",
+        type: "crypto",
+        name: "Bitcoin",
+        valueCents: 400_000,
+        costBasisCents: 350_000,
+        holdingPeriod: "long",
+        protect: false,
+      },
+    ],
+    cards: [
+      {
+        id: "card-visa",
+        name: "Visa",
+        limitCents: 600_000,
+        balanceCents: 90_000,
+        apr: 0.1999,
+        dueDate: "2026-11-18",
+      },
+    ],
+    paychecks: [
+      {
+        id: "pay-salary",
+        amountCents: 320_000,
+        frequency: "biweekly",
+        nextDate: "2026-11-06",
+      },
+    ],
+    otherInflows: [
+      {
+        id: "inflow-bonus",
+        title: "Expected bonus",
+        amountCents: 50_000,
+        expectedOn: "2026-11-25",
+        confirmed: false,
+      },
+    ],
+    expenses: [
+      {
+        id: "expense-party",
+        kind: "card_purchase",
+        title: "Card purchase",
+        amountCents: 240_000,
+        payoffBy: "2026-11-20",
+      },
+      {
+        id: "expense-rent",
+        kind: "recurring",
+        title: "Rent",
+        amountCents: 190_000,
+        dueDate: "2026-11-02",
+        frequency: "monthly",
+      },
+    ],
+  });
+}
+
+/**
+ * Fills a named preset. The engine still computes the plan.
+ *
+ * @param id - `small` is a $25 purchase. `impossible` is a $10,000,000 bill on a $1,000 balance sheet. `tuition` is a $40,000 bill.
+ * @returns A parsed situation.
+ * Side effects: none.
+ */
+export function presetSituation(id: "small" | "impossible" | "tuition"): CustomSituation {
+  if (id === "small") {
+    const base = defaultSituation();
+    return customSituationSchema.parse({
+      ...base,
+      cards: base.cards.map((card) => ({ ...card, balanceCents: 0 })),
+      otherInflows: [],
+      expenses: [
+        {
+          id: "expense-small",
+          kind: "card_purchase",
+          title: "Small purchase",
+          amountCents: 2_500,
+          payoffBy: "2026-11-20",
+        },
+      ],
+    });
+  }
+  if (id === "impossible") {
+    return customSituationSchema.parse({
+      personaName: "Judge",
+      checkingCents: 40_000,
+      savingsCents: 30_000,
+      savingsApy: 0.041,
+      cushionCents: 0,
+      holdings: [
+        {
+          id: "holding-tiny",
+          type: "stock",
+          name: "Tiny lot",
+          valueCents: 30_000,
+          costBasisCents: 30_000,
+          holdingPeriod: "long",
+          protect: false,
+        },
+      ],
+      cards: [],
+      paychecks: [],
+      otherInflows: [],
+      expenses: [
+        {
+          id: "expense-impossible",
+          kind: "one_time",
+          title: "Impossible bill",
+          amountCents: 1_000_000_000,
+          dueDate: "2026-11-20",
+        },
+      ],
+      advanced: { ...ADVANCED },
+    });
+  }
+  return customSituationSchema.parse({
+    personaName: "Judge",
+    checkingCents: 150_000,
+    savingsCents: 200_000,
+    savingsApy: 0.041,
+    cushionCents: 100_000,
+    holdings: [
+      {
+        id: "holding-equity",
+        type: "stock",
+        name: "Broad stock",
+        valueCents: 16_000_000,
+        costBasisCents: 3_000_000,
+        holdingPeriod: "long",
+        protect: false,
+      },
+      {
+        id: "holding-fund",
+        type: "etf",
+        name: "Index fund",
+        valueCents: 2_000_000,
+        costBasisCents: 200_000,
+        holdingPeriod: "long",
+        protect: false,
+      },
+    ],
+    cards: [],
+    paychecks: [
+      {
+        id: "pay-tuition",
+        amountCents: 400_000,
+        frequency: "monthly",
+        nextDate: "2026-12-30",
+      },
+    ],
+    otherInflows: [],
+    expenses: [
+      {
+        id: "expense-tuition",
+        kind: "one_time",
+        title: "International tuition",
+        amountCents: 4_000_000,
+        dueDate: "2026-12-15",
+      },
+    ],
+    advanced: { ...ADVANCED },
+  });
+}
+
+/**
+ * Collects friendly field errors.
+ *
+ * @param input - Unknown JSON or a form object.
+ * @returns An empty list when the situation matches the schema.
+ * Side effects: none.
+ */
+export function situationIssues(input: unknown): FieldIssue[] {
+  const parsed = customSituationSchema.safeParse(input);
+  if (parsed.success) return [];
+  return parsed.error.issues.map((issue) => ({
+    path: issue.path.map(String).join("."),
+    message: issue.message,
+  }));
+}
+
+/**
+ * @param issues - Issues from `situationIssues`.
+ * @param path - A field path such as `expenses.0.amountCents`.
+ * @returns The first message for that field, or undefined.
+ * Side effects: none.
+ */
+export function issueFor(issues: readonly FieldIssue[], path: string): string | undefined {
+  return issues.find((issue) => issue.path === path)?.message;
+}
+
+const flowSchema = z
+  .object({
+    id: z.string().min(1).max(80),
+    label: z.string().min(1).max(80),
+    amountCents: z.number().int(),
+    kind: z.enum(["cash", "sale", "borrow"]),
+  })
+  .strict();
+
+const timelineSchema = z
+  .object({
+    id: z.string().min(1).max(80),
+    date: z.string().min(1).max(40),
+    label: z.string().min(1).max(80),
+    amountCents: z.number().int(),
+  })
+  .strict();
+
+/**
+ * What the results panel is allowed to show.
+ * Dollars are formatted from the cent fields. The main view does not render raw engine codes.
+ */
+export const customViewSchema = z
+  .object({
+    requestId: z.string().min(1).max(120),
+    personaName: z.string().min(1).max(40),
+    asOfLabel: z.string().min(1).max(40),
+    idle: z.boolean(),
+    feasible: z.boolean(),
+    conditional: z.boolean(),
+    headline: z.string().min(1).max(240),
+    recommendation: z.string().min(1).max(400),
+    purchaseCents: z.number().int(),
+    netWorthCents: z.number().int(),
+    shortfallCents: z.number().int().nullable(),
+    addedCosts: z
+      .array(
+        z
+          .object({
+            label: z.string().min(1).max(40),
+            cents: z.number().int(),
+          })
+          .strict(),
+      )
+      .max(8),
+    addedCents: z.number().int().nullable(),
+    totalCents: z.number().int().nullable(),
+    flows: z.array(flowSchema).max(8),
+    timeline: z.array(timelineSchema).max(24),
+    alternatives: z
+      .array(
+        z
+          .object({
+            title: z.string().min(1).max(80),
+            reason: z.string().min(1).max(200),
+          })
+          .strict(),
+      )
+      .max(4),
+    stressActive: z.boolean(),
+    stressNote: z.string().min(1).max(160).nullable(),
+    usesSale: z.boolean(),
+    usesBorrowing: z.boolean(),
+    disclaimer: z.string().min(1).max(160),
+    developer: z
+      .object({
+        status: z.string().min(1).max(40),
+        planId: z.string().min(1).max(120),
+        facts: z.array(z.string().min(1).max(500)).max(40),
+      })
+      .strict(),
+  })
+  .strict();
+
+/** See `customViewSchema`. */
+export type CustomView = z.infer<typeof customViewSchema>;
+
+/** localStorage key for the last situation a browser planned. */
+export const CUSTOM_SITUATION_STORAGE_KEY = "liquidity.customSituation";
+
+/**
+ * Encodes a situation so it can live in a query string.
+ *
+ * @param situation - A parsed situation.
+ * @returns Base64url JSON. It contains no secrets.
+ * Side effects: none.
+ */
+export function encodeSituation(situation: CustomSituation): string {
+  const bytes = new TextEncoder().encode(JSON.stringify(situation));
+  let binary = "";
+  for (const byte of bytes) binary += String.fromCharCode(byte);
+  return btoa(binary).replaceAll("+", "-").replaceAll("/", "_").replaceAll("=", "");
+}
+
+/**
+ * Reads a situation from a query value.
+ *
+ * @param encoded - Base64url JSON from `encodeSituation`.
+ * @returns The situation, or null when the text is empty, corrupt, or invalid.
+ * Side effects: none.
+ */
+export function decodeSituation(encoded: string | undefined): CustomSituation | null {
+  if (!encoded) return null;
+  try {
+    const padded = encoded.replaceAll("-", "+").replaceAll("_", "/");
+    const pad = padded.length % 4 === 0 ? "" : "=".repeat(4 - (padded.length % 4));
+    const binary = atob(padded + pad);
+    const bytes = Uint8Array.from(binary, (char) => char.charCodeAt(0));
+    const json: unknown = JSON.parse(new TextDecoder().decode(bytes));
+    const parsed = customSituationSchema.safeParse(json);
+    return parsed.success ? parsed.data : null;
+  } catch {
+    return null;
+  }
+}
+
+function isRealDate(iso: string): boolean {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso);
+  if (!match) return false;
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  const utc = new Date(Date.UTC(year, month - 1, day));
+  return (
+    utc.getUTCFullYear() === year && utc.getUTCMonth() === month - 1 && utc.getUTCDate() === day
+  );
+}
+
+function checkDate(
+  iso: string,
+  path: (string | number)[],
+  ctx: z.RefinementCtx,
+  kind: "due" | "acquired",
+): void {
+  if (!isRealDate(iso)) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path,
+      message: "Use a real calendar date.",
+    });
+    return;
+  }
+  if (kind === "acquired") {
+    if (iso > SCENARIO_AS_OF) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path,
+        message: "A purchase date has to be on or before October 24, 2026.",
+      });
+    } else if (iso < "1990-01-01") {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path,
+        message: "Use a purchase date after January 1, 1990.",
+      });
+    }
+    return;
+  }
+  if (iso < SCENARIO_AS_OF) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path,
+      message: "That date is before October 24, 2026.",
+    });
+  } else if (iso > SCENARIO_HORIZON_END) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path,
+      message: `That date is past the 180-day window ending ${formatScenarioDate(SCENARIO_HORIZON_END)}.`,
+    });
+  }
+}
