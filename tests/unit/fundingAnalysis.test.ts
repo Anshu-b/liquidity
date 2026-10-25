@@ -14,7 +14,7 @@ import {
 } from "@/lib/demo/jeronimo/fixture";
 import { addCalendarDays, analyzeFunding, buildFundingAnalysis } from "@/lib/finance";
 import type { ScenarioSnapshot } from "@/lib/finance";
-import { runJeronimoAnalysis } from "@/app/api/_lib/analyzeFunding";
+import { runJeronimoAnalysis, runJeronimoShellAnalysis } from "@/app/api/_lib/analyzeFunding";
 import { describe, expect, it } from "vitest";
 
 function snapshot(): ScenarioSnapshot {
@@ -198,6 +198,40 @@ describe("Jeronimo debit and overrides", () => {
       stressed.candidates.find((row) => row.id === stressed.recommendedCandidateId)?.costs
         .totalCents,
     ).not.toBe(baseCost);
+  });
+
+  it("maps the shell twist and echoes the caller's request id", () => {
+    const requestId = "11111111-1111-4111-8111-111111111111";
+    const body = runJeronimoShellAnalysis(
+      {
+        purchaseAmountCents: jeronimoPurchase.amountCents,
+        paycheckDate: "2026-11-13",
+        protectNvda: true,
+        marketShock: 0,
+        reserveFloorCents: jeronimoPersona.policy.checkingFloorCents,
+        requestId,
+      },
+      "req_fallback",
+    );
+    expect(body.requestId).toBe(requestId);
+    expect(body.headline).not.toMatch(/\b(funded|safe|approved)\b/i);
+    expect(body.analysis.status).toBe("needs_approval");
+    expect(body.analysis.policiesApplied.map((row) => row.instrumentKey)).toContain(
+      "US_EQUITY:NVDA",
+    );
+    const shocked = runJeronimoShellAnalysis(
+      { protectNvda: false, marketShock: 0.2, requestId },
+      "req_fallback",
+    );
+    const pick = shocked.analysis.candidates.find(
+      (row) => row.id === shocked.analysis.recommendedCandidateId,
+    );
+    expect(pick?.portfolioImpact.soldInstrumentKeys).toContain("US_EQUITY:NVDA");
+    expect(pick?.costs.totalCents).not.toBe(
+      body.analysis.candidates.find((row) => row.id === body.analysis.recommendedCandidateId)?.costs
+        .totalCents,
+    );
+    expect(() => runJeronimoShellAnalysis({ purchaseCents: 100 }, "req_fallback")).toThrow();
   });
 
   it("answers the route with a request id and the same card status", () => {

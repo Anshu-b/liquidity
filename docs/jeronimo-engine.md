@@ -1,13 +1,15 @@
 # Jeronimo engine output
 
 Measured from `analyzeFunding` on `lib/demo/jeronimo/fixture.ts` after the open-cycle due date in
-decision 125. Amounts are integer cents. The purchase is BJ's Wholesale Club, intended 2026-10-26.
+decision 126. Amounts are integer cents. The purchase is BJ's Wholesale Club, intended 2026-10-26.
 The card close is 2026-10-28, so the new charge is payable 2026-11-18. The issued $380.00 statement
 is unchanged. Nothing in this file is a stored plan.
 
-`POST /api/analyze` with `{}` is the card column. `checkout: "debit"` is the debit column. The
-server headline for the default card run is: "This what-if depends on income that is not confirmed.
-It does not hold the reserves if that income does not arrive. Nothing has moved."
+`POST /api/analyze` with `{}` is the card column. `checkout: "debit"` is the debit column.
+`POST /api/jeronimo/analyze` accepts the shell twist and echoes `requestId`. `marketShock: 0.2` is
+the 20% haircut. `protectNvda: false` drops the never-sell rule. The server headline for the default
+card run is: "This what-if depends on income that is not confirmed. It does not hold the reserves if
+that income does not arrive. Nothing has moved."
 
 ## Card checkout, NVDA protected
 

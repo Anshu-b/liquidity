@@ -23,6 +23,7 @@ import {
   type RecoveryStatusResponse,
   type WorkspaceSnapshot,
 } from "@/lib/contracts";
+import { autopilotHeading } from "@/components/demo/decision/planCopy";
 import type { LiveChrome } from "@/components/demo/state/types";
 import {
   formatAnnualRate,
@@ -288,9 +289,11 @@ function buildAutopilot(input: LiveScreenInput): AutopilotModel {
     kicker: delayed
       ? `Replanned · plan v${plan.version}`
       : `Plan v${plan.version} · ${plan.status}`,
-    heading: delayed
-      ? "Payroll moved eight days. The original plan depended on an inflow that is not there."
-      : "The engine funded the bills from checking and savings.",
+    heading: autopilotHeading({
+      status: plan.status,
+      delayed,
+      explanationFacts: plan.explanationFacts,
+    }),
     lede: delayed
       ? "Plan actions come from optimizeFunding. Approval is still required. Nothing is posted."
       : "Unverified payroll stays out of the protected lane. Every transfer still needs approval.",
@@ -357,9 +360,11 @@ function buildAutopilot(input: LiveScreenInput): AutopilotModel {
           ? `Plan v${plan.version} approved · simulation only`
           : decision === "rejected"
             ? "Proposal rejected"
-            : delayed
-              ? "Fund the bills from savings"
-              : "Top up checking before rent",
+            : plan.status === "infeasible"
+              ? "No feasible funding strategy"
+              : delayed
+                ? "Fund the bills from savings"
+                : "Top up checking before rent",
       body:
         plan.explanationFacts.find((fact) => fact.startsWith("Net savings")) ??
         plan.explanationFacts[0] ??
@@ -719,8 +724,7 @@ function forecastModel(bundle: PersonaBundle): ForecastModel {
     }));
   const breach = bundle.plan.forecast.find((day) => day.policyBreaches.length > 0);
   return {
-    caption:
-      "Daily balances from projectDailyBalances. The chart keeps event days, the lowest checking day, and the horizon.",
+    caption: "Engine forecast for checking. Event days, the lowest day, and the horizon.",
     floorCents: floor,
     floorLabel: `Floor ${usd(floor)}`,
     series: [
@@ -808,7 +812,7 @@ function taxDragCents(plan: FundingPlan): number | null {
 }
 
 function costNote(plan: FundingPlan): string {
-  if (plan.estimatedCostCents === null) return "The engine left estimatedCostCents null.";
+  if (plan.estimatedCostCents === null) return "Not computed";
   if (taxDragCents(plan) === null) return "estimatedCostCents from the engine.";
   return "estimatedCostCents from the engine. Illustrative federal tax is included.";
 }
@@ -980,7 +984,10 @@ function strategyTitle(id: string): string {
   if (id.includes("cash-crypto")) return "Cash, crypto, and a low-gain lot";
   if (id.includes("cash-and-tax") || id.includes("tax-lot")) return "Cash and a specific lot";
   if (id.includes("highest-tax")) return "Highest-tax lot";
-  if (id.includes("checking")) return "Checking and savings";
+  if (id.includes("early-card-pay")) return "Pay the card early";
+  if (id.includes("checking-then-savings-protected")) return "Checking then savings, protected";
+  if (id.includes("savings-then-checking")) return "Savings then checking";
+  if (id.includes("checking-then-savings")) return "Checking then savings";
   return "Engine candidate";
 }
 

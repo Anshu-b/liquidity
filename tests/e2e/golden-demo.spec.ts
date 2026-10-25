@@ -6,7 +6,7 @@ import { expect, test } from "@playwright/test";
 
 test("delay, replan to the delayed oracle, approve, and record the audit", async ({ page }) => {
   test.setTimeout(90_000);
-  await page.goto("/demo");
+  await page.goto("/demo?persona=alex");
   await expect(page.getByText(/Finance engine/)).toBeVisible({ timeout: 60_000 });
   await expect(page.getByTestId("funding-total")).toHaveText("$1,519.00", { timeout: 60_000 });
   await expect(page.getByText("Fictional scenario").first()).toBeVisible();

@@ -919,7 +919,19 @@ arithmetic is in `lib/finance/README.md`. No contract type was added.
      public demo, including `/demo`. `www` redirects there. Those docs keep the Vercel host as the
      fallback address. This change does not edit `app/api` or `lib/finance`, and it does not deploy.
 
-124. **A shortfall before the earliest settlement is repaired later and still infeasible.** An
+124. **Jeronimo is the default `/demo` screen, and a plan headline follows status.** `?persona=alex`
+     and `?presenter=1` keep Alex's studio. `?persona=jordan` and `?studio=jordan` both mount the
+     merged Capital Studio through `app/demo/CapitalStudioMount.tsx`. `?present=1` starts Jeronimo
+     presentation mode and walks stages with the arrow keys. It does not hard-code an engine result.
+     `autopilotHeading` prefers the first `explanationFacts` entry when that sentence is already an
+     engine headline, including a floor clause. Otherwise it derives the sentence from
+     `plan.status`. An infeasible plan with no engine headline uses "No feasible funding strategy
+     found under your current constraints." The word funded is reserved for an executed plan.
+     Distinct cash candidates keep distinct titles. A null modeled cost reads "Not computed". The
+     safe-to-spend badge appears only when that amount is null. The forecast eyebrow uses the model
+     caption. The UI does not import `lib/finance`.
+
+125. **A shortfall before the earliest settlement is repaired later and still infeasible.** An
      upcoming bill on the as-of date can drop checking under the floor before savings can settle
      (Saturday 2026-10-24 expense, earliest savings credit Tuesday 2026-10-27). Those cents are
      scheduled onto the first settleable date instead of being dropped, which had left checking at
@@ -933,14 +945,14 @@ arithmetic is in `lib/finance/README.md`. No contract type was added.
      is that headline. Alex $1,519 / $3,709 and Jordan's $170 are unchanged. No contract field was
      added.
 
-125. **An open card cycle keeps its due date.** `cardPayable` used `dueDate + 30` whenever an unpaid
+126. **An open card cycle keeps its due date.** `cardPayable` used `dueDate + 30` whenever an unpaid
      statement obligation existed, so Jeronimo's 2026-10-26 purchase (close 2026-10-28) was payable
      2026-12-18. A purchase on or before `statementCloseDate` is now payable on that cycle's due
      date, 2026-11-18. The issued statement amount is still not increased. A purchase after the
      close, and Alex's card with no `statementCloseDate`, still use the previous rule. The $1,519
      and $3,709 identities do not move.
 
-126. **Funding analysis is a read-only view of the same draft.** `buildFundingAnalysis` and
+127. **Funding analysis is a read-only view of the same draft.** `buildFundingAnalysis` and
      `analyzeFunding` in `lib/finance/fundingAnalysis.ts` rank `optimizeFunding` on the books
      `scenarioOptimizeInputs` already built for `evaluateScenarioImpact`. They do not price a second
      tax and they do not store a plan. `POST /api/analyze` loads the Jeronimo fixture on the server.
@@ -961,3 +973,7 @@ arithmetic is in `lib/finance/README.md`. No contract type was added.
      `docs/jeronimo-engine.md`. The open-cycle due date moved the large sale from 2026-12-15 to
      2026-11-13 and left the default cost at 5915. A paycheck on 2026-11-27 misses that payment, so
      that stress costs 13115. The engine was not retuned to hold the older date.
+     `POST /api/jeronimo/analyze` is the shell. It accepts `purchaseAmountCents`, `paycheckDate`,
+     `protectNvda`, `marketShock` (a decimal decline; `0.2` is the 20% lab haircut),
+     `reserveFloorCents`, and `checkout`. It echoes the caller's `requestId`. `protectNvda: false`
+     drops `never_sell`. The analysis object is the same view.

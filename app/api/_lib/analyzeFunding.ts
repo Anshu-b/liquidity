@@ -71,6 +71,62 @@ export function runJeronimoAnalysis(
   }
 }
 
+const shellRequestIdSchema = z
+  .string()
+  .trim()
+  .regex(/^[A-Za-z0-9][A-Za-z0-9_-]{0,80}$/);
+
+const shellRequestSchema = z
+  .object({
+    purchaseAmountCents: z.number().int().positive().max(25_000_000).optional(),
+    paycheckDate: isoDateSchema.optional(),
+    protectNvda: z.boolean().optional(),
+    marketShock: z.number().finite().gte(0).lte(0.9).optional(),
+    reserveFloorCents: z.number().int().nonnegative().max(100_000_000).optional(),
+    checkout: z.enum(["card", "debit"]).optional(),
+    requestId: shellRequestIdSchema.optional(),
+  })
+  .strict();
+
+/**
+ * Maps the Jeronimo shell twist onto `analyzeFunding`.
+ *
+ * @param payload - Shell body. Amounts are cents. `marketShock` is a decimal decline (`0.2` is 20%).
+ * @param fallbackRequestId - Used when the body omits `requestId`.
+ * @returns The analysis report. The caller's `requestId` is echoed when it is present.
+ * @throws RouteFailure `INVALID_INPUT` when the body is outside the shell contract.
+ * Side effects: none.
+ */
+export function runJeronimoShellAnalysis(
+  payload: unknown,
+  fallbackRequestId: string,
+): FundingAnalysisReport & { requestId: string } {
+  const parsed = shellRequestSchema.safeParse(payload);
+  if (!parsed.success) {
+    throw new RouteFailure("INVALID_INPUT", "The request body does not match the contract.");
+  }
+  const data = parsed.data;
+  const shock =
+    data.marketShock === undefined || data.marketShock === 0
+      ? undefined
+      : -Math.round(data.marketShock * 100);
+  return runJeronimoAnalysis(
+    {
+      ...(data.purchaseAmountCents === undefined
+        ? {}
+        : { purchaseCents: data.purchaseAmountCents }),
+      ...(data.paycheckDate === undefined ? {} : { paycheckDate: data.paycheckDate }),
+      ...(data.reserveFloorCents === undefined
+        ? {}
+        : { checkingFloorCents: data.reserveFloorCents }),
+      ...(data.protectNvda === false ? { protectedSymbols: [] } : {}),
+      ...(shock === undefined ? {} : { marketShockPct: shock }),
+      ...(data.checkout === undefined ? {} : { checkout: data.checkout }),
+    },
+    data.requestId ?? fallbackRequestId,
+  );
+}
+
 function jeronimoSnapshot(): ScenarioSnapshot {
   return {
     snapshotVersion: 1,

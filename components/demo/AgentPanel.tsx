@@ -21,7 +21,9 @@ export function AgentPanel({ autopilot }: { autopilot: AutopilotModel }) {
       <section className={`${panelClass} p-4 sm:p-5`}>
         <div className="flex items-center justify-between gap-3">
           <h3 className="text-sm font-semibold text-ink">Safe to spend</h3>
-          <Badge tone="neutral">Not computed</Badge>
+          {autopilot.safeToSpend.amount.amountCents === null ? (
+            <Badge tone="neutral">Not computed</Badge>
+          ) : null}
         </div>
         <div className="mt-3">
           <CountUpMoney
