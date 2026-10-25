@@ -52,7 +52,15 @@ export function DemoModeSwitch({
     </nav>
   );
   if (placement === "floating") {
-    return <div className="fixed bottom-20 left-4 z-[80]">{nav}</div>;
+    const style =
+      current === "jeronimo"
+        ? { top: "0.5rem", left: "34rem" }
+        : { top: "3.75rem", right: "1rem" };
+    return (
+      <div className="fixed z-[80]" style={style}>
+        {nav}
+      </div>
+    );
   }
   return nav;
 }

@@ -122,7 +122,7 @@ export function PlanChat({
   if (!mounted) return null;
 
   return createPortal(
-    <div className="fixed bottom-20 right-4 z-50 flex w-[22rem] max-w-[calc(100vw-2rem)] flex-col items-end gap-2">
+    <div className="fixed bottom-16 right-4 z-50 flex w-[22rem] max-w-[calc(100vw-2rem)] flex-col items-end gap-2">
       {open ? (
         <section
           id={panelId}
