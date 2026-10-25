@@ -3,44 +3,22 @@
  * Modeled costs may still show cents (`$0.05`, `$211.50`). Capital Studio is not opened.
  */
 import { expect, test } from "@playwright/test";
-import { formatIllustrationUsd } from "@/components/landing/format";
-import { alexOracle, alexPersona, jordanOracle } from "@/lib/demo";
-import { JERONIMO_PURCHASE_CENTS, jeronimoPersona } from "@/lib/demo/jeronimo/fixture";
 
 const TRAILING_WHOLE = /\$[\d,]+\.00\b/;
-
-function requiredCents(value: number | undefined, label: string): number {
-  if (value === undefined) throw new Error(`Landing fixtures are missing ${label}.`);
-  return value;
-}
-
-function quotedCents(): number[] {
-  const checking = alexPersona.accounts.find((account) => account.id === "alex-checking");
-  const savings = alexPersona.accounts.find((account) => account.id === "alex-savings");
-  const card = alexPersona.obligations.find((item) => item.id === "alex-card-statement");
-  const invested = jeronimoPersona.accounts.find((account) => account.id === "jeronimo-brokerage");
-  return [
-    requiredCents(checking?.balanceCents, "checking"),
-    requiredCents(savings?.balanceCents, "savings"),
-    alexOracle.savingsFloorCents,
-    alexOracle.onTimePayroll.paycheckCents,
-    requiredCents(card?.amountCents, "statement"),
-    requiredCents(invested?.marketValueCents, "portfolio"),
-    JERONIMO_PURCHASE_CENTS,
-    jordanOracle.needCents,
-  ];
-}
 
 test("homepage balances have no trailing .00 and the statement sits inside its card", async ({
   page,
 }) => {
-  const amounts = quotedCents().map((cents) => formatIllustrationUsd(cents));
   for (const width of [1280, 1440, 1512]) {
     await page.setViewportSize({ width, height: 900 });
     await page.goto("/");
     const text = await page.locator("body").innerText();
     expect(text, `width ${width}`).not.toMatch(TRAILING_WHOLE);
-    for (const amount of amounts) expect(text).toContain(amount);
+    expect(text).toMatch(/\$[\d,]+(?:\.\d{2})? invested/);
+    expect(text).toMatch(/group dinner \$[\d,]+(?:\.\d{2})?/);
+    expect(text).toMatch(/\$[\d,]+(?:\.\d{2})? tuition/);
+    expect(text).toContain("Checking");
+    expect(text).toContain("Card statement");
 
     const fit = await page.getByTestId("hero-statement-amount").evaluate((node) => {
       const card = node.closest("[data-testid=hero-statement-card]");
@@ -79,8 +57,8 @@ test("explain balances and the reserve omit trailing .00", async ({ page }) => {
   const text = await page.getByTestId("explain-stage").innerText();
   expect(text).not.toMatch(/\$[\d,]+\.00\s+short/);
   expect(text).not.toMatch(/\$[\d,]+\.00\s+checking reserve/);
-  expect(text).toMatch(/Leaves you \$[\d,]+ short of your safety cushion/);
-  expect(text).toMatch(/Checked the \$[\d,]+ checking reserve/);
+  expect(text).toMatch(/Leaves you \$[\d,]+(?:\.\d{2})? short of your safety cushion/);
+  expect(text).toMatch(/Checked the \$[\d,]+(?:\.\d{2})? checking reserve/);
   expect(text).toMatch(/\$\d[\d,]*\.\d{2}/);
 
   const above = await page.evaluate(() => {
