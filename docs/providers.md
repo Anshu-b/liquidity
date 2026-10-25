@@ -7,22 +7,24 @@ label every result `live` or `fixture`. A fixture is not a sponsor response.
 
 ## Layout
 
-| Path                                           | Role                                                                  |
-| ---------------------------------------------- | --------------------------------------------------------------------- |
-| `lib/providers/registry.ts`                    | `createProviderRegistry()` builds every adapter from one environment. |
-| `lib/providers/http.ts`                        | 8 second budget, one retry, errors that omit the URL and the body.    |
-| `lib/providers/mode.ts`                        | `LIQUIDITY_PROVIDER_MODE` plus the presence of a key.                 |
-| `lib/providers/nessie/`                        | Capital One Nessie sandbox. Read accounts, purchases, and deposits.   |
-| `lib/providers/creao/`                         | CREAO Recovery Investigator on the agent.creao.ai app API.            |
-| `lib/providers/crs/`, `marketPrices/`, `fhfa/` | Cut. They report `not_configured` and throw.                          |
-| `lib/agents/explainer/`                        | Claude explainer. Facts in, citation-checked prose out.               |
-| `lib/agents/recovery.ts`                       | `buildIncidentPacket`. It does not invent summaries.                  |
-| `lib/providers/nessie/seed.ts`                 | Optional sandbox seed for Alex and Jordan.                            |
-| `scripts/smoke-providers.ts`                   | `pnpm smoke:providers`. Live calls only when keys exist.              |
+| Path                                           | Role                                                                      |
+| ---------------------------------------------- | ------------------------------------------------------------------------- |
+| `lib/providers/registry.ts`                    | `createProviderRegistry()` builds every adapter from one environment.     |
+| `lib/providers/http.ts`                        | 8 second budget, one retry, errors that omit the URL and the body.        |
+| `lib/providers/mode.ts`                        | `LIQUIDITY_PROVIDER_MODE` plus the presence of a key.                     |
+| `lib/providers/nessie/`                        | Capital One Nessie sandbox. Read accounts, purchases, and deposits.       |
+| `lib/providers/creao/`                         | CREAO Recovery Investigator on the agent.creao.ai app API.                |
+| `lib/providers/alpaca/`                        | Read-only Alpaca daily bars. Live only when the market-data gate is open. |
+| `lib/providers/crs/`, `marketPrices/`, `fhfa/` | Cut. They report `not_configured` and throw. `getPrices` stays cut.       |
+| `lib/agents/explainer/`                        | Claude explainer. Facts in, citation-checked prose out.                   |
+| `lib/agents/recovery.ts`                       | `buildIncidentPacket`. It does not invent summaries.                      |
+| `lib/providers/nessie/seed.ts`                 | Optional sandbox seed for Alex and Jordan.                                |
+| `scripts/smoke-providers.ts`                   | `pnpm smoke:providers`. Live calls only when keys exist.                  |
+| `scripts/smoke-market.ts`                      | `pnpm smoke:market`. Opt-in Alpaca probe. Prints no keys.                 |
 
 `createClaudeAdapter` is exported from `@/lib/agents` and `@/lib/agents/explainer`.
 `createCreaoAdapter` is exported from `@/lib/providers/creao` and `@/lib/agents`.
-`createNessieAdapter` is exported from `@/lib/providers`.
+`createNessieAdapter` and `createAlpacaMarketAdapter` are exported from `@/lib/providers`.
 
 ## Response provenance
 
@@ -300,10 +302,54 @@ Set `NESSIE_SEED_IDS_FILE=.nessie-sandbox.json`, or the `NESSIE_ALEX_*` and `NES
 the script prints. `NESSIE_TEST_CUSTOMER_ID` and the two `NESSIE_TEST_*_ACCOUNT_ID` variables still
 count as seeded ids.
 
+## Alpaca market data
+
+Alpaca is a market-data vendor, not a sponsor category. The adapter is read-only. It does not call a
+trading host, an account route, or an order route.
+
+`createAlpacaMarketAdapter` reads daily bars. `createMarketPricesAdapter().getPrices` stays cut and
+still throws `ProviderCutError`.
+
+| Item     | Value                                                                                             |
+| -------- | ------------------------------------------------------------------------------------------------- |
+| Equities | `GET /v2/stocks/bars?symbols=…&timeframe=1Day&start=…&feed=iex&adjustment=all`                    |
+| Crypto   | `GET /v1beta3/crypto/us/bars?symbols=BTC/USD,…&timeframe=1Day&start=…`                            |
+| Auth     | Headers `APCA-API-KEY-ID` and `APCA-API-SECRET-KEY`. The keys are not query parameters.           |
+| Base     | `ALPACA_DATA_BASE_URL`, default `https://data.alpaca.markets`. A non-HTTPS value is ignored.      |
+| Feed     | `ALPACA_STOCK_FEED`, default `iex`. IEX is not the consolidated tape. Crypto uses the `us` venue. |
+| Gate     | `LIQUIDITY_ENABLE_LIVE_MARKET_DATA=true` and both keys non-empty. Anything else makes no request. |
+
+`start` is always set. Without it, Alpaca returns only the current day's bars, which are empty on a
+weekend. Equities look back 140 calendar days. Crypto looks back 100. Pages follow `next_page_token`
+until it is absent, up to five pages. Non-positive closes are dropped. One UTC date keeps the later
+bar.
+
+A symbol is `live` only when its bars were parsed from an Alpaca body. `source` is then `alpaca`.
+The result falls back to `provenance: "fixture"` and `source: "scenario"` when the gate is closed, a
+key is missing, the attempt times out (2 seconds, 4 seconds for the venue including one retry), the
+status is 4xx or 5xx, or the symbol comes back empty. A fixture row never uses `source: "alpaca"`.
+`fallbackReason` names the cause and does not include a key or a response body.
+
+Bars are cached in memory for 15 minutes. The key includes the session id, the feed, the symbol, and
+`start`, so two demos do not share a window and a three-objective comparison does not repeat the
+GET. After the window, a failed refresh returns the cached bars with `status: "stale"` and
+`provenance: "live"`. A symbol that was never observed stays a fixture.
+
+`POST /api/liquidation` calls this adapter on the server. Sale unit prices stay the holding's
+fixture mark. Usable closes are passed to `marketMetrics`. Equity, ETF, and bond volatility uses
+`sqrt(252)`. Crypto uses `sqrt(365)`. With the gate left false, no request is made and those metrics
+stay on the fixture path.
+
+`pnpm smoke:market` loads `.env` and `.env.local` and probes `AAPL` and `BTC/USD`. It prints status,
+provenance, feed, bar counts, and annualized volatility. It does not print keys or bars. Exit 0 when
+the gate is closed or both symbols are live. Exit 1 when the gate is open and a symbol fell back. It
+is not part of `pnpm verify`. CI has no keys. Unit tests mock `fetch`.
+
 ## Cut providers
 
 CRS, market prices, and FHFA have no fixture scores, quotes, or index points. `healthCheck` returns
-`not_configured`. The operations throw `ProviderCutError` with code `NOT_CONFIGURED`.
+`not_configured`. The operations throw `ProviderCutError` with code `NOT_CONFIGURED`. Daily bars are
+the Alpaca adapter above, not `getPrices`.
 
 ## Smoke
 
@@ -319,6 +365,8 @@ A missing `CREAO_AGENT_ID` with a key present fails the CREAO row and does not c
 empty Nessie customer list fails with `degraded: empty sandbox`. Exit 0 when every row is `PASS` or
 `SKIP`. Exit 1 when any row is `FAIL`. This script is not part of `pnpm verify`. Claude was verified
 live: `claude-sonnet-5-5` and `POST /v1/messages` return 200. No adapter change.
+
+Alpaca is not a row in that script. Use `pnpm smoke:market`.
 
 ## What Agent E wires
 

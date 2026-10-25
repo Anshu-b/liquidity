@@ -53,9 +53,10 @@ LIQUIDITY_ENABLE_LIVE_MARKET_DATA=false
 ```
 
 `readMarketDataGate()` reports whether those names are set and never returns the values.
-`liveCallsPermitted` is false even when the flag is `true`, because the adapter is not implemented.
-Scenario marks stay `scenario`. `scripts/credentials-check.ts` lists the names as optional and
-prints `SET` or `MISSING` only.
+`liveCallsPermitted` is true only when the flag is the string `true` and both key variables are
+non-empty. The adapter is read-only (`docs/providers.md`). With the flag left false, scenario marks
+stay scenario. `scripts/credentials-check.ts` lists the names as optional and prints `SET` or
+`MISSING` only.
 
 `LIQUIDITY_ENABLE_ASSET_POLICIES=false` turns enforcement off. Any other value, including empty, is
 on.

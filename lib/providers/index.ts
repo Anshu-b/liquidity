@@ -14,6 +14,8 @@ export {
   createFhfaAdapter,
   createMarketPricesAdapter,
 } from "@/lib/providers/unavailable";
+export { createAlpacaMarketAdapter } from "@/lib/providers/alpaca";
+export type { AlpacaMarketAdapter, AlpacaMarketResult, AlpacaSeries } from "@/lib/providers/alpaca";
 export { selectProviderMode, readCredential } from "@/lib/providers/mode";
 export type { ProviderMode } from "@/lib/providers/mode";
 export { redactSecrets } from "@/lib/providers/redact";

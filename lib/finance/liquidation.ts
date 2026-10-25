@@ -51,8 +51,10 @@ export const MAX_LIQUIDATION_CANDIDATES = 25;
 export const LONG_TERM_HOLDING_DAYS = 365;
 
 /**
- * Fixture price window. `provenance` is always `fixture` in this phase.
- * `source` is `scenario` or `manual_demo`. A live vendor payload is rejected.
+ * Sale-price window. The unit price stays a fixture: `provenance` is `fixture`
+ * and `source` is `scenario` or `manual_demo`. A live vendor price is rejected.
+ * Historical closes may be attached separately. Those closes are `live` only
+ * when `historySource` is `alpaca`.
  */
 export interface LiquidationMarketObservation {
   instrumentKey: string;
@@ -64,15 +66,102 @@ export interface LiquidationMarketObservation {
   /** Same shape as `observedAt`. When nothing was fetched, this echoes `observedAt`. */
   retrievedAt: string;
   currency: "USD";
-  /** Fiat cents for one whole unit. */
+  /** Fiat cents for one whole unit. This sale mark stays a fixture. */
   priceCents: number;
-  /** Oldest-first closes. Omitted when history was not supplied. */
+  /** Oldest-first closes in cents. Omitted when history was not supplied. */
   dailyClosesCents?: number[];
   /** `YYYY-MM-DD` dates, same length as `dailyClosesCents` when present. */
   dailyClosesDates?: string[];
+  /**
+   * Provenance of `dailyClosesCents`. Omitted when no history was supplied.
+   * `live` is legal only with `historySource: "alpaca"`.
+   */
+  historyProvenance?: "live" | "fixture";
+  /** `alpaca` only for observed closes. A fixture row must not use it. */
+  historySource?: "alpaca" | "scenario";
+  /** `stale` is a cached Alpaca window after a failed refresh. */
+  historyStatus?: "live" | "stale" | "scenario" | "unavailable";
+  /** Why history is fixture or stale. No secrets and no response body. */
+  historyFallbackReason?: string | null;
+  /** Feed name such as `iex`, or `us` for crypto. Null when no feed was read. */
+  historyFeed?: string | null;
   /** Optional. Zero is reported. Missing volume is not turned into a slippage estimate. */
   latestDailyDollarVolume?: number;
   status: "scenario" | "stale" | "unavailable";
+}
+
+/**
+ * Daily closes a caller wants considered for volatility.
+ * Only `provenance: "live"` with `source: "alpaca"` is copied onto an observation.
+ */
+export interface DailyCloseHistory {
+  instrumentKey: string;
+  provenance: "live" | "fixture";
+  source: "alpaca" | "scenario";
+  status: "live" | "stale" | "scenario" | "unavailable";
+  /** Safe reason. No secrets and no provider body. */
+  fallbackReason: string | null;
+  /** Feed label, or null when the row is a fixture. */
+  feed: string | null;
+  /** Positive integer cents, oldest first. */
+  closesCents: readonly number[];
+  /** `YYYY-MM-DD` dates, same length as `closesCents`. */
+  dates: readonly string[];
+}
+
+/**
+ * Copies observed daily closes onto fixture sale observations.
+ * The sale `provenance` and `source` are left unchanged. Closes are copied
+ * only when history is `live` and `source` is `alpaca`, the status is `live`
+ * or `stale`, and every close is a positive integer cent on a strictly
+ * increasing `YYYY-MM-DD` date. Any other row is ignored, including a fixture
+ * row that names Alpaca.
+ *
+ * @param observations - Fixture sale marks. This array is not mutated.
+ * @param history - Normalized closes in integer cents.
+ * @returns New observations. Invalid or non-Alpaca rows are returned as they were.
+ * Side effects: none.
+ */
+export function applyDailyCloseHistory(
+  observations: readonly LiquidationMarketObservation[],
+  history: readonly DailyCloseHistory[],
+): LiquidationMarketObservation[] {
+  const byKey = new Map<string, DailyCloseHistory>();
+  for (const row of history) byKey.set(row.instrumentKey.toUpperCase(), row);
+  return observations.map((observation) => {
+    const row = byKey.get(observation.instrumentKey.toUpperCase());
+    if (!row || row.provenance !== "live" || row.source !== "alpaca") return observation;
+    if (row.status !== "live" && row.status !== "stale") return observation;
+    if (!usableCloseHistory(row.closesCents, row.dates)) return observation;
+    return {
+      ...observation,
+      dailyClosesCents: [...row.closesCents],
+      dailyClosesDates: [...row.dates],
+      historyProvenance: "live",
+      historySource: "alpaca",
+      historyStatus: row.status,
+      historyFallbackReason: row.fallbackReason,
+      historyFeed: row.feed,
+    };
+  });
+}
+
+/**
+ * @param closes - Integer cents.
+ * @param dates - Calendar dates.
+ * @returns True when the series can be handed to the volatility math.
+ * Side effects: none.
+ */
+function usableCloseHistory(closes: readonly number[], dates: readonly string[]): boolean {
+  if (closes.length === 0 || closes.length !== dates.length) return false;
+  for (let index = 0; index < closes.length; index += 1) {
+    const close = closes[index];
+    const date = dates[index];
+    if (!Number.isSafeInteger(close) || (close ?? 0) <= 0) return false;
+    if (!date || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return false;
+    if (index > 0 && date <= (dates[index - 1] ?? "")) return false;
+  }
+  return true;
 }
 
 /** Units already pledged. Omit `pledgedUnits` when the breakdown is unknown. */
@@ -368,8 +457,21 @@ export function rankLiquidationCandidates(input: RankLiquidationInput): Liquidat
       "loss_offset_disabled: Loss offset is off. A modeled loss does not reduce tax cash and is not a credit.",
     );
   }
-  if (built.evidence === "scenario_only") {
+  const liveHistory = input.marketObservations.some(
+    (row) => row.historyProvenance === "live" && row.historySource === "alpaca",
+  );
+  if (built.evidence === "scenario_only" && !liveHistory) {
     warnings.push("market_evidence_scenario_only: No live market observation was supplied.");
+  }
+  if (liveHistory) {
+    const staleHistory = input.marketObservations.some(
+      (row) => row.historyProvenance === "live" && row.historyStatus === "stale",
+    );
+    warnings.push(
+      staleHistory
+        ? "market_history_stale: Volatility uses cached Alpaca daily closes after a failed refresh. Sale prices remain fixture marks. Historical volatility is not a forecast."
+        : "market_history_live: Volatility uses Alpaca daily closes. Sale prices remain fixture marks. A single-exchange feed is not the consolidated tape. Historical volatility is not a forecast.",
+    );
   }
   const missingVolume = input.marketObservations.some(
     (row) => row.latestDailyDollarVolume === undefined,
@@ -780,14 +882,26 @@ function indexObservations(
     if (row.provenance !== "fixture") {
       throw new FinanceError(
         "live_price_refused",
-        "Liquidation observations in this phase must use provenance fixture.",
+        "Liquidation sale prices must use provenance fixture.",
       );
     }
     if (row.source !== "scenario" && row.source !== "manual_demo") {
       throw new FinanceError(
         "live_price_refused",
-        "A fixture observation cannot use a live market source.",
+        "A fixture sale price cannot use a live market source.",
       );
+    }
+    if (row.historySource === "alpaca" && row.historyProvenance !== "live") {
+      throw new FinanceError("live_price_refused", "Scenario history cannot use an Alpaca source.");
+    }
+    if (row.historyProvenance === "live" && row.historySource !== "alpaca") {
+      throw new FinanceError("live_price_refused", "Live history must use the Alpaca source.");
+    }
+    if (
+      row.historyProvenance === "live" &&
+      (!row.dailyClosesCents || row.dailyClosesCents.length === 0)
+    ) {
+      throw new FinanceError("live_price_refused", "Live history requires observed closes.");
     }
     if (row.currency !== "USD") {
       throw new FinanceError("bad_price", "Observation currency must be USD.");
@@ -1834,6 +1948,17 @@ function explain(
     `Objective ${context.input.objective}. This is a modeled comparison, not an order. Nothing is sold.`,
     "Prices are fixture marks, not live quotes.",
   ];
+  const liveHistory = context.input.marketObservations.filter(
+    (row) => row.historyProvenance === "live" && row.historySource === "alpaca",
+  );
+  if (liveHistory.length > 0) {
+    const stale = liveHistory.some((row) => row.historyStatus === "stale");
+    lines.push(
+      stale
+        ? "Historical volatility uses cached Alpaca daily closes after a failed refresh. Sale prices stay fixture marks. This is not a forecast."
+        : "Historical volatility uses Alpaca daily closes. Sale prices stay fixture marks. A single-exchange feed is not the consolidated tape. This is not a forecast.",
+    );
+  }
   if (facts.immediateCashCostCents === null) {
     lines.push(
       "Illustrative tax is unknown because cost basis is missing. No lowest-tax claim is made.",
