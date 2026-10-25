@@ -40,7 +40,7 @@ export function CashForecast({ forecast }: { forecast: ForecastModel }) {
         <h3 id="forecast-heading" className="text-base font-semibold text-ink">
           Cash forecast · checking
         </h3>
-        <p className={eyebrowClass}>Fixture anchors</p>
+        <p className={eyebrowClass}>{forecast.caption}</p>
       </div>
       <svg
         viewBox={`0 0 ${width} ${height}`}
