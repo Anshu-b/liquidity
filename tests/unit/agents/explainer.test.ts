@@ -114,7 +114,7 @@ describe("createClaudeAdapter", () => {
     expect(before.status).toBe("connected");
     expect(before.liveCallVerified).toBe(false);
     expect(before.provenance).toBe("fixture");
-    expect(before.fallbackReason).toContain("ANTHROPIC_API_KEY");
+    expect(before.fallbackReason).toBe("API key configured; verified on first explanation");
     const explained = await adapter.explain({ message: "Why?", evidenceRefs: [FACT] });
     expect(explained.provenance).toBe("live");
     const after = await adapter.healthCheck();
@@ -140,6 +140,10 @@ describe("createClaudeAdapter", () => {
     expect(result.provenance).toBe("fixture");
     expect(lines.join("\n")).not.toContain("sk-ant-test-key");
     expect(result.fallbackReason).not.toContain("sk-ant-test-key");
+    const health = await adapter.healthCheck();
+    expect(health.status).toBe("degraded");
+    expect(health.liveCallVerified).toBe(false);
+    expect(health.provenance).toBe("fixture");
   });
 });
 

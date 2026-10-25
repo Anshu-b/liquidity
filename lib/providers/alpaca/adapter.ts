@@ -160,12 +160,21 @@ export function createAlpacaMarketAdapter(options: AlpacaAdapterOptions = {}): A
           fallbackReason: config.gateReason,
         };
       }
-      if (!sawLive) {
+      const verified = sawLive || cache.hasEntries();
+      if (!verified && lastFallback) {
         return {
           status: "degraded" as const,
           liveCallVerified: false,
           provenance: "fixture" as const,
           fallbackReason: lastFallback,
+        };
+      }
+      if (!verified) {
+        return {
+          status: "connected" as const,
+          liveCallVerified: false,
+          provenance: "fixture" as const,
+          fallbackReason: "Alpaca is configured. No daily-bar read has succeeded in this process.",
         };
       }
       return {
