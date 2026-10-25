@@ -140,7 +140,11 @@ describe("explainChoice on the Jeronimo card analysis", () => {
     expect(model.steps.length).toBeGreaterThanOrEqual(4);
     expect(model.steps.length).toBeLessThanOrEqual(5);
     expect(model.steps.find((step) => step.id === "candidates")?.summary).toBe(
-      `Built ${analysis.candidates.length} ways to pay for BJ's Restaurant & Brewhouse.`,
+      `Built ${analysis.candidates.length} ways to pay for the group dinner at BJ's.`,
+    );
+    expect(model.verdict).toContain("the $2,400 group dinner at BJ's Restaurant & Brewhouse");
+    expect(model.steps.find((step) => step.id === "protected")?.summary).toBe(
+      "Checked NVIDIA (stock). It stays unsold.",
     );
   });
 
@@ -153,6 +157,16 @@ describe("explainChoice on the Jeronimo card analysis", () => {
     const shares = model.chart?.bars.map((bar) => bar.share) ?? [];
     expect(new Set(shares).size).toBe(shares.length);
     expect(model.chart?.omittedCount).toBeGreaterThan(0);
+  });
+
+  it("puts a kind label on every ticker Explain renders", () => {
+    const labeled = /\b(?:NVIDIA|DROP|ORCH|PEAK|NVDA) \((?:stock|ETF|bond|crypto)\)/g;
+    const bare = copy.replace(labeled, "");
+    expect(bare).not.toMatch(/\b(?:NVIDIA|DROP|ORCH|PEAK|NVDA)\b/);
+    expect(copy).toContain("NVIDIA (stock)");
+    expect(copy).toContain("DROP (stock)");
+    expect(copy).toContain("ORCH (ETF)");
+    expect(copy).toContain("PEAK (stock)");
   });
 });
 
@@ -188,7 +202,7 @@ describe("explainChoice on screen fixtures", () => {
   it("says a locked NVIDIA sale was protected, without the instrument key", () => {
     const model = explainChoice(cardThenSellFixture);
     const rejected = model.alternatives.find((row) => row.status === "rejected");
-    expect(rejected?.reason).toBe("Sells NVIDIA, which you protected.");
+    expect(rejected?.reason).toBe("Sells NVIDIA (stock), which you protected.");
     expect(visibleCopy(model)).not.toMatch(RAW);
     expect(model.alternatives).toHaveLength(cardThenSellFixture.candidates.length);
   });

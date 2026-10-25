@@ -10,14 +10,7 @@ import { jeronimoNvdaPolicy, jeronimoPersona, jeronimoPurchase } from "@/lib/dem
 import { analyzeFunding } from "@/lib/finance";
 import type { ScenarioSnapshot } from "@/lib/finance";
 
-const ROOTS = [
-  "components/jeronimo",
-  "components/how-built",
-  "components/landing",
-  "components/demo",
-  "app/demo",
-  "lib/demo/jeronimo",
-];
+const ROOTS = ["app", "components", "lib"];
 
 /**
  * Lists source files under the demo surfaces.

@@ -42,8 +42,12 @@ test("explain ranks the engine's plans without raw codes or overlap", async ({ p
   expect(collapsed).not.toContain("Wholesale");
   expect(collapsed).not.toContain("simulated run");
   await expect(page.getByTestId("explain-activity")).toContainText(
-    "ways to pay for BJ's Restaurant & Brewhouse",
+    "ways to pay for the group dinner at BJ's",
   );
+  await expect(page.getByTestId("explain-verdict")).toContainText(
+    "the $2,400 group dinner at BJ's Restaurant & Brewhouse",
+  );
+  await expect(page.getByTestId("explain-activity")).toContainText("NVIDIA (stock)");
   expect(collapsed).not.toMatch(/\bparty\b/i);
   const headerGap = await page.evaluate(() => {
     const header = document.querySelector("[data-testid=jeronimo-stage] header");
@@ -58,12 +62,18 @@ test("explain ranks the engine's plans without raw codes or overlap", async ({ p
 
   const placement = await page.evaluate(() => {
     const stage = document.querySelector("[data-testid=explain-stage]");
-    const kicker = document.querySelector("[data-testid=explain-kicker]");
-    if (!(stage instanceof HTMLElement) || !(kicker instanceof HTMLElement)) return null;
-    return kicker.getBoundingClientRect().top - stage.getBoundingClientRect().top;
+    const block = document.querySelector("[data-testid=how-we-chose] > div");
+    if (!(stage instanceof HTMLElement) || !(block instanceof HTMLElement)) return null;
+    const stageBox = stage.getBoundingClientRect();
+    const blockBox = block.getBoundingClientRect();
+    return {
+      above: blockBox.top - stageBox.top,
+      below: stageBox.bottom - blockBox.bottom,
+    };
   });
   expect(placement).not.toBeNull();
-  expect(placement ?? 99).toBeLessThan(16);
+  expect(placement?.above ?? 0).toBeGreaterThan(24);
+  expect(placement?.below ?? 0).toBeGreaterThan(24);
 
   await page.evaluate(() =>
     Promise.all(

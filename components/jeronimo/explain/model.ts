@@ -17,7 +17,11 @@ import {
   formatScenarioDate,
   publishedCostLines,
 } from "@/components/jeronimo/motion/format";
-import { candidateCostLabel, candidateTitle } from "@/components/jeronimo/state/plainCopy";
+import {
+  candidateCostLabel,
+  candidateTitle,
+  holdingWithKind,
+} from "@/components/jeronimo/state/plainCopy";
 
 /** Visible status of one published candidate. */
 export type ExplainStatus = "chosen" | "costlier" | "feasible" | "rejected";
@@ -272,9 +276,9 @@ function verdictSentence(
     if (count === 0) return "The engine returned no plans to compare.";
     if (gaps.length > 0) {
       const smallest = Math.min(...gaps);
-      return `None of the ${count} plans cover ${analysis.merchant}, and the smallest reserve gap is ${formatCents(smallest)}.`;
+      return `None of the ${count} plans cover ${dinnerPhrase(analysis)}, and the smallest reserve gap is ${formatCents(smallest)}.`;
     }
-    return `None of the ${count} plans cover ${analysis.merchant} and still hold the reserve.`;
+    return `None of the ${count} plans cover ${dinnerPhrase(analysis)} and still hold the reserve.`;
   }
   const name = names.get(chosen.id) ?? "This plan";
   const cost = chosen.costs.totalCents;
@@ -287,16 +291,16 @@ function verdictSentence(
     .sort((left, right) => (left.costs.totalCents ?? 0) - (right.costs.totalCents ?? 0));
   const next = higher[0];
   if (next && next.costs.totalCents !== null) {
-    return `We recommend ${name} because it costs ${formatCents(cost)}, which is ${formatCents(next.costs.totalCents - cost)} less than the next plan that also covers ${analysis.merchant}.`;
+    return `We recommend ${name} because it costs ${formatCents(cost)}, which is ${formatCents(next.costs.totalCents - cost)} less than the next plan that also covers ${dinnerPhrase(analysis)}.`;
   }
   const lower = peers.find((peer) => (peer.costs.totalCents ?? 0) < cost);
   if (lower) {
     return `The engine recommends ${name} at ${formatCents(cost)}.`;
   }
   if (peers.length > 0) {
-    return `We recommend ${name} because it covers ${analysis.merchant} at ${formatCents(cost)}, tied with another complete plan.`;
+    return `We recommend ${name} because it covers ${dinnerPhrase(analysis)} at ${formatCents(cost)}, tied with another complete plan.`;
   }
-  return `We recommend ${name} because it is the only plan that covers ${analysis.merchant}, at a modeled cost of ${formatCents(cost)}.`;
+  return `We recommend ${name} because it is the only plan that covers ${dinnerPhrase(analysis)}, at a modeled cost of ${formatCents(cost)}.`;
 }
 
 function chartModel(alternatives: readonly ExplainAlternative[]): ExplainChartModel | null {
@@ -411,7 +415,7 @@ function builtOptions(analysis: FundingAnalysis, names: Map<string, string>): Ex
   return {
     id: "candidates",
     title: "Built the options",
-    summary: `Built ${count} ${count === 1 ? "way" : "ways"} to pay for ${analysis.merchant}.`,
+    summary: `Built ${count} ${count === 1 ? "way" : "ways"} to pay for the group dinner at BJ's.`,
     details: analysis.candidates.map((candidate) => names.get(candidate.id) ?? "Plan"),
   };
 }
@@ -594,8 +598,21 @@ function sanitizeSentence(text: string): string | null {
 }
 
 function speakLabel(label: string): string {
-  if (label.trim().toUpperCase() === "NVDA") return "NVIDIA";
-  return label;
+  return holdingWithKind(label);
+}
+
+/**
+ * The purchase as Explain should name it.
+ *
+ * @param analysis - Engine response. `purchaseAmountCents` is integer cents.
+ * @returns `the $2,400 group dinner at BJ's Restaurant & Brewhouse` from the published amount and merchant.
+ *   A whole-dollar amount drops the trailing `.00`. It does not invent a price.
+ * Side effects: none.
+ */
+function dinnerPhrase(analysis: FundingAnalysis): string {
+  const rendered = formatCents(analysis.purchaseAmountCents);
+  const dollars = rendered.endsWith(".00") ? rendered.slice(0, -3) : rendered;
+  return `the ${dollars} group dinner at ${analysis.merchant}`;
 }
 
 function speakKey(key: string): string | null {

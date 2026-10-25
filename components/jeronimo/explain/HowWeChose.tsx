@@ -33,11 +33,14 @@ export function HowWeChose({ analysis, onSelect }: HowWeChoseProps) {
   const model = analysis ? explainChoice(analysis) : null;
 
   return (
-    <div className="relative flex h-full min-h-0 flex-col justify-start" data-testid="how-we-chose">
+    <div
+      className="relative flex h-full min-h-0 flex-col justify-center"
+      data-testid="how-we-chose"
+    >
       <style>{`@keyframes explain-rise { from { transform: translateY(4px) } to { transform: none } }`}</style>
       <div
         inert={detailOpen ? true : undefined}
-        className="flex flex-col gap-2 motion-safe:[animation:explain-rise_220ms_cubic-bezier(0.22,1,0.36,1)_both]"
+        className="flex flex-col gap-4 motion-safe:[animation:explain-rise_220ms_cubic-bezier(0.22,1,0.36,1)_both]"
       >
         <div>
           <p
