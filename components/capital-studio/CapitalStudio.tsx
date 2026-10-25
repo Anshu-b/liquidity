@@ -17,6 +17,29 @@ import { FundingDiagram } from "@/components/capital-studio/FundingDiagram";
 import { StrategyPicker } from "@/components/capital-studio/StrategyPicker";
 import { DetailsDialog, SourceDialog } from "@/components/capital-studio/StudioDialogs";
 import { useCapitalStudio } from "@/components/capital-studio/useCapitalStudio";
+import type { StudioView } from "@/lib/demo/capitalStudio/types";
+
+/**
+ * One sentence for the 25% control. Amounts are the view's cents, formatted as dollars.
+ *
+ * @param studio - The latest studio view. Null while the first response is in flight.
+ * @returns The idle hint, or the rerank and borrowing-room line. It does not invent a cost.
+ */
+function stressLine(studio: StudioView | null): string {
+  if (!studio?.stress.active) {
+    return "One click applies a 25% drop and reruns the ranking and the borrowing room.";
+  }
+  const winner = studio.strategies.find((strategy) => strategy.recommended);
+  const cost = winner && winner.funded && winner.costCents !== null ? usd(winner.costCents) : null;
+  const room = `Borrowing room ${usd(studio.stress.capacityBeforeCents)} → ${usd(studio.stress.capacityAfterCents)}.`;
+  if (studio.stress.outcome === "reranked" && cost !== null) {
+    return `Reranked to the ${cost} mix. ${room}`;
+  }
+  if (cost !== null) {
+    return `The recommendation did not change. It is still the ${cost} mix. ${room}`;
+  }
+  return `This recommendation does not fund the goal. ${room}`;
+}
 
 /**
  * Full-viewport Capital Studio.
@@ -44,9 +67,13 @@ export function CapitalStudio({
   scenario?: { personaId: DemoPersonaId; snapshotVersion: number } | null;
 }) {
   const [localStress, setLocalStress] = useState(false);
+  const [lockedSymbol, setLockedSymbol] = useState<string | null>(null);
+  /** True when the mix on screen included the symbol at the moment it was locked. */
+  const [lockedWasInView, setLockedWasInView] = useState(false);
   const stressOn = onToggleStress ? stressActive : localStress;
   const { studio, pending, error } = useCapitalStudio({
     marketShockPct: stressOn ? -25 : 0,
+    protectedSymbols: lockedSymbol ? [lockedSymbol] : [],
   });
   const [pinnedSpec, setPinnedSpec] = useState<string | null>(null);
   const [sourceId, setSourceId] = useState<string | null>(null);
@@ -58,9 +85,13 @@ export function CapitalStudio({
     const previousBody = document.body.style.overflow;
     html.style.overflow = "hidden";
     document.body.style.overflow = "hidden";
+    const siteFooter = document.querySelector("body > footer");
+    const previousFooter = siteFooter instanceof HTMLElement ? siteFooter.style.display : "";
+    if (siteFooter instanceof HTMLElement) siteFooter.style.display = "none";
     return () => {
       html.style.overflow = previousHtml;
       document.body.style.overflow = previousBody;
+      if (siteFooter instanceof HTMLElement) siteFooter.style.display = previousFooter;
     };
   }, []);
 
@@ -80,45 +111,76 @@ export function CapitalStudio({
     else setLocalStress((value) => !value);
   }
 
+  function toggleLock(symbol: string) {
+    const turningOff = lockedSymbol === symbol;
+    const inView = selected?.sources.some((row) => row.symbol === symbol) ?? false;
+    setLockedWasInView(!turningOff && inView);
+    setLockedSymbol(turningOff ? null : symbol);
+    setSourceId(null);
+    if (!turningOff && inView) setPinnedSpec(null);
+  }
+
   function reset() {
     setPinnedSpec(null);
     setSourceId(null);
     setDetailsOpen(false);
+    setLockedSymbol(null);
+    setLockedWasInView(false);
     if (stressOn) toggleStress();
   }
+
+  const lockedHolding = studio?.holdings.find((holding) => holding.symbol === lockedSymbol) ?? null;
+  const lockedStillSold = selected?.sources.some((row) => row.symbol === lockedSymbol) ?? false;
+  const lockedNote =
+    lockedHolding && lockedWasInView && !lockedStillSold
+      ? `${lockedHolding.label} is locked. It is not sold in this proposal.`
+      : null;
 
   return (
     <section
       className="demo-stage fixed inset-0 z-30 flex flex-col overflow-hidden bg-canvas text-ink"
+      style={{ backgroundColor: "var(--canvas)" }}
       data-testid="capital-studio"
       aria-busy={pending}
     >
-      <header className="flex items-start justify-between gap-4 px-6 pt-4">
-        <div className="min-w-0">
-          <p className="text-sm font-medium text-muted">
+      <header
+        className="flex items-start justify-between gap-4 px-6 pt-4"
+        data-testid="studio-header"
+      >
+        <div className="min-w-0 flex-1">
+          <p className="text-sm font-medium text-muted" data-header-item>
             {studio?.personaName ?? "Jordan Lee"} · Capital Studio · Fictional scenario
           </p>
-          <h1 className="mt-1 max-w-5xl font-serif text-2xl font-semibold leading-snug tracking-tight">
+          <h1
+            className="mt-1 max-w-full font-serif text-2xl font-semibold leading-snug tracking-tight"
+            data-header-item
+          >
             {studio?.question ??
               "What's the smartest way to access $40,000 without unnecessarily sacrificing investments, paying excessive taxes, or taking on financial risk?"}
           </h1>
         </div>
         <div className="flex shrink-0 items-center gap-2">
-          {onShowAlex ? (
-            <Button variant="secondary" onClick={onShowAlex}>
-              Alex&apos;s cash plan
+          <span className="inline-flex" data-header-item>
+            {onShowAlex ? (
+              <Button variant="secondary" onClick={onShowAlex}>
+                Alex&apos;s cash plan
+              </Button>
+            ) : (
+              <ButtonLink href="/demo" variant="secondary">
+                Back to demo
+              </ButtonLink>
+            )}
+          </span>
+          <span className="inline-flex" data-header-item>
+            <Button variant="secondary" onClick={() => setDetailsOpen(true)} disabled={!studio}>
+              Details
             </Button>
-          ) : (
-            <ButtonLink href="/demo" variant="secondary">
-              Back to demo
-            </ButtonLink>
-          )}
-          <Button variant="secondary" onClick={() => setDetailsOpen(true)} disabled={!studio}>
-            Details
-          </Button>
-          <Button variant="secondary" onClick={reset} data-testid="reset-studio">
-            Reset
-          </Button>
+          </span>
+          <span className="inline-flex" data-header-item>
+            <Button variant="secondary" onClick={reset} data-testid="reset-studio">
+              Reset
+            </Button>
+          </span>
         </div>
       </header>
 
@@ -127,26 +189,31 @@ export function CapitalStudio({
           <p
             key={row.id}
             className="rounded-full border border-line bg-surface px-3 py-1 text-sm text-ink"
+            data-testid={row.id === "property-equity" ? "heloc-excluded" : undefined}
           >
             <span className="font-medium">{row.label}</span>{" "}
             {row.amountCents === null ? row.note : usd(row.amountCents)}
             <span className="text-muted"> · {row.note}</span>
+            {row.id === "property-equity" ? (
+              <span className="text-muted">
+                {" "}
+                · {studio?.helocDisclosure ?? "Home equity is not an existing facility."}
+              </span>
+            ) : null}
           </p>
         ))}
-      </div>
-      <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 px-6 text-sm">
-        <p data-testid="heloc-excluded">
-          {studio?.helocDisclosure ?? "Home equity is not an existing facility."}
-        </p>
-        <p data-testid="safe-to-spend">
-          Spendable cash without a sale{" "}
+        <p
+          className="rounded-full border border-line bg-surface px-3 py-1 text-sm text-ink"
+          data-testid="safe-to-spend"
+        >
+          <span className="font-medium">Spendable cash</span>{" "}
           {studio
             ? studio.safeToSpendCents === null
               ? "not computed"
               : usd(studio.safeToSpendCents)
             : "…"}
+          <span className="text-muted"> · Without a sale</span>
         </p>
-        <p className="text-muted">{studio?.proposedNote}</p>
       </div>
 
       {error ? (
@@ -154,17 +221,12 @@ export function CapitalStudio({
           {error}
         </p>
       ) : null}
-      {studio?.stress.active ? (
-        <p className="px-6 pt-2 text-sm text-ink" role="status" data-testid="stress-banner">
-          {studio.stress.outcome === "reranked"
-            ? "Reranked under a 25% drop."
-            : "Informational stress. The recommendation did not change."}{" "}
-          {studio.stress.note}
-        </p>
-      ) : null}
       {studio?.protection.message ? (
-        <p className="px-6 pt-2 text-sm text-ink" role="status">
+        <p className="px-6 pt-2 text-sm text-ink" role="status" data-testid="protect-message">
           {studio.protection.message}
+          {lockedSymbol && !lockedWasInView && pinnedSpec
+            ? " The mix on screen did not include it, so that picture stays the same."
+            : ""}
         </p>
       ) : null}
 
@@ -174,6 +236,8 @@ export function CapitalStudio({
             strategy={selected}
             goalCents={studio?.goalCents ?? 0}
             onSelectSource={setSourceId}
+            proposalNote={studio?.proposedNote ?? null}
+            lockedNote={lockedNote}
           />
         ) : (
           <p className="text-base text-muted" role="status">
@@ -195,19 +259,56 @@ export function CapitalStudio({
         </div>
       ) : null}
 
-      <footer className="flex items-center justify-between gap-3 px-6 py-3">
-        <p className="text-sm text-muted">
-          {studio
-            ? `Needed by ${studio.goalDueLabel}. As of ${studio.asOfLabel}.`
-            : "Loading the scenario."}
-        </p>
+      <div
+        className="mt-2 flex flex-wrap items-center gap-2 px-6"
+        role="group"
+        aria-label="Protect this investment"
+        data-testid="protect-controls"
+      >
+        <p className="text-sm font-medium text-ink">Protect this investment</p>
+        {(studio?.holdings ?? []).map((holding) => {
+          const locked = lockedSymbol === holding.symbol;
+          return (
+            <button
+              key={holding.symbol}
+              type="button"
+              aria-pressed={locked}
+              data-testid="protect-holding"
+              data-symbol={holding.symbol}
+              onClick={() => toggleLock(holding.symbol)}
+              className={`rounded-full border px-3 py-1.5 text-sm font-medium focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-forest ${
+                locked ? "border-ink bg-ink text-canvas" : "border-line bg-surface text-ink"
+              }`}
+            >
+              {locked ? "Locked · " : ""}
+              {holding.label}
+            </button>
+          );
+        })}
+      </div>
+
+      <footer className="flex items-center gap-4 px-6 py-3">
         <Button
           variant={stressOn ? "primary" : "secondary"}
           onClick={toggleStress}
           data-testid="stress-toggle"
+          className="shrink-0 motion-reduce:transition-none"
         >
           {stressOn ? "Clear 25% drop" : "Simulate 25% market drop"}
         </Button>
+        <p
+          className={`min-w-0 flex-1 text-sm font-medium text-ink ${
+            studio?.stress.active ? "rounded-2xl border border-copper bg-surface px-3 py-1.5" : ""
+          }`}
+          role="status"
+          data-testid="stress-banner"
+        >
+          {stressLine(studio)}
+        </p>
+        <p className="shrink-0 text-sm text-muted">
+          Fictional demo. Nothing on this screen moves money.
+          {studio ? ` Needed by ${studio.goalDueLabel}.` : ""}
+        </p>
       </footer>
 
       <SourceDialog source={source} onClose={() => setSourceId(null)} />
