@@ -1176,7 +1176,7 @@ arithmetic is in `lib/finance/README.md`. No contract type was added.
      beside Details and Reset. No funding formula changed. Balances stay whole dollars. Costs and
      taxes still show cents.
 
-141. **Ask about this plan explains the model. It does not plan.** `POST /api/plan-chat` takes
+142. **Ask about this plan explains the model. It does not plan.** `POST /api/plan-chat` takes
      `screen` of `jeronimo`, `ishayu`, or `custom`, a question of at most 500 characters, and at
      most six earlier turns. Jeronimo, Ishayu, and the custom sandbox are recomputed on the server.
      The client may send the knobs the screen already uses. It may not send a balance or a cost. The
