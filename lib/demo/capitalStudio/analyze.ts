@@ -222,6 +222,7 @@ function present(input: {
       "Balances and marks are the fictional scenario as of October 24, 2026.",
       "Costs are the funding engine's modeled cash cost. The tax line is an illustration, not tax advice.",
       "No bank, brokerage, or lender connection was used for this screen.",
+      "CREAO, Capital One Nessie, Alpaca, and Claude are not connected for this screen.",
       "Nothing on this screen is executed.",
     ],
     holdings: jordanPersona.holdings.map((holding) => ({

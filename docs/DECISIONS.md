@@ -929,3 +929,13 @@ arithmetic is in `lib/finance/README.md`. No contract type was added.
      reserved for an executed plan. Distinct cash candidates keep distinct titles. A null modeled
      cost reads "Not computed". The safe-to-spend badge appears only when that amount is null. The
      forecast eyebrow uses the model caption. The UI does not import `lib/finance`.
+
+125. **Capital Studio keeps the site footer and the funding lines off the title.** The root
+     disclaimer sits at the top of `/demo?studio=jordan` because the studio is `position: fixed` and
+     the page footer then has no content above it. The studio hides that footer while it is mounted
+     and paints an opaque canvas, so the integration names are not on the main view. A one-line
+     fictional-demo note stays in the studio footer. The home-equity chip carries the HELOC
+     disclosure, and spendable cash is its own chip. The proposal sentence sits on the goal. Each
+     funding line is one path measured from the source card's right edge to the goal card's left
+     edge. Stroke width is linear in the slice's share of the goal, from 2 to 8 CSS pixels. The draw
+     uses the path length, and the finished stroke is continuous.

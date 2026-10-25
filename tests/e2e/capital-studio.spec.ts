@@ -28,3 +28,112 @@ test("strategy selection morphs the funding diagram", async ({ page }) => {
   ).toBeChecked();
   await expect(page.getByTestId("funding-diagram")).toContainText("Bitcoin");
 });
+
+const STUDIO_VIEWPORTS = [
+  { width: 1440, height: 900 },
+  { width: 1280, height: 800 },
+  { width: 1512, height: 982 },
+] as const;
+
+test("header text stays apart and each flow meets its card and the goal", async ({ page }) => {
+  test.setTimeout(90_000);
+  for (const viewport of STUDIO_VIEWPORTS) {
+    await page.setViewportSize(viewport);
+    await page.goto("/demo?studio=jordan");
+    await expect(page.getByText("$170.00").first()).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByTestId("funding-path").first()).toBeVisible();
+    await expect(page.getByText("Capital One Nessie")).toBeHidden();
+    await expect(page.getByTestId("heloc-excluded")).toContainText(
+      "Not an existing facility—requires application",
+    );
+    await expect(page.getByTestId("safe-to-spend")).toContainText("$0.00");
+
+    const report = await page.evaluate(() => {
+      function intersects(a: DOMRect, b: DOMRect): boolean {
+        return (
+          a.left < b.right - 1 &&
+          a.right > b.left + 1 &&
+          a.top < b.bottom - 1 &&
+          a.bottom > b.top + 1
+        );
+      }
+      const items = [...document.querySelectorAll<HTMLElement>("[data-header-item]")];
+      const overlaps: string[] = [];
+      for (let i = 0; i < items.length; i += 1) {
+        for (let j = i + 1; j < items.length; j += 1) {
+          const left = items[i];
+          const right = items[j];
+          if (!left || !right) continue;
+          if (intersects(left.getBoundingClientRect(), right.getBoundingClientRect())) {
+            overlaps.push(
+              `${left.textContent?.slice(0, 32) ?? ""} | ${right.textContent?.slice(0, 32) ?? ""}`,
+            );
+          }
+        }
+      }
+      const footer = document.querySelector("body > footer");
+      const header = document.querySelector("[data-testid='studio-header']");
+      if (
+        footer instanceof HTMLElement &&
+        header instanceof HTMLElement &&
+        getComputedStyle(footer).display !== "none" &&
+        intersects(footer.getBoundingClientRect(), header.getBoundingClientRect())
+      ) {
+        overlaps.push("site footer | header");
+      }
+      const studio = document.querySelector("[data-testid='capital-studio']");
+      const clipped =
+        !(studio instanceof HTMLElement) || studio.scrollHeight > studio.clientHeight + 1;
+      const tiny =
+        studio instanceof HTMLElement &&
+        [...studio.querySelectorAll<HTMLElement>("*")].some((node) => {
+          const size = Number.parseFloat(getComputedStyle(node).fontSize);
+          return Number.isFinite(size) && size > 0 && size < 14;
+        });
+      const gaps: string[] = [];
+      const paths = [...document.querySelectorAll<SVGPathElement>("[data-testid='funding-path']")];
+      for (const path of paths) {
+        const sourceId = path.getAttribute("data-source");
+        const card = document.querySelector(
+          `[data-testid='source-node'][data-source="${sourceId}"]`,
+        );
+        const goal = document.querySelector("[data-testid='goal-node']");
+        if (!(card instanceof HTMLElement) || !(goal instanceof HTMLElement)) {
+          gaps.push(`missing anchor ${sourceId ?? ""}`);
+          continue;
+        }
+        const total = path.getTotalLength();
+        const start = path.getPointAtLength(0);
+        const end = path.getPointAtLength(total);
+        const ctm = path.getScreenCTM();
+        if (!ctm || total <= 0) {
+          gaps.push(`no geometry ${sourceId ?? ""}`);
+          continue;
+        }
+        const p1 = new DOMPoint(start.x, start.y).matrixTransform(ctm);
+        const p2 = new DOMPoint(end.x, end.y).matrixTransform(ctm);
+        const cardBox = card.getBoundingClientRect();
+        const goalBox = goal.getBoundingClientRect();
+        const startDx = Math.abs(p1.x - cardBox.right);
+        const startDy = Math.abs(p1.y - (cardBox.top + cardBox.height / 2));
+        const endDx = Math.abs(p2.x - goalBox.left);
+        const endDy = Math.abs(p2.y - (goalBox.top + goalBox.height / 2));
+        if (startDx > 4 || startDy > 4 || endDx > 4 || endDy > 4) {
+          gaps.push(
+            `${sourceId ?? ""} start ${startDx.toFixed(1)},${startDy.toFixed(1)} end ${endDx.toFixed(1)},${endDy.toFixed(1)}`,
+          );
+        }
+        if (p2.x - p1.x < 80) gaps.push(`${sourceId ?? ""} span ${(p2.x - p1.x).toFixed(1)}`);
+        const dash = getComputedStyle(path).strokeDasharray;
+        if (dash === "1px, 1px" || dash === "1px") gaps.push(`${sourceId ?? ""} dashed ${dash}`);
+      }
+      return { overlaps, clipped, tiny, gaps, paths: paths.length };
+    });
+
+    expect(report.overlaps, JSON.stringify(viewport)).toEqual([]);
+    expect(report.clipped, JSON.stringify(viewport)).toBe(false);
+    expect(report.tiny, JSON.stringify(viewport)).toBe(false);
+    expect(report.gaps, JSON.stringify(viewport)).toEqual([]);
+    expect(report.paths).toBeGreaterThan(0);
+  }
+});

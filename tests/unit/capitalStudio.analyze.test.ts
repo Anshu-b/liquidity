@@ -2,6 +2,7 @@
  * Jordan's studio view is the optimizer's output, not a second price list.
  */
 import { describe, expect, it } from "vitest";
+import { flowWidth, fundingPath } from "@/components/capital-studio/FundingDiagram";
 import { cents, formatUsd } from "@/lib/contracts";
 import { acceptStudioResponse } from "@/lib/demo/capitalStudio/accept";
 import { analyzeCapitalStudio } from "@/lib/demo/capitalStudio/analyze";
@@ -98,6 +99,16 @@ describe("Capital Studio adapter", () => {
   it("rejects a symbol that is not in the scenario", () => {
     const result = analyzeCapitalStudio({ protectedSymbols: ["NOPE"] });
     expect(result.ok).toBe(false);
+  });
+
+  it("builds one continuous path whose width follows the slice", () => {
+    expect(flowWidth(2_000_000, 4_000_000)).toBe(5);
+    expect(flowWidth(0, 4_000_000)).toBe(2);
+    expect(flowWidth(4_000_000, 0)).toBe(2);
+    const path = fundingPath(10, 20, 110, 80);
+    expect(path.startsWith("M 10 20")).toBe(true);
+    expect(path.endsWith("110 80")).toBe(true);
+    expect(path).not.toContain("M 2");
   });
 
   it("drops a response that is not the latest request", () => {
