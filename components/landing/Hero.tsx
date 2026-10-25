@@ -107,8 +107,7 @@ function Illustration({ figures }: { figures: HeroFigures }) {
         Wait — no transfer needed today
       </p>
       <p className="mt-3 text-xs text-muted">
-        Product illustration using Alex&apos;s fixture numbers. Not a live balance and not a bank
-        feed.
+        Product illustration using fictional sample numbers. Not a live balance and not a bank feed.
       </p>
     </figure>
   );

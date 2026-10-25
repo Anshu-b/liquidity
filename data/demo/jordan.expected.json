@@ -6,7 +6,7 @@
   "dueDate": "2026-12-23",
   "horizonDays": 60,
   "repaymentMonths": 6,
-  "protectedSpendableCashCents": 500000,
+  "protectedSpendableCashCents": 0,
   "securitiesMarketValueCents": 14500000,
   "cryptoMarketValueCents": 1800000,
   "propertyEstimatedValueCents": 90000000,
@@ -25,12 +25,12 @@
     {
       "id": "jordan-lot-a",
       "marketValueCents": 7000000,
-      "costBasisCents": 4500000
+      "costBasisCents": 3150000
     },
     {
       "id": "jordan-lot-b",
       "marketValueCents": 7500000,
-      "costBasisCents": 7000000
+      "costBasisCents": 5700000
     }
   ],
   "hypotheticalHeloc": {

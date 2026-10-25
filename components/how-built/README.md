@@ -6,12 +6,12 @@ copy uses DM Sans. Colors stay the canvas, ink, forest, and copper tokens.
 
 ## What each file is
 
-| File                      | What it shows                                                                                                |
-| ------------------------- | ------------------------------------------------------------------------------------------------------------ |
-| `ArchitectureSection.tsx` | Surfaces, Next.js routes, `optimizeFunding`, and Convex, plus the four engine steps and the demo call sites. |
-| `SponsorCard.tsx`         | Logo, why, fit, where, and a one-line tradeoff. The accent rail is not painted onto the logo.                |
-| `sponsors.ts`             | The six products. Claude, CREAO, Convex, Capital One Nessie, Alpaca, and Figma.                              |
-| `Reveal.tsx`              | Scroll fade. `prefers-reduced-motion` skips it.                                                              |
+| File                      | What it shows                                                                                                                                                                |
+| ------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ArchitectureSection.tsx` | Surfaces, Next.js routes, `optimizeFunding`, and Convex, plus the four engine steps and the demo call sites. The demos named there are Jeronimo, Ishayu, and Your situation. |
+| `SponsorCard.tsx`         | Logo, why, fit, where, and a one-line tradeoff. The accent rail is not painted onto the logo.                                                                                |
+| `sponsors.ts`             | The six products. Claude, CREAO, Convex, Capital One Nessie, Alpaca, and Figma.                                                                                              |
+| `Reveal.tsx`              | Slide only. Opacity stays 1, and a noscript rule clears the offset when JavaScript is off. `prefers-reduced-motion` skips the slide.                                         |
 
 Logos live in `public/sponsors/`. Claude and Convex are the simple-icons marks filled with the
 catalog brand hex (`#D97757`, `#EE342F`). CREAO is the light wordmark from the CREAO docs. Capital

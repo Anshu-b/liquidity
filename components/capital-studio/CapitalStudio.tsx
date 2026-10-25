@@ -1,6 +1,6 @@
 /**
  * @module
- * Jordan Lee's Capital Studio. One viewport: the question, a snapshot, the goal,
+ * Ishayu's Capital Studio. One viewport: the question, a snapshot, the goal,
  * the funding diagram, and three strategies. Detail opens on top.
  */
 "use client";
@@ -151,13 +151,14 @@ export function CapitalStudio({
       <header
         className="flex items-start justify-between gap-4 px-6 pt-4"
         data-testid="studio-header"
+        data-pair-avoid
       >
         <div className="min-w-0 flex-1">
           <div
             className="flex flex-wrap items-center gap-x-3 text-sm font-medium text-muted"
             data-header-item
           >
-            <span>{studio?.personaName ?? "Jordan Lee"} · Capital Studio · Fictional scenario</span>
+            <span>{studio?.personaName ?? "Ishayu"} · Capital Studio · Fictional scenario</span>
             <ExtensionConnect screen={pairingScreen} />
           </div>
           <h1
@@ -165,7 +166,7 @@ export function CapitalStudio({
             data-header-item
           >
             {studio?.question ??
-              "What's the smartest way to access $40,000 without unnecessarily sacrificing investments, paying excessive taxes, or taking on financial risk?"}
+              "What's the smartest way to pay $40,000 of tuition without unnecessarily selling investments, paying excessive taxes, or taking on financial risk?"}
           </h1>
         </div>
         <div className="flex shrink-0 items-center gap-2">
@@ -193,7 +194,11 @@ export function CapitalStudio({
         </div>
       </header>
 
-      <div className="mt-3 flex flex-wrap items-center gap-2 px-6">
+      <div
+        className="mt-3 flex flex-wrap items-center gap-2 px-6"
+        data-testid="studio-chips"
+        data-pair-avoid
+      >
         {(studio?.snapshot ?? []).map((row) => (
           <p
             key={row.id}

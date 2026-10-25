@@ -48,9 +48,9 @@ export function parsePairingScreen(value: unknown): PairingScreen | null {
  *
  * @param screen - Who the page is showing.
  * @returns The session to open. `fallback` is true for Jeronimo, Ishayu, and the custom sandbox.
- * Jeronimo is a card-and-cash purchase, closer to Alex than to Jordan's $40,000 studio.
- * Ishayu is the Capital Studio screen, whose only seed is Jordan.
- * The custom sandbox has no seed, so it uses Alex until one exists.
+ * Jeronimo is a card-and-cash purchase, closer to the card-and-brokerage seed than to the $40,000 studio.
+ * Ishayu is the Capital Studio screen. Its seed id is `jordan`.
+ * The custom sandbox has no seed, so it uses the card-and-brokerage seed until one exists.
  * Side effects: none.
  */
 export function pairingWorkspaceForScreen(screen: PairingScreen): PairingWorkspace {

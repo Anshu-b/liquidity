@@ -1,19 +1,20 @@
 /**
  * @module
- * Capital Studio mount on `/demo`.
+ * Ishayu's Capital Studio mount on `/demo`.
  *
- * `?persona=jordan` and `?studio=jordan` pass `jordan`. `?persona=ishayu` and
- * `?studio=ishayu` pass `ishayu`. This file does not restyle the studio.
+ * `?persona=ishayu` and `?studio=ishayu` render this and pair as Ishayu.
+ * `?persona=jordan` and `?studio=jordan` render the same studio and pair as
+ * the `jordan` seed. This file does not restyle the studio.
  */
 "use client";
 
 import { CapitalStudio } from "@/components/capital-studio/CapitalStudio";
 
 /**
- * Capital Studio for the persona in the URL.
+ * Ishayu's Capital Studio.
  *
- * @param props.screen - `ishayu` at `?studio=ishayu` or `?persona=ishayu`. `jordan` is the alias.
- * @returns The studio screen. It loads its own analysis.
+ * @param props.screen - Pairing screen. `ishayu` when the URL asked for Ishayu. `jordan` for that alias. The seed id stays `jordan` either way.
+ * @returns The Capital Studio screen. It loads its own analysis. A missing response stays on the studio's error line.
  * Side effects: the studio's fetch and scroll lock.
  */
 export function CapitalStudioMount({ screen = "jordan" }: { screen?: "jordan" | "ishayu" }) {

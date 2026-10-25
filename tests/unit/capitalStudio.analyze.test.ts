@@ -17,59 +17,60 @@ function studio(request: Parameters<typeof analyzeCapitalStudio>[0] = {}) {
 describe("Capital Studio adapter", () => {
   const view = studio();
 
-  it("features the $170 recommendation and two funded alternatives", () => {
+  it("features the securities line and two funded alternatives", () => {
     expect(view.goalCents).toBe(4_000_000);
+    expect(view.personaName).toBe("Ishayu");
+    expect(view.question).toContain("tuition");
     expect(view.featuredSpecIds).toEqual([
-      "cash-crypto-and-lots",
-      "cash-and-tax-lot-sale",
+      "existing-line",
       "hybrid-cash-sale-line",
+      "cash-and-tax-lot-sale",
     ]);
     const featured = view.strategies.filter((strategy) =>
       view.featuredSpecIds.includes(strategy.specId),
     );
-    expect(featured.map((strategy) => strategy.costCents)).toEqual([17_000, 35_000, 99_486]);
+    expect(featured.map((strategy) => strategy.costCents)).toEqual([187_397, 199_299, 211_200]);
     expect(featured.every((strategy) => strategy.funded)).toBe(true);
     const recommended = featured[0];
     expect(recommended?.recommended).toBe(true);
-    expect(recommended?.sources.map((source) => source.amountCents)).toEqual([
-      200_000, 300_000, 1_200_000, 600_000, 1_700_000,
-    ]);
-    expect(formatUsd(cents(17_000))).toBe("$170.00");
-    expect(formatUsd(cents(99_486))).toBe("$994.86");
+    expect(recommended?.sources.map((source) => source.amountCents)).toEqual([4_000_000]);
+    expect(recommended?.sources[0]?.kind).toBe("credit");
+    expect(formatUsd(cents(187_397))).toBe("$1,873.97");
+    expect(formatUsd(cents(211_200))).toBe("$2,112.00");
   });
 
-  it("keeps the line and the cash-only mix out of the funded picture", () => {
-    const line = view.strategies.find((strategy) => strategy.specId === "existing-line-and-cash");
-    expect(line?.costCents).toBe(163_973);
-    expect(line?.funded).toBe(true);
-    expect(view.featuredSpecIds).not.toContain("existing-line-and-cash");
+  it("leaves cash-only unfunded and keeps the home-equity line out", () => {
     const cash = view.strategies.find((strategy) => strategy.specId === "checking-then-savings");
     expect(cash?.funded).toBe(false);
     expect(cash?.costCents).toBeNull();
     expect(cash?.shortfallCents).toBeGreaterThan(0);
+    expect(view.featuredSpecIds).not.toContain("checking-then-savings");
     expect(view.helocDisclosure).toBe("Not an existing facility—requires application");
     expect(view.safeToSpendCents).toBe(0);
   });
 
   it("does not change the recommendation when the locked holding was not in it", () => {
-    const locked = studio({ protectedSymbols: ["SCN-A"] });
+    const locked = studio({ protectedSymbols: ["SCN-B"] });
     expect(locked.protection.recommendedChanged).toBe(false);
     expect(locked.protection.message).toMatch(/not in the recommended mix/i);
-    expect(locked.strategies.find((strategy) => strategy.recommended)?.costCents).toBe(17_000);
+    expect(locked.strategies.find((strategy) => strategy.recommended)?.costCents).toBe(187_397);
     expect(
       locked.strategies
         .find((strategy) => strategy.recommended)
         ?.sources.some((source) => source.symbol === "SCN-B"),
-    ).toBe(true);
+    ).toBe(false);
+    const sale = locked.strategies.find((strategy) => strategy.specId === "cash-and-tax-lot-sale");
+    expect(sale?.costCents).toBe(484_000);
+    expect(sale?.sources.some((source) => source.symbol === "SCN-A")).toBe(true);
   });
 
-  it("reruns the optimizer when the locked holding was in the recommendation", () => {
-    const locked = studio({ protectedSymbols: ["SCN-B"] });
+  it("reruns the optimizer when the locked holding was in the stressed recommendation", () => {
+    const locked = studio({ marketShockPct: -25, protectedSymbols: ["SCN-B"] });
     const winner = locked.strategies.find((strategy) => strategy.recommended);
     expect(locked.protection.recommendedChanged).toBe(true);
-    expect(winner?.costCents).toBe(91_071);
+    expect(winner?.costCents).toBe(187_397);
+    expect(winner?.specId).toBe("existing-line");
     expect(winner?.sources.some((source) => source.symbol === "SCN-B")).toBe(false);
-    expect(winner?.sources.some((source) => source.symbol === "SCN-A")).toBe(true);
     expect(winner?.funded).toBe(true);
   });
 
@@ -83,11 +84,9 @@ describe("Capital Studio adapter", () => {
     expect(winner?.specId).toBe("cash-and-tax-lot-sale");
     expect(winner?.costCents).toBe(0);
     expect(winner?.funded).toBe(true);
-    const line = stressed.strategies.find(
-      (strategy) => strategy.specId === "existing-line-and-cash",
-    );
+    const line = stressed.strategies.find((strategy) => strategy.specId === "existing-line");
     expect(line?.funded).toBe(true);
-    expect(line?.costCents).toBe(163_973);
+    expect(line?.costCents).toBe(187_397);
     expect(line?.unchangedUnderStress).toBe(true);
     expect(line?.riskierUnderStress).toBe(true);
     const cash = stressed.strategies.find(

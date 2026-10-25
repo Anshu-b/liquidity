@@ -39,12 +39,15 @@ test("Capital Studio's popover describes the sample studio workspace", async ({ 
 test("Ishayu's screen posts its own screen and shows the sample studio workspace", async ({
   page,
 }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
   const paired = await pairFrom(page, "/demo?studio=ishayu", "ishayu");
   await expect(page.getByTestId("connect-extension")).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("$40,000");
   await expect(page.getByTestId("extension-pair-note")).toContainText("line of credit");
   await expect(page.getByTestId("extension-pair-note")).not.toContainText("Alex");
   await expect(page.getByTestId("extension-pair-note")).not.toContainText("Jordan");
   expect(paired.personaId).toBe("jordan");
+  expect(await popoverOverlaps(page)).toEqual([]);
 });
 
 async function pairFrom(page: Page, path: string, screen: string): Promise<{ personaId?: string }> {
@@ -87,4 +90,35 @@ async function pairFrom(page: Page, path: string, screen: string): Promise<{ per
   expect(preview.affordability).toBeTruthy();
   expect(impact.headers()["access-control-allow-origin"]).toBe(EXTENSION_ORIGIN);
   return paired;
+}
+
+/** Headline and account chips must stay clear of the pairing card at the caller's viewport. */
+async function popoverOverlaps(page: Page): Promise<string[]> {
+  return page.evaluate(() => {
+    function intersects(a: DOMRect, b: DOMRect): boolean {
+      return (
+        a.left < b.right - 1 && a.right > b.left + 1 && a.top < b.bottom - 1 && a.bottom > b.top + 1
+      );
+    }
+    const popover = document.querySelector("[data-testid='extension-pair-popover']");
+    if (!(popover instanceof HTMLElement)) return ["missing popover"];
+    const box = popover.getBoundingClientRect();
+    if (box.width < 8 || box.height < 8) return ["popover has no box"];
+    if (
+      box.left < 0 ||
+      box.top < 0 ||
+      box.right > window.innerWidth + 1 ||
+      box.bottom > window.innerHeight + 1
+    ) {
+      return ["popover outside the viewport"];
+    }
+    const headline = document.querySelector("[data-testid='studio-header'] h1");
+    const chips = document.querySelector("[data-testid='studio-chips']");
+    const hits: string[] = [];
+    if (!(headline instanceof HTMLElement)) hits.push("missing headline");
+    else if (intersects(box, headline.getBoundingClientRect())) hits.push("headline");
+    if (!(chips instanceof HTMLElement)) hits.push("missing chips");
+    else if (intersects(box, chips.getBoundingClientRect())) hits.push("chips");
+    return hits;
+  });
 }
