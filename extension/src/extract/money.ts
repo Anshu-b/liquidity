@@ -103,9 +103,31 @@ export function tokenIsInstallment(text: string, token: MoneyToken): boolean {
   const after = text
     .slice(token.index + token.raw.length, token.index + token.raw.length + 18)
     .toLowerCase();
-  if (/\/\s*mo\b|\/\s*month\b|per\s+month|a\s+month|monthly/.test(after)) return true;
+  if (isFinancingPhrase(after)) return true;
   if (/as\s+low\s+as\s*$|payments?\s+of\s*$|interest-free\s*$/.test(before)) return true;
   return false;
+}
+
+/**
+ * True when visible text is a monthly financing phrase.
+ *
+ * @param text - A short price string such as `$37.42/mo`.
+ * @returns True for `/mo`, `/month`, "per month", and "monthly". A full price is not matched by itself.
+ * Side effects: none.
+ */
+export function isFinancingPhrase(text: string): boolean {
+  return /\/\s*mo\b|\/\s*month\b|\bper\s+month\b|\ba\s+month\b|\bmonthly\b/i.test(text);
+}
+
+/**
+ * True when visible text is a low-to-high price range.
+ *
+ * @param text - Element text such as `$333.99 - $449.00`.
+ * @returns True when two dollar amounts are joined by a dash. A single price is false.
+ * Side effects: none.
+ */
+export function isPriceRange(text: string): boolean {
+  return /\$\s*\d[\d,]*(?:\.\d{1,2})?\s*[-–—]\s*\$\s*\d/.test(text);
 }
 
 function tokenFromMatch(text: string, match: RegExpExecArray, pattern: Pattern): MoneyToken | null {

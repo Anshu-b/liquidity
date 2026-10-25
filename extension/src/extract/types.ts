@@ -28,4 +28,8 @@ export interface ExtractionOutcome {
   warnings: string[];
   unsupportedCurrencies: string[];
   skippedSensitiveFields: number;
+  /** Hostname such as `bestbuy.com`, including when `draft` is null. */
+  merchantHint: string | null;
+  /** `og:title` or `document.title`, with a trailing store suffix removed. */
+  titleHint: string | null;
 }

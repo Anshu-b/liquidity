@@ -22,7 +22,7 @@ import {
 } from "../config";
 import { formatCents } from "../extract/money";
 import { type ExtractionOutcome } from "../extract/pipeline";
-import { originOfPage, scenarioToday } from "../extract/sanitize";
+import { merchantFromOrigin, originOfPage, scenarioToday } from "../extract/sanitize";
 import { PREVIEW_DISCLAIMER, viewPurchaseImpact, type TimelinePoint } from "./impactView";
 import {
   buildReviewDraft,
@@ -160,6 +160,7 @@ export function Popup() {
     setAnalyzeError(null);
     const tabOrigin = tab.url ? originOfPage(tab.url) : null;
     setOrigin(tabOrigin);
+    setMerchant(merchantLabel(tabOrigin));
     setTabId(tab.id);
     setPageUrl(tab.url);
   }
@@ -191,7 +192,11 @@ export function Popup() {
         return;
       }
       if (outcome.draft) applyDraft(outcome.draft, outcome.warnings, tab);
-      else setWarnings(uniqueWarnings(outcome.warnings));
+      else {
+        setWarnings(uniqueWarnings(outcome.warnings));
+        if (outcome.merchantHint) setMerchant(outcome.merchantHint);
+        if (outcome.titleHint) setTitle(outcome.titleHint);
+      }
     } catch {
       setPageNote(
         "This page can't be read. Chrome blocks extensions on browser pages and some stores. Enter the amount instead.",
@@ -548,14 +553,7 @@ function ImpactResult({ result, backend }: { result: PurchaseImpactResult; backe
           </ul>
         </>
       ) : null}
-      <p>
-        {result.incrementalFundingNeededCents === null
-          ? "Additional funding: not calculated."
-          : `Additional funding could be needed: ${formatCents(result.incrementalFundingNeededCents)}.`}
-        {result.firstPotentialShortfallOn
-          ? ` Earliest shortfall ${result.firstPotentialShortfallOn}.`
-          : ""}
-      </p>
+      <p>{view.fundingNote}</p>
       {view.reasons.length > 0 ? (
         <>
           <p className="meta">Reasons</p>
@@ -662,10 +660,17 @@ function readCapability(value: unknown): StoredCapability | null {
 
 function readOutcome(value: unknown): ExtractionOutcome | null {
   if (!value || typeof value !== "object") return null;
-  const row = value as { draft?: unknown; warnings?: unknown };
+  const row = value as {
+    draft?: unknown;
+    warnings?: unknown;
+    merchantHint?: unknown;
+    titleHint?: unknown;
+  };
   const warnings = Array.isArray(row.warnings)
     ? row.warnings.filter((item) => typeof item === "string")
     : [];
+  const merchantHint = typeof row.merchantHint === "string" ? row.merchantHint : null;
+  const titleHint = typeof row.titleHint === "string" ? row.titleHint : null;
   if (row.draft == null)
     return {
       draft: null,
@@ -673,6 +678,8 @@ function readOutcome(value: unknown): ExtractionOutcome | null {
       warnings,
       unsupportedCurrencies: [],
       skippedSensitiveFields: 0,
+      merchantHint,
+      titleHint,
     };
   const parsed = purchaseDraftSchema.safeParse(row.draft);
   if (!parsed.success)
@@ -682,6 +689,8 @@ function readOutcome(value: unknown): ExtractionOutcome | null {
       warnings,
       unsupportedCurrencies: [],
       skippedSensitiveFields: 0,
+      merchantHint,
+      titleHint,
     };
   return {
     draft: parsed.data,
@@ -689,7 +698,18 @@ function readOutcome(value: unknown): ExtractionOutcome | null {
     warnings,
     unsupportedCurrencies: [],
     skippedSensitiveFields: 0,
+    merchantHint,
+    titleHint,
   };
+}
+
+function merchantLabel(origin: string | null): string {
+  if (!origin) return "";
+  try {
+    return merchantFromOrigin(origin);
+  } catch {
+    return "";
+  }
 }
 
 interface ActiveTab {

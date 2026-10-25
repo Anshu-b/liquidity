@@ -4,10 +4,17 @@
  * reads form values or sends the page to a model.
  */
 import { purchaseDraftSchema, type PurchaseDraft } from "../../../lib/contracts/extension";
+import { nearestCustomerPrice } from "./blocks";
 import { clickedTokenIsInstallment, isFormControl, readDomPrices } from "./dom";
 import { jsonLdCandidates, readJsonLd } from "./jsonld";
 import { findMoneyTokens } from "./money";
-import { merchantFromOrigin, originOfPage, sanitizeProductText, scenarioToday } from "./sanitize";
+import {
+  merchantFromOrigin,
+  originOfPage,
+  sanitizeProductText,
+  scenarioToday,
+  titleFromDocument,
+} from "./sanitize";
 import { centsFromPriceBlock, readStructuredPrices } from "./structured";
 import type { ExtractionOutcome, PriceCandidate } from "./types";
 
@@ -42,7 +49,14 @@ export function extractPurchase(
   );
   if (!origin) {
     warnings.push("This page URL cannot be used. Enter the merchant and amount.");
-    return empty(candidates, warnings, unsupportedCurrencies, dom.skippedSensitiveFields);
+    return empty(
+      document,
+      origin,
+      candidates,
+      warnings,
+      unsupportedCurrencies,
+      dom.skippedSensitiveFields,
+    );
   }
   if (dom.skippedSensitiveFields > 0) {
     warnings.push("Payment, login, and address fields on this page were ignored.");
@@ -57,7 +71,14 @@ export function extractPurchase(
   const sawInstallment = candidates.some((candidate) => candidate.installment);
   if (unsupportedCurrencies.length > 0 && eligible.length > 0) {
     warnings.push("Prices use more than one currency. Enter the amount in USD.");
-    return empty(candidates, warnings, unsupportedCurrencies, dom.skippedSensitiveFields);
+    return empty(
+      document,
+      origin,
+      candidates,
+      warnings,
+      unsupportedCurrencies,
+      dom.skippedSensitiveFields,
+    );
   }
   if (eligible.length === 0) {
     if (unsupportedCurrencies.length > 0) {
@@ -67,14 +88,37 @@ export function extractPurchase(
     } else {
       warnings.push("No price was found. Type the amount.");
     }
-    return empty(candidates, warnings, unsupportedCurrencies, dom.skippedSensitiveFields);
+    return empty(
+      document,
+      origin,
+      candidates,
+      warnings,
+      unsupportedCurrencies,
+      dom.skippedSensitiveFields,
+    );
   }
   const chosen = choosePrice(eligible, warnings);
   if (chosen.ambiguous) {
-    return empty(candidates, warnings, unsupportedCurrencies, dom.skippedSensitiveFields);
+    return empty(
+      document,
+      origin,
+      candidates,
+      warnings,
+      unsupportedCurrencies,
+      dom.skippedSensitiveFields,
+    );
   }
   const best = chosen.best;
-  if (!best) return empty(candidates, warnings, unsupportedCurrencies, dom.skippedSensitiveFields);
+  if (!best) {
+    return empty(
+      document,
+      origin,
+      candidates,
+      warnings,
+      unsupportedCurrencies,
+      dom.skippedSensitiveFields,
+    );
+  }
   const agreed = candidates.some(
     (candidate) =>
       candidate.source === "json_ld" &&
@@ -115,7 +159,14 @@ export function extractPurchase(
   });
   if (!draft) {
     warnings.push("The detected amount could not be used. Type it instead.");
-    return empty(candidates, warnings, unsupportedCurrencies, dom.skippedSensitiveFields);
+    return empty(
+      document,
+      origin,
+      candidates,
+      warnings,
+      unsupportedCurrencies,
+      dom.skippedSensitiveFields,
+    );
   }
   return {
     draft,
@@ -123,6 +174,7 @@ export function extractPurchase(
     warnings: unique(warnings),
     unsupportedCurrencies,
     skippedSensitiveFields: dom.skippedSensitiveFields,
+    ...pageHints(document, origin),
   };
 }
 
@@ -148,11 +200,12 @@ export function extractFromElement(
       warnings: ["Form fields are not read."],
       unsupportedCurrencies: [],
       skippedSensitiveFields: 1,
+      ...pageHints(element.ownerDocument, origin),
     };
   }
-  const blocked = element.matches("[class*='priceView-customer-price'], [class*='customer-price']");
-  const blockedCents = blocked ? centsFromPriceBlock(element) : null;
-  if (blocked && blockedCents !== null && origin) {
+  const block = nearestCustomerPrice(element);
+  const blockedCents = block ? centsFromPriceBlock(block) : null;
+  if (block && blockedCents !== null && origin) {
     const title = sanitizeProductText(
       element.closest("article, main, body")?.querySelector("h1")?.textContent ?? "",
       160,
@@ -175,14 +228,22 @@ export function extractFromElement(
       warnings: draft ? [] : ["The selected amount could not be used."],
       unsupportedCurrencies: [],
       skippedSensitiveFields: 0,
+      ...pageHints(element.ownerDocument, origin),
     };
   }
   const text = (element.textContent ?? "").replace(/\s+/g, " ").trim();
   if (!origin) {
-    return empty([], ["This page URL cannot be used. Enter the merchant and amount."], [], 0);
+    return empty(
+      element.ownerDocument,
+      origin,
+      [],
+      ["This page URL cannot be used. Enter the merchant and amount."],
+      [],
+      0,
+    );
   }
   if (text.length === 0 || text.length > 180) {
-    return empty([], ["Click the price itself."], [], 0);
+    return empty(element.ownerDocument, origin, [], ["Click the price itself."], [], 0);
   }
   const tokens = findMoneyTokens(text);
   const usd = tokens.filter((token) => token.currency === "USD");
@@ -191,6 +252,8 @@ export function extractFromElement(
   );
   if (other.length > 0 && usd.length === 0) {
     return empty(
+      element.ownerDocument,
+      origin,
       [],
       ["This page shows a currency other than USD. No conversion was applied."],
       other,
@@ -198,12 +261,20 @@ export function extractFromElement(
     );
   }
   if (usd.length !== 1) {
-    return empty([], ["Click the price itself."], other, 0);
+    return empty(element.ownerDocument, origin, [], ["Click the price itself."], other, 0);
   }
   const token = usd[0];
-  if (!token) return empty([], ["Click the price itself."], other, 0);
+  if (!token)
+    return empty(element.ownerDocument, origin, [], ["Click the price itself."], other, 0);
   if (clickedTokenIsInstallment(text, token)) {
-    return empty([], ["That looks like a monthly payment, not the full price."], other, 0);
+    return empty(
+      element.ownerDocument,
+      origin,
+      [],
+      ["That looks like a monthly payment, not the full price."],
+      other,
+      0,
+    );
   }
   const title = sanitizeProductText(
     element.closest("article, main, body")?.querySelector("h1")?.textContent ?? "",
@@ -227,6 +298,7 @@ export function extractFromElement(
     warnings: draft ? [] : ["The selected amount could not be used."],
     unsupportedCurrencies: other,
     skippedSensitiveFields: 0,
+    ...pageHints(element.ownerDocument, origin),
   };
 }
 
@@ -303,6 +375,8 @@ function demoteListPrice(candidates: PriceCandidate[]): PriceCandidate[] {
 }
 
 function empty(
+  document: Document,
+  origin: string | null,
   candidates: PriceCandidate[],
   warnings: string[],
   unsupportedCurrencies: string[],
@@ -314,7 +388,23 @@ function empty(
     warnings: unique(warnings),
     unsupportedCurrencies,
     skippedSensitiveFields,
+    ...pageHints(document, origin),
   };
+}
+
+function pageHints(
+  document: Document,
+  origin: string | null,
+): Pick<ExtractionOutcome, "merchantHint" | "titleHint"> {
+  let merchantHint: string | null = null;
+  if (origin) {
+    try {
+      merchantHint = merchantFromOrigin(origin);
+    } catch {
+      merchantHint = null;
+    }
+  }
+  return { merchantHint, titleHint: titleFromDocument(document, merchantHint) };
 }
 
 /**

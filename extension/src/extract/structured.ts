@@ -4,8 +4,9 @@
  * Best Buy-style price blocks. Nothing here reads form values or fetches a URL.
  */
 import { MAX_PURCHASE_CENTS } from "../../../lib/contracts/extension";
+import { CUSTOMER_PRICE_SELECTOR } from "./blocks";
 import { isFormControl } from "./dom";
-import { dollarsToCents, findMoneyTokens } from "./money";
+import { dollarsToCents, findMoneyTokens, isFinancingPhrase, isPriceRange } from "./money";
 import { sanitizeProductText } from "./sanitize";
 import type { PriceCandidate } from "./types";
 
@@ -66,13 +67,12 @@ function readItemPropPrices(document: Document): PriceCandidate[] {
 
 function readMerchantPriceBlocks(document: Document): PriceCandidate[] {
   const found: PriceCandidate[] = [];
-  const nodes = document.querySelectorAll(
-    "[class*='priceView-customer-price'], [class*='customer-price']",
+  const nodes = [...document.querySelectorAll(CUSTOMER_PRICE_SELECTOR)];
+  const leaves = nodes.filter(
+    (node) => !nodes.some((other) => other !== node && node.contains(other)),
   );
-  for (const node of nodes) {
-    if (isFormControl(node) || hiddenContainer(node)) continue;
-    const compact = (node.textContent ?? "").replace(/\s+/g, "");
-    if (compact.length === 0 || compact.length > 40) continue;
+  for (const node of leaves) {
+    if (isFormControl(node) || hiddenContainer(node) || isWasBlock(node)) continue;
     const cents = centsFromPriceBlock(node);
     if (cents === null) continue;
     found.push(structuredCandidate(cents, "USD", "customer price"));
@@ -151,33 +151,87 @@ function structuredCandidate(amountCents: number, currency: string, label: strin
 export function centsFromPriceBlock(element: Element): number | null {
   const label = element.getAttribute("aria-label");
   if (label) {
-    const labeled = findMoneyTokens(label).filter((token) => token.currency === "USD");
-    if (labeled.length === 1 && labeled[0]) return labeled[0].amountCents;
+    const fromLabel = centsFromPriceText(label);
+    if (fromLabel !== null) return fromLabel;
   }
-  const pieces = [...element.querySelectorAll("span")]
-    .map((span) => (span.textContent ?? "").replace(/\s+/g, "").trim())
-    .filter((text) => text.length > 0 && text.length <= 12);
-  const numeric = pieces
-    .map((piece) => piece.replace(/[$,]/g, ""))
-    .filter((piece) => /^\d+$/.test(piece));
-  if (numeric.length >= 2) {
-    const dollarPart = numeric[0];
-    const centPart = numeric[numeric.length - 1];
-    if (
-      dollarPart &&
-      centPart &&
-      centPart.length === 2 &&
-      dollarPart !== centPart &&
-      dollarPart.length <= 6
-    ) {
-      const amount = Number(dollarPart) * 100 + Number(centPart);
-      if (Number.isSafeInteger(amount) && amount > 0 && amount <= MAX_PURCHASE_CENTS) return amount;
-    }
+  const hero = element.matches(".priceView-hero-price")
+    ? element
+    : element.querySelector(".priceView-hero-price");
+  const root = hero ?? element;
+  const split = centsFromLeafSpans(root);
+  if (split !== null) return split;
+  const hidden = composedAriaHidden(root);
+  if (hidden) {
+    const fromHidden = centsFromPriceText(hidden);
+    if (fromHidden !== null) return fromHidden;
   }
-  const text = (element.textContent ?? "").replace(/\s+/g, " ").trim();
+  return centsFromPriceText((root.textContent ?? "").replace(/\s+/g, " ").trim());
+}
+
+/**
+ * Reads one USD amount from composed price text.
+ *
+ * @param text - Visible or aria-hidden price text. A range or `/mo` phrase is rejected.
+ * @returns Integer cents, or null when the text is not one full price.
+ * A no-decimal run longer than three digits is rejected so `$19999` is not $19,999.
+ * Side effects: none.
+ */
+function centsFromPriceText(text: string): number | null {
+  if (!text || isPriceRange(text) || isFinancingPhrase(text)) return null;
   const tokens = findMoneyTokens(text).filter((token) => token.currency === "USD");
-  if (tokens.length === 1 && tokens[0]) return tokens[0].amountCents;
+  if (tokens.length !== 1 || !tokens[0]) return null;
+  const digits = tokens[0].raw.replace(/\D/g, "");
+  if (!tokens[0].raw.includes(".") && digits.length > 3) return null;
+  return tokens[0].amountCents;
+}
+
+function centsFromLeafSpans(root: Element): number | null {
+  const leaves = [...root.querySelectorAll("span")].filter(
+    (span) => span.querySelector("span") === null && !isWasBlock(span),
+  );
+  if (leaves.length < 2) return null;
+  const numeric = leaves
+    .map((span) => (span.textContent ?? "").replace(/\s+/g, "").trim())
+    .filter((text) => text.length > 0 && text.length <= 12)
+    .map((piece) => digitPiece(piece))
+    .filter((piece): piece is string => piece !== null);
+  if (numeric.length < 2) return null;
+  const dollarPart = numeric[0];
+  const centPart = numeric[numeric.length - 1];
+  if (!dollarPart || !centPart || centPart.length !== 2 || dollarPart === centPart) return null;
+  if (dollarPart.length > 6) return null;
+  const amount = Number(dollarPart) * 100 + Number(centPart);
+  if (!Number.isSafeInteger(amount) || amount <= 0 || amount > MAX_PURCHASE_CENTS) return null;
+  return amount;
+}
+
+function digitPiece(piece: string): string | null {
+  const cleaned = piece.replace(/[$,]/g, "");
+  if (/^\.\d{2}$/.test(cleaned)) return cleaned.slice(1);
+  if (/^\d+$/.test(cleaned)) return cleaned;
   return null;
+}
+
+function composedAriaHidden(root: Element): string | null {
+  const spans = [...root.querySelectorAll("span[aria-hidden='true']")];
+  const outer = spans.filter((span) => !span.parentElement?.closest("span[aria-hidden='true']"));
+  if (outer.length === 0) return null;
+  const text = outer
+    .map((span) => (span.textContent ?? "").replace(/\s+/g, ""))
+    .join("")
+    .trim();
+  return text.length > 0 ? text : null;
+}
+
+function isWasBlock(element: Element): boolean {
+  const tag = element.tagName;
+  if (tag === "S" || tag === "DEL" || tag === "STRIKE") return true;
+  const style = element.getAttribute("style") ?? "";
+  if (/line-through/i.test(style)) return true;
+  const hint = `${element.id} ${element.getAttribute("class") ?? ""}`.toLowerCase();
+  return /(^|[^a-z])(msrp|was-price|was_price|price-was|compare-at|compare_at|original-price|list-price|strike)/.test(
+    hint,
+  );
 }
 
 function shopifyCents(value: unknown): number | null {

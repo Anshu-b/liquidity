@@ -32,23 +32,32 @@ The unpacked id for the committed public key is `dbiapegagmglnolinhecelcjklpobnk
    aggregate low price that is not the high price, cannot win on their own.
 2. Other structured prices already in the page: `og:price:amount` and `product:price:amount`,
    `itemprop=price`, a Shopify `ShopifyAnalytics.meta.product` object (or a `/products/<handle>.js`
-   JSON object embedded in the page), and a customer-price block whose dollars and cents are split
-   across spans. Integer Shopify `price` values are cents. Meta and itemprop values are dollars.
-   Script text is parsed. It is not evaluated, and the extractor does not fetch the product URL. One
-   structured amount wins over other visible prices. A labeled total (score 80 or higher) of a
-   different amount still wins, so a cart subtotal is not replaced by a line price. Structured
-   amounts that disagree produce no draft.
+   JSON object embedded in the page), and the main customer-price container
+   (`[data-testid='customer-price']`, `.priceView-customer-price`, or `.priceView-hero-price`).
+   Dollars and cents split across child spans are composed, including the `span[aria-hidden='true']`
+   Best Buy uses for the visible price. That aria-hidden exception is only inside that container.
+   The generic text walk still skips `aria-hidden` (decision 99). Integer Shopify `price` values are
+   cents. Meta and itemprop values are dollars. Script text is parsed. It is not evaluated, and the
+   extractor does not fetch the product URL. One structured amount wins over other visible prices. A
+   labeled total (score 80 or higher) of a different amount still wins, so a cart subtotal is not
+   replaced by a line price. Structured amounts that disagree produce no draft.
 3. Visible text, used when no structured price is usable. Labels rank a final total above an
    estimated total, a subtotal, a sale price, a generic price, and an unlabeled amount. A monthly or
-   "payments of" figure is ineligible. A crossed-out price (`s`, `del`, line-through, or an
-   MSRP-style class) is ineligible, and a JSON-LD amount that matches it is demoted. "More than one
+   "payments of" figure is ineligible, including a `$37.42` whose next sibling is `/mo`. A price
+   range such as `$333.99 - $449.00` is ineligible. A crossed-out or was price (`s`, `del`,
+   line-through, `price-was`, or an MSRP-style class) is ineligible, and a trade-in or open-box
+   amount is demoted. A JSON-LD amount that matches a crossed-out price is demoted. "More than one
    price is visible" is reported only in this case, when the visible prices disagree.
 4. Click-to-select and a typed amount. Those are `user_selected` and `manual`. Select a price closes
-   the popup and highlights price-like elements in the page. The pick is stored in
-   `chrome.storage.session` and shown the next time the popup opens. The origin used for a typed
-   amount is the active tab URL, including when extraction found nothing. The person can edit the
-   review before Analyze. Drafts are stored by tab id and page URL. Read this page replaces the
-   previous review.
+   the popup and highlights the nearest price container, not each inner span. A click on a split
+   price composes that container's text. The pick is stored in `chrome.storage.session` and shown
+   the next time the popup opens. The origin used for a typed amount is the active tab URL,
+   including when extraction found nothing. When no price is grounded, the merchant field is still
+   the tab hostname (`bestbuy.com`) and the product field is `og:title`, or `document.title` when
+   that meta tag is missing. A trailing store suffix such as ` - Best Buy` is removed when it
+   matches `og:site_name` or the hostname. A color suffix such as ` - Black` stays. The person can
+   edit the review before Analyze. Drafts are stored by tab id and page URL. Read this page replaces
+   the previous review.
 
 Amounts are integer cents. Parsing does not use binary floating-point division. Currency other than
 USD is not converted. Mixed currencies and two close unlabeled prices produce no draft. The page URL
@@ -61,7 +70,8 @@ skipped for the generic text walk. A stylesheet class that hides text without an
 detected (decision 99). The review step is mandatory either way.
 
 Fixtures for T12–T17, T27, and T30 live in `extension/fixtures`, plus sanitized `nike-like.html`,
-`shopify-like.html`, and `bestbuy-like.html` from the Oct 24 Chrome pass.
+`shopify-like.html`, and `bestbuy-like.html`. The Best Buy fixture includes the Oct 25 retest: a
+split `$449.00`, financing, a trade-in, a range, and a was price.
 `tests/unit/extension/extract.test.ts` loads them with jsdom.
 
 ## Pairing
@@ -123,6 +133,37 @@ would cause a shortfall. A credit card does not use that signed gap. The popup s
 unchanged today, shows the issued statement and the payable date, and says plainly when available
 credit is not on file. Changing the modeled method clears the previous result so a card preview
 cannot keep debit figures. The field rules are `docs/scenario-evaluator.md` and decision 121.
+
+### What Alex's $291.00 means
+
+Alex's baseline safe to spend is **$291.00** (`29100` cents). Decision 42 and
+`lib/finance/README.md` derive it: confirmed savings above the $2,000 floor are $4,000, and the
+protected lane, which ignores the unverified paycheck, needs $3,709. `$4,000 − $3,709 = $291`. The
+same search fills `safeToSpend.beforeCents` on purchase impact. A $100 checking debit that the
+search can still absorb becomes **$191.00** (`19100` cents). That pair is not the lowest protected
+closing balance, and it is not the on-time savings transfer of **$1,519** (`151900` cents) or the
+delayed transfer of **$3,709** (`370900` cents).
+
+A paycheck delay does not change the $291 figure, because safe to spend never counted that paycheck.
+`infeasibilityReasons` can therefore read `safe to spend before 29100 cents after 29100 cents` when
+the only change is that delay. Those cents are the protected search. The $1,519 and $3,709 totals
+are the plan's savings transfers. The oracles are unchanged.
+
+`incrementalFundingNeededCents` is the extra non-checking funding the hypothetical plan raises. For
+the $100 debit it is `10000`: the buffered rent transfer goes from $625 to $725, and the later $894
+transfer stays. `firstPotentialShortfallOn` is the first day the **unfunded** with-purchase lane
+closes under the checking floor. For Alex that day is `2026-10-29`, and it is the same day with no
+purchase. Unfunded checking that morning is $375 ($625 under the $1,000 floor) before the debit and
+$275 after it. The funded baseline forecast is still at the $1,000 floor that day. The protected
+lane of that funded plan goes short later, on `2026-11-03`, because the paycheck is unverified.
+
+The popup does not recompute any of this. When the debit equals the extra funding, safe to spend
+stays at or above zero, and the funded baseline still clears the shortfall date, the sentence is:
+the unfunded forecast is short on that day, the purchase adds its amount to that gap, and protected
+safe to spend still covers the debit. When the funded baseline is already negative or in breach on
+or before that date, the sentence says the forecast is already short and the purchase adds to the
+gap. The timeline still plots protected cash from the returned forecasts. The solid line is the
+funded baseline. The dashed line is the unfunded with-purchase lane.
 
 ## Tests
 

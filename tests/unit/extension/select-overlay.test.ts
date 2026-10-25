@@ -1,10 +1,22 @@
 /**
  * In-page price highlight. Clicks are stopped before they reach the store page.
  */
+import { readFileSync } from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { JSDOM } from "jsdom";
 import { describe, expect, it } from "vitest";
 import { collectPriceTargets } from "../../../extension/src/extract/dom";
+import { extractFromElement } from "../../../extension/src/extract/pipeline";
 import { mountPriceSelectOverlay, priceTargetAt } from "../../../extension/src/page/select-overlay";
+
+const bestBuyFixture = readFileSync(
+  path.join(
+    path.dirname(fileURLToPath(import.meta.url)),
+    "../../../extension/fixtures/bestbuy-like.html",
+  ),
+  "utf8",
+);
 
 function page(): JSDOM {
   return new JSDOM(`<!doctype html>
@@ -102,5 +114,33 @@ describe("price select overlay", () => {
     expect(cancel).not.toBeNull();
     cancel?.dispatchEvent(new window.MouseEvent("click", { bubbles: true, composed: true }));
     expect(document.getElementById("liquidity-price-select")).toBeNull();
+  });
+
+  it("highlights the Best Buy customer-price container and composes a click on a child span", () => {
+    const { window } = new JSDOM(bestBuyFixture);
+    const document = window.document;
+    const targets = collectPriceTargets(document);
+    const hero = document.querySelector(".priceView-hero-price");
+    const child = document.querySelector(".priceView-hero-price span[aria-hidden='true'] span");
+    const range = document.querySelector(".range");
+    expect(hero).not.toBeNull();
+    expect(child).not.toBeNull();
+    expect(range).not.toBeNull();
+    if (!hero || !child || !range) return;
+    expect(targets).toContain(hero);
+    expect(targets).not.toContain(child);
+    expect(targets).not.toContain(range);
+    expect(priceTargetAt(targets, child)).toBe(hero);
+    expect(
+      extractFromElement(
+        child,
+        "https://www.bestbuy.com/site/bose/123",
+        new Date("2026-10-25T15:04:00.000Z"),
+      ).draft?.amountCents,
+    ).toBe(44_900);
+    expect(targets.some((element) => (element.textContent ?? "").includes("/mo"))).toBe(false);
+    mountPriceSelectOverlay(document, () => undefined);
+    expect((hero as HTMLElement).style.outline).toContain("287b63");
+    expect((range as HTMLElement).style.outline).toBe("");
   });
 });
