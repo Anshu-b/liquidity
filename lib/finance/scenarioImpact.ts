@@ -775,6 +775,22 @@ function rejectedCard(
   };
 }
 
+/**
+ * Dates the card repayment.
+ *
+ * A purchase on or before `statementCloseDate` joins that cycle's due date even
+ * when an unpaid statement balance is already on the books. The issued balance
+ * is not increased. A purchase after the close, or a card with no close date
+ * and an existing statement, is payable `CARD_CYCLE_DAYS` after the known due
+ * date. That 30-day step is an estimate.
+ *
+ * @param card - Card account. `dueDate` and `statementCloseDate` are `YYYY-MM-DD`.
+ * @param issued - True when an unpaid statement obligation already exists for this card.
+ * @param purchaseOn - Checkout date.
+ * @returns The payable date and whether it came from a stored cycle or an estimate.
+ *   `payableOn` is null when the card has no due date. No date is invented.
+ * Side effects: none.
+ */
 function cardPayable(
   card: FinancialAccount,
   issued: boolean,
@@ -782,11 +798,8 @@ function cardPayable(
 ): { payableOn: IsoDate | null; confidence: "confirmed" | "estimated" | "unknown" } {
   const close = card.statementCloseDate;
   const due = card.dueDate;
-  if (!issued && close && purchaseOn <= close && due) {
-    return {
-      payableOn: due,
-      confidence: card.gracePeriodAssumed === undefined ? "estimated" : "confirmed",
-    };
+  if (close && due && purchaseOn <= close) {
+    return { payableOn: due, confidence: "confirmed" };
   }
   if (!due) return { payableOn: null, confidence: "unknown" };
   if (!issued && !close) {

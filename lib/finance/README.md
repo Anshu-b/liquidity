@@ -94,7 +94,10 @@ The engine never returns `executed`.
 6. **Fill each gap** from the spec's sources, in order. Savings settle one business day after
    initiation. The earliest initiation on Saturday 2026-10-24 is Monday 2026-10-26, so the earliest
    savings settlement is Tuesday 2026-10-27. Sales and credit draws use the same one-business-day
-   lag (T+1). A transfer that cannot settle in time is not added and the gap stays uncovered.
+   lag (T+1). A shortfall dated before that settlement cannot be prevented. Those cents are moved
+   onto the first date cash can arrive, so the reserve is repaired as soon as a transfer can post.
+   The early days stay under the floor, the plan stays infeasible, and a later transfer is not
+   described as having funded the bill. Identical action signatures are kept once.
 7. **Price the candidate.** Forgone pre-tax savings yield, illustrative capital-gains tax, simple
    loan interest over `repaymentMonths × 30` days, and revolving card interest from `asOfDate` until
    the payment date. An infeasible candidate stores the components but sets `estimatedCostCents` to

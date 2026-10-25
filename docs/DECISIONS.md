@@ -894,3 +894,24 @@ arithmetic is in `lib/finance/README.md`. No contract type was added.
      `chrome.storage.session`. The extractor prefers one structured price already on the page and
      does not fetch a product URL, read a form value, or submit a checkout. An unpacked extension
      built before this field will reject the new body until it is rebuilt.
+
+122. **A shortfall before the earliest settlement is repaired later and still infeasible.** An
+     upcoming bill on the as-of date can drop checking under the floor before savings can settle
+     (Saturday 2026-10-24 expense, earliest savings credit Tuesday 2026-10-27). Those cents are
+     scheduled onto the first settleable date instead of being dropped, which had left checking at
+     the post-expense balance for the rest of the horizon. Days before settlement still breach, so
+     the plan stays `infeasible` and `estimatedCostCents` stays null. A quiet day that opens under a
+     floor records `checking_floor:<date>:closing` even when it has no event. Candidates with the
+     same action signature are kept once. Among infeasible plans that both report `uncoveredCents`,
+     the smaller hole ranks first. `derivePlanStatus` in `lib/finance/planStatus.ts` is the only
+     headline. It does not say funded, safe, or approved unless execution, the protected lane, or a
+     person's acceptance is already true. The first `explanationFacts` entry on every optimized plan
+     is that headline. Alex $1,519 / $3,709 and Jordan's $170 are unchanged. No contract field was
+     added.
+
+123. **An open card cycle keeps its due date.** `cardPayable` used `dueDate + 30` whenever an unpaid
+     statement obligation existed, so Jeronimo's 2026-10-26 purchase (close 2026-10-28) was payable
+     2026-12-18. A purchase on or before `statementCloseDate` is now payable on that cycle's due
+     date, 2026-11-18. The issued statement amount is still not increased. A purchase after the
+     close, and Alex's card with no `statementCloseDate`, still use the previous rule. The $1,519
+     and $3,709 identities do not move.

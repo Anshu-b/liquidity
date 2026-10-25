@@ -15,6 +15,7 @@ import type { GainLeg, InterestLeg, YieldLeg } from "@/lib/finance/costs";
 import { formatQuantity, parseQuantity, proceedsForQuantity } from "@/lib/finance/decimal";
 import {
   addBusinessDays,
+  addCalendarDays,
   businessDaysBefore,
   calendarDaysBetween,
   earlierDate,
@@ -115,12 +116,16 @@ export function buildCandidate(
   };
   const unfunded = simulate(snapshot, simConfig);
   const floor = gapFloor(snapshot, spec);
-  const gaps: OpenGap[] = findCashGaps(unfunded, floor).map((gap) => ({
-    date: gap.date,
-    incrementalCents: gap.incrementalCents,
-    remainingCents: gap.incrementalCents,
-  }));
   const notes: string[] = [];
+  const gaps = repairStrandedGaps(
+    snapshot,
+    findCashGaps(unfunded, floor).map((gap) => ({
+      date: gap.date,
+      incrementalCents: gap.incrementalCents,
+      remainingCents: gap.incrementalCents,
+    })),
+    notes,
+  );
   const actions: FundingAction[] = [];
   const yields: YieldLeg[] = [];
   const interest: InterestLeg[] = [];
@@ -239,6 +244,81 @@ export function strategySpecs(snapshot: EngineSnapshot): StrategySpec[] {
  * @returns The floor used to measure gaps. Not the breach floor, which stays the policy floor.
  * Side effects: none.
  */
+/**
+ * Moves cents that are short before any transfer can settle onto the first
+ * date cash can arrive.
+ *
+ * A bill on the as-of weekend cannot be funded by savings that settle the
+ * following Tuesday. Leaving that gap on the weekend date drops the cents,
+ * so checking stays under the floor after money could have moved. The early
+ * days stay short — feasibility still fails — and the repair is scheduled
+ * on the first settleable date.
+ *
+ * @param snapshot - Normalized snapshot. Dates are `YYYY-MM-DD`.
+ * @param gaps - Unfunded gaps. Incremental cents are not mutated in place.
+ * @param notes - Settlement sentences appended for each stranded day.
+ * @returns Gaps in date order. Stranded cents are added to the repair date.
+ * Side effects: none beyond `notes`.
+ */
+function repairStrandedGaps(
+  snapshot: EngineSnapshot,
+  gaps: readonly OpenGap[],
+  notes: string[],
+): OpenGap[] {
+  const earliest = addBusinessDays(
+    nextBusinessDayOnOrAfter(snapshot.asOfDate),
+    DEFAULT_COST_ASSUMPTIONS.transferLagBusinessDays,
+  );
+  let stranded = 0;
+  const kept: OpenGap[] = [];
+  for (const gap of gaps) {
+    if (previousBusinessDay(gap.date) < earliest) {
+      stranded += gap.remainingCents;
+      notes.push(
+        `${gap.remainingCents} cents are short on ${gap.date}, before savings can settle on ${earliest}. That day stays under the reserve. The amount is scheduled onto the first date cash can arrive.`,
+      );
+      continue;
+    }
+    kept.push({ ...gap });
+  }
+  if (stranded <= 0) return kept;
+  const repairOn = firstSettleableGapDate(snapshot, earliest);
+  if (!repairOn) {
+    notes.push(
+      `${stranded} cents stay uncovered. No date in the horizon can receive a settlement on or after ${earliest}.`,
+    );
+    return kept;
+  }
+  const existing = kept.find((gap) => gap.date === repairOn);
+  if (existing) {
+    existing.incrementalCents += stranded;
+    existing.remainingCents += stranded;
+    return kept;
+  }
+  kept.push({ date: repairOn, incrementalCents: stranded, remainingCents: stranded });
+  kept.sort((left, right) => (left.date < right.date ? -1 : left.date > right.date ? 1 : 0));
+  return kept;
+}
+
+/**
+ * @param snapshot - Normalized snapshot.
+ * @param earliestSettlement - First date a savings transfer can credit checking.
+ * @returns The first gap date whose previous business day is on or after that settlement, or null.
+ * Side effects: none.
+ */
+function firstSettleableGapDate(
+  snapshot: EngineSnapshot,
+  earliestSettlement: IsoDate,
+): IsoDate | null {
+  const end = addCalendarDays(snapshot.asOfDate, snapshot.horizonDays);
+  for (let offset = 0; offset <= snapshot.horizonDays; offset += 1) {
+    const date = addCalendarDays(snapshot.asOfDate, offset);
+    if (date > end) break;
+    if (previousBusinessDay(date) >= earliestSettlement) return date;
+  }
+  return null;
+}
+
 function gapFloor(snapshot: EngineSnapshot, spec: StrategySpec): number {
   if (!spec.preserveCheckingSurplus) {
     return snapshot.policy.checkingFloorCents;
