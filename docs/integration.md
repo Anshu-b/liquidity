@@ -91,18 +91,20 @@ Money fields are integer cents. Dates are `YYYY-MM-DD`. Errors use
 | `PATCH /api/policies/:policyId`    | narrow updates, counter, `confirmRelaxation`                                                                      | updated policy                                                                             | 403 `POLICY_CONFIRMATION_REQUIRED` when loosening                 |
 | `DELETE /api/policies/:policyId`   | `{ expectedSnapshotVersion, confirmRemoval: true }`                                                               | soft-deleted policy                                                                        | 403 without `confirmRemoval`                                      |
 | `POST /api/recovery`               | `{ workItemId, expectedSnapshotVersion }`                                                                         | `recoveryRunId`, `pending` or `failed`, provenance. Returns before the poll finishes       | 409, 400                                                          |
-| `GET /api/recovery?recoveryRunId=` | cookie                                                                                                            | status, `analysis`, provenance                                                             | 403 another session, 400 unknown id                               |
+| `GET /api/recovery?recoveryRunId=` | cookie                                                                                                            | status, `analysis`, the six proposal fields when parsed, provenance                        | 403 another session, 400 unknown id                               |
 | `GET /api/providers/status`        | none                                                                                                              | one row per provider, including `provenance`                                               | 503 if a health check throws                                      |
 
 `evidenceRefs` on the assistant are the strings from `explanationFacts`. A provider run is stored as
 `completed` only when Claude's provenance is `live` and `modelStatus` is `completed`. A fixture
 explanation is `failed` with error code `FIXTURE_NOT_COMPLETED`.
 
-Recovery builds the packet with `buildIncidentPacket`, then `startRecovery`. The background loop
-waits `CREAO_POLL_CAP_MS` (2 seconds) between polls and stops at `CREAO_BACKGROUND_BUDGET_MS` (45
-seconds). If `snapshotVersion` moved, the result is dropped and the run is not completed. A live
-`completed` handle recomputes with `optimizeFunding`. `provenance: "fixture"` or
-`providerStatus: "failed"` is not a finished CREAO run.
+Recovery builds the packet with `buildRecoveryPacket`, then `startRecovery`. The background loop
+waits `CREAO_POLL_INTERVAL_MS` (4.5 seconds) between polls, doubles that wait up to
+`CREAO_POLL_CAP_MS` (20 seconds) when the fallback mentions HTTP 429, and stops at
+`CREAO_BACKGROUND_BUDGET_MS` (45 seconds). A live `completed` proposal is stored and later reads
+return it without calling CREAO. If `snapshotVersion` moved, the result is dropped and the run is
+not completed. A live `completed` handle recomputes with `optimizeFunding`. `provenance: "fixture"`
+or `providerStatus: "failed"` is not a finished CREAO run.
 
 `GET /api/providers/status` calls `healthCheck` on Claude, CREAO, Nessie, and the cut CRS, market,
 and FHFA adapters, and reports Auth0 as `not_configured`. `connected` and `liveCallVerified` are

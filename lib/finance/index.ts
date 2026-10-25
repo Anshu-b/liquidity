@@ -58,9 +58,11 @@ export type { Concentration, MarkedWeight } from "@/lib/finance/portfolioRisk";
 export {
   LONG_TERM_HOLDING_DAYS,
   MAX_LIQUIDATION_CANDIDATES,
+  applyDailyCloseHistory,
   rankLiquidationCandidates,
 } from "@/lib/finance/liquidation";
 export type {
+  DailyCloseHistory,
   LiquidationCandidate,
   LiquidationCollateralCheck,
   LiquidationCollateralLine,

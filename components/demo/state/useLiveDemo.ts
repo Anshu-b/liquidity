@@ -10,7 +10,13 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { cents, PROVIDER_NAMES } from "@/lib/contracts";
-import type { DemoPersonaId, FundingAction, ProviderHealth, ProviderName } from "@/lib/contracts";
+import type {
+  DemoPersonaId,
+  FundingAction,
+  ProviderHealth,
+  ProviderName,
+  RecoveryStatusResponse,
+} from "@/lib/contracts";
 import {
   ApiClientError,
   askAssistant,
@@ -20,11 +26,14 @@ import {
   createPolicyDraft,
   deletePolicy,
   fetchProviderStatus,
+  fetchRecovery,
   fetchWorkspace,
   injectScenario,
   postWorkAction,
+  startRecovery,
   type LiveSubscription,
 } from "@/lib/api/client";
+import { creaoPollDelayMs } from "@/lib/api/recoveryPoll";
 import { subscribeWorkspace } from "@/lib/api/live";
 import type { LiveChrome } from "@/components/demo/state/types";
 import type { DemoAction } from "@/components/demo/state/types";
@@ -58,6 +67,8 @@ interface LiveData {
   previousNetCents: number | null;
   superseded: FundingAction[];
   subscription: LiveSubscription | null;
+  /** Latest recovery read. Null until a scenario starts one. */
+  recovery: RecoveryStatusResponse | null;
 }
 
 let bootPromise: Promise<BootPayload> | null = null;
@@ -89,11 +100,18 @@ export function useLiveDemo(options?: { initialPresenter?: boolean }) {
     previousNetCents: null,
     superseded: [],
     subscription: null,
+    recovery: null,
   }));
   const dataRef = useRef(data);
+  const recoveryGeneration = useRef(0);
   useEffect(() => {
     dataRef.current = data;
   }, [data]);
+  useEffect(() => {
+    return () => {
+      recoveryGeneration.current += 1;
+    };
+  }, []);
   const queue = useRef(Promise.resolve());
 
   const enqueue = useCallback(<T>(task: () => Promise<T>): Promise<T> => {
@@ -337,6 +355,7 @@ export function useLiveDemo(options?: { initialPresenter?: boolean }) {
       previousNetCents: data.previousNetCents,
       superseded: data.superseded,
       store: data.subscription?.convexUrl ? "convex-http" : "memory",
+      recovery: data.recovery,
     });
   }, [data]);
 
@@ -454,6 +473,7 @@ export function useLiveDemo(options?: { initialPresenter?: boolean }) {
       ...state,
       previousNetCents: state.previousNetCents ?? previous,
       superseded,
+      recovery: null,
       chrome: {
         ...state.chrome,
         personaId: "alex",
@@ -480,6 +500,7 @@ export function useLiveDemo(options?: { initialPresenter?: boolean }) {
         subscription: injected.live ?? state.subscription,
         chrome: { ...state.chrome, replanning: false, statusNote: null },
       }));
+      watchRecovery(alex);
     } catch (error) {
       const message =
         error instanceof ApiClientError ? error.message : "The replan did not finish.";
@@ -507,6 +528,7 @@ export function useLiveDemo(options?: { initialPresenter?: boolean }) {
     setData((state) => ({
       ...state,
       alex,
+      recovery: null,
       chrome: {
         ...state.chrome,
         personaId: "alex",
@@ -516,6 +538,57 @@ export function useLiveDemo(options?: { initialPresenter?: boolean }) {
         stressMenuOpen: false,
       },
     }));
+    watchRecovery(alex);
+  }
+
+  /**
+   * Starts one recovery after a scenario and polls it.
+   * The initial page load does not call this. A missing work item does nothing.
+   *
+   * @param bundle - Alex after the replan. The work item must already exist.
+   * Side effects: `POST /api/recovery`, then `GET /api/recovery` about every 4.5 seconds.
+   *   A 429 doubles the wait up to 20 seconds.
+   */
+  function watchRecovery(bundle: PersonaBundle) {
+    const work =
+      bundle.snapshot.workItems.find((item) => item.planId === bundle.plan.plan.id) ??
+      bundle.snapshot.workItems[0];
+    if (!work) return;
+    const generation = recoveryGeneration.current + 1;
+    recoveryGeneration.current = generation;
+    void followRecovery(work.id, bundle.snapshot.snapshotVersion, generation);
+  }
+
+  async function followRecovery(workItemId: string, snapshotVersion: number, generation: number) {
+    try {
+      const started = await startRecovery({
+        workItemId,
+        expectedSnapshotVersion: snapshotVersion,
+      });
+      if (generation !== recoveryGeneration.current) return;
+      let streak = 0;
+      for (;;) {
+        if (generation !== recoveryGeneration.current) return;
+        let status: RecoveryStatusResponse;
+        try {
+          status = await fetchRecovery(started.body.recoveryRunId);
+        } catch (error) {
+          if (!(error instanceof ApiClientError) || error.status !== 429) return;
+          const delay = creaoPollDelayMs({ fallbackReason: "http 429", streak });
+          streak = delay.streak;
+          await sleep(delay.delayMs);
+          continue;
+        }
+        if (generation !== recoveryGeneration.current) return;
+        setData((state) => ({ ...state, recovery: status }));
+        if (status.status !== "pending" && status.status !== "running") return;
+        const delay = creaoPollDelayMs({ fallbackReason: status.fallbackReason, streak });
+        streak = delay.streak;
+        await sleep(delay.delayMs);
+      }
+    } catch {
+      return;
+    }
   }
 
   async function approveCurrent() {
@@ -585,6 +658,7 @@ export function useLiveDemo(options?: { initialPresenter?: boolean }) {
   }
 
   async function resetCurrent() {
+    recoveryGeneration.current += 1;
     const persona = dataRef.current.chrome.personaId;
     const session = await createDemoSession(persona, true);
     const bundle = await planPersona(
@@ -598,6 +672,7 @@ export function useLiveDemo(options?: { initialPresenter?: boolean }) {
       ...state,
       alex: persona === "alex" ? bundle : state.alex,
       jordan: persona === "jordan" ? bundle : state.jordan,
+      recovery: persona === "alex" ? null : state.recovery,
       previousNetCents: persona === "alex" ? savingsOf(bundle) : state.previousNetCents,
       superseded: persona === "alex" ? [] : state.superseded,
       subscription: session.live ?? state.subscription,
@@ -1009,6 +1084,12 @@ function parseSubscribed(raw: unknown) {
   const { scenarioEvents: _scenarioEvents, auditChainIntact: _auditChainIntact, ...rest } = record;
   const parsed = workspaceSnapshotSchema.safeParse({ ...rest, requestId: "sub_live_01" });
   return parsed.success ? parsed.data : null;
+}
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => {
+    setTimeout(resolve, ms);
+  });
 }
 
 function savingsOf(bundle: PersonaBundle): number {

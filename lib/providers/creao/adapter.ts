@@ -5,10 +5,17 @@
  * Live calls use the app API: `POST /runs` and `GET /runs/{id}` on
  * `https://agent.creao.ai/api/v1/apps/{CREAO_AGENT_ID}`. They do not call
  * `developer.creao.ai`. A failed start returns a fixture handle. A run that
- * was accepted stays `live` when a later poll times out. A `completed` body
- * that is not a Recovery Investigator proposal is returned as fixture.
+ * was accepted stays `live` when a later poll times out or fails to parse.
+ * The proposal is downloaded from the JSON artifact. A live `completed`
+ * proposal is remembered and later reads do not call CREAO or download the
+ * artifact again. A 429, a 5xx, a missing artifact, or a failed artifact
+ * download on a run CREAO reports completed stays `running` for
+ * {@link CREAO_COMPLETED_TRANSIENT_LIMIT} polls before a fixture fallback.
+ * A stored live completion is never replaced by that fixture.
+ * `result.text` is not logged or stored.
  */
 import { randomUUID } from "node:crypto";
+import { ZodError } from "zod";
 import type {
   CreaoAdapter,
   CreaoIncidentPacket,
@@ -21,34 +28,62 @@ import type { ResponseProvenance } from "@/lib/contracts";
 import { ProviderHttpError } from "@/lib/providers/errors";
 import { logFixtureFallback, requestJson } from "@/lib/providers/http";
 import { selectProviderMode } from "@/lib/providers/mode";
-import type { AdapterOptions } from "@/lib/providers/options";
+import type { AdapterOptions, FetchLike } from "@/lib/providers/options";
 import { resolveLog } from "@/lib/providers/options";
+import { redactSecrets } from "@/lib/providers/redact";
 import { CREAO_ATTEMPT_TIMEOUT_MS, readCreaoConfig } from "@/lib/providers/creao/config";
 import { fixtureRecoveryHandle, fixtureRunId } from "@/lib/providers/creao/fixture";
 import {
   creaoRunId,
   creaoRunObjectSchema,
   creaoRunsListSchema,
+  recoveryArtifactUrls,
 } from "@/lib/providers/creao/inbound";
 import type { CreaoRunObject } from "@/lib/providers/creao/inbound";
 import {
   CREAO_CONTENT_FALLBACK,
   incidentRequestBody,
-  readRecoveryProposal,
+  readRecoveryProposalFromRun,
 } from "@/lib/providers/creao/recoveryOutput";
+
+/**
+ * How many times a completed run may lack a usable artifact and still stay `running`.
+ * The next miss falls back to a fixture. The count is polls of this process, not HTTP retries inside one poll.
+ */
+export const CREAO_COMPLETED_TRANSIENT_LIMIT = 5;
+
+/** Largest artifact body we will parse, in characters. Larger files are a content fallback. */
+const ARTIFACT_MAX_CHARS = 64 * 1024;
+
+const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);
 
 const PURPOSE = "Proposes a recovery after a plan is invalidated. Cannot write financial state.";
 
 interface StoredRun {
   handle: CreaoRunHandle;
   packet: CreaoIncidentPacket;
+  /** Misses after CREAO reported `completed` and the artifact was not usable. */
+  transientFailures: number;
+  /** True once a poll body said `completed`. A 429 before that does not count toward the fixture fallback. */
+  sawCompleted: boolean;
+  /** True when another `getRecovery` must not call CREAO. */
+  settled: boolean;
 }
+
+/** A downloaded artifact, or why the download cannot be parsed yet. */
+type ArtifactFetch =
+  { kind: "json"; body: unknown } | { kind: "missing" } | { kind: "failed"; status: number | null };
+
+/** What one completed or in-progress run body means. */
+type ClassifiedRun =
+  | { kind: "handle"; handle: CreaoRunHandle }
+  | { kind: "miss"; externalReference: string; reason: string };
 
 /**
  * Builds the recovery adapter.
  *
  * @param options - Environment, fetch, and clock.
- * @returns An adapter. Runs accepted in this process are remembered on the instance.
+ * @returns An adapter. A settled run is remembered on the instance.
  * Side effects: none until a method is called.
  */
 export function createCreaoAdapter(options: AdapterOptions = {}): CreaoAdapter {
@@ -97,9 +132,31 @@ export function createCreaoAdapter(options: AdapterOptions = {}): CreaoAdapter {
     return response.body;
   }
 
-  function remember(handle: CreaoRunHandle, packet: CreaoIncidentPacket): void {
-    runs.set(handle.recoveryRunId, { handle, packet });
-    if (handle.externalReference) runs.set(handle.externalReference, { handle, packet });
+  function remember(
+    handle: CreaoRunHandle,
+    packet: CreaoIncidentPacket,
+    meta: Pick<StoredRun, "transientFailures" | "sawCompleted" | "settled">,
+  ): void {
+    const existing = runs.get(handle.recoveryRunId);
+    if (
+      existing?.settled &&
+      existing.handle.provenance === "live" &&
+      existing.handle.providerStatus === "completed" &&
+      !(handle.provenance === "live" && handle.providerStatus === "completed")
+    ) {
+      return;
+    }
+    const row: StoredRun = { handle, packet, ...meta };
+    runs.set(handle.recoveryRunId, row);
+    if (handle.externalReference) runs.set(handle.externalReference, row);
+  }
+
+  function rememberDefault(handle: CreaoRunHandle, packet: CreaoIncidentPacket): void {
+    remember(handle, packet, {
+      transientFailures: 0,
+      sawCompleted: handle.providerStatus === "completed",
+      settled: handle.provenance === "fixture" || handle.providerStatus === "completed",
+    });
   }
 
   const adapter: CreaoAdapter = {
@@ -130,7 +187,7 @@ export function createCreaoAdapter(options: AdapterOptions = {}): CreaoAdapter {
       const parsed = creaoIncidentPacketSchema.parse(packet);
       if (!live) {
         const handle = fixtureRecoveryHandle(parsed, reason());
-        remember(handle, parsed);
+        rememberDefault(handle, parsed);
         return handle;
       }
       try {
@@ -140,29 +197,35 @@ export function createCreaoAdapter(options: AdapterOptions = {}): CreaoAdapter {
           false,
         );
         const run = creaoRunObjectSchema.parse(body);
-        const handle = handleFromRun(localRunId(), run, parsed);
-        if (handle.provenance === "fixture") {
+        const recoveryRunId = localRunId();
+        const classified = await classifyRun(recoveryRunId, run, parsed, downloadArtifact, log);
+        if (classified.kind === "miss") {
+          const handle = runningAfterMiss(recoveryRunId, classified, parsed, 1);
+          remember(handle, parsed, { transientFailures: 1, sawCompleted: true, settled: false });
+          return handle;
+        }
+        if (classified.handle.provenance === "fixture") {
           logFixtureFallback(
             "creao",
             "startRecovery",
-            handle.fallbackReason ?? CREAO_CONTENT_FALLBACK,
+            classified.handle.fallbackReason ?? CREAO_CONTENT_FALLBACK,
             log,
           );
         }
-        remember(handle, parsed);
-        return handle;
+        rememberDefault(classified.handle, parsed);
+        return classified.handle;
       } catch (error) {
         const why = failureReason(error);
         logFixtureFallback("creao", "startRecovery", why, log);
         const handle = fixtureRecoveryHandle(parsed, why);
-        remember(handle, parsed);
+        rememberDefault(handle, parsed);
         return handle;
       }
     },
 
     async getRecovery(recoveryRunId: string): Promise<CreaoRunHandle> {
       const stored = runs.get(recoveryRunId);
-      if (stored && stored.handle.provenance === "fixture") return stored.handle;
+      if (stored?.settled) return stored.handle;
       if (!live) {
         if (stored) return stored.handle;
         return creaoRunHandleSchema.parse({
@@ -180,25 +243,46 @@ export function createCreaoAdapter(options: AdapterOptions = {}): CreaoAdapter {
         );
         const localId =
           stored?.handle.recoveryRunId ?? (fitsId(recoveryRunId) ? recoveryRunId : localRunId());
-        const handle = handleFromRun(localId, run, stored?.packet ?? null);
-        if (handle.provenance === "fixture") {
+        const packet = stored?.packet ?? null;
+        const classified = await classifyRun(localId, run, packet, downloadArtifact, log);
+        if (classified.kind === "miss") {
+          return settleMiss(localId, classified, stored, packet);
+        }
+        if (classified.handle.provenance === "fixture") {
           logFixtureFallback(
             "creao",
             "getRecovery",
-            handle.fallbackReason ?? CREAO_CONTENT_FALLBACK,
+            classified.handle.fallbackReason ?? CREAO_CONTENT_FALLBACK,
             log,
           );
         }
-        if (stored?.packet) remember(handle, stored.packet);
-        return handle;
+        if (packet) rememberDefault(classified.handle, packet);
+        return classified.handle;
       } catch (error) {
         if (stored && error instanceof ProviderHttpError) {
+          const status = error.status;
+          const transient = status === 429 || (status !== null && status >= 500);
+          if (stored.sawCompleted && transient) {
+            return settleMiss(
+              stored.handle.recoveryRunId,
+              {
+                kind: "miss",
+                externalReference: stored.handle.externalReference ?? external,
+                reason: `http ${status ?? "error"}`,
+              },
+              stored,
+              stored.packet,
+            );
+          }
           return creaoRunHandleSchema.parse({
             ...stored.handle,
             providerStatus: error.kind === "timeout" ? "timed_out" : stored.handle.providerStatus,
             provenance: "live",
             fallbackReason: failureReason(error),
           });
+        }
+        if (stored && error instanceof ZodError) {
+          return stored.handle;
         }
         const why = failureReason(error);
         logFixtureFallback("creao", "getRecovery", why, log);
@@ -213,6 +297,82 @@ export function createCreaoAdapter(options: AdapterOptions = {}): CreaoAdapter {
     },
   };
 
+  /**
+   * Counts one transient miss on a completed run.
+   *
+   * @param recoveryRunId - Local id.
+   * @param miss - Why the artifact is not usable yet. The reason is not a response body.
+   * @param stored - Earlier polls, when this process has them.
+   * @param packet - Incident from `startRecovery`.
+   * @returns `running` until the limit, then a fixture. A stored live completion is left in place.
+   * Side effects: updates the in-memory run. Does not call CREAO.
+   */
+  function settleMiss(
+    recoveryRunId: string,
+    miss: Extract<ClassifiedRun, { kind: "miss" }>,
+    stored: StoredRun | undefined,
+    packet: CreaoIncidentPacket | null,
+  ): CreaoRunHandle {
+    if (
+      stored?.settled &&
+      stored.handle.provenance === "live" &&
+      stored.handle.providerStatus === "completed"
+    ) {
+      return stored.handle;
+    }
+    const next = (stored?.transientFailures ?? 0) + 1;
+    if (packet && next <= CREAO_COMPLETED_TRANSIENT_LIMIT) {
+      const handle = runningAfterMiss(recoveryRunId, miss, packet, next);
+      remember(handle, packet, { transientFailures: next, sawCompleted: true, settled: false });
+      return handle;
+    }
+    if (packet) {
+      const fixture = exhaustedFixture(recoveryRunId, miss.externalReference, packet);
+      remember(fixture, packet, {
+        transientFailures: next,
+        sawCompleted: true,
+        settled: true,
+      });
+      logFixtureFallback(
+        "creao",
+        "getRecovery",
+        fixture.fallbackReason ?? CREAO_CONTENT_FALLBACK,
+        log,
+      );
+      return fixture;
+    }
+    return creaoRunHandleSchema.parse({
+      recoveryRunId,
+      providerStatus: next <= CREAO_COMPLETED_TRANSIENT_LIMIT ? "running" : "failed",
+      externalReference: miss.externalReference,
+      evidenceRefs: [],
+      provenance: next <= CREAO_COMPLETED_TRANSIENT_LIMIT ? "live" : "fixture",
+      fallbackReason: retryReason(miss.reason, next),
+    });
+  }
+
+  /**
+   * Downloads one recovery artifact.
+   *
+   * The CREAO URL is requested with the Bearer key and `redirect: "manual"`.
+   * A 302 to S3 is followed with no `Authorization` header. Sending the key to
+   * S3 returns 400. A bad host, a non-JSON body, or a network error is a miss,
+   * not a thrown provider failure.
+   *
+   * @param url - Artifact URL from `result.artifacts`.
+   * @returns Parsed JSON, or a failure that stays retryable.
+   * Side effects: one or two GETs. The body is not logged.
+   */
+  async function downloadArtifact(url: string): Promise<ArtifactFetch> {
+    if (!apiKey || !appBaseUrl) return { kind: "failed", status: null };
+    return downloadCreaoArtifact(url, {
+      apiKey,
+      origin: new URL(appBaseUrl).origin,
+      fetchImpl: options.fetchImpl ?? ((input, init) => fetch(input, init)),
+      createSignal: options.createSignal,
+    });
+  }
+
   return adapter;
 }
 
@@ -220,59 +380,154 @@ export function createCreaoAdapter(options: AdapterOptions = {}): CreaoAdapter {
  * @param recoveryRunId - Local id remembered by this process.
  * @param run - Parsed app-API run.
  * @param packet - Incident from `startRecovery`, when this process still has it.
- * @returns A contract handle. Unusable completed text is fixture, not `completed`.
- * Side effects: none.
+ * @param download - Fetches one artifact URL.
+ * @param log - Receives warnings. `result.text` is not written here.
+ * @returns A handle, or a miss when CREAO says completed and the artifact is not in hand.
+ * Side effects: may download the recovery artifact. `result.text` is not stored.
  */
-function handleFromRun(
+async function classifyRun(
   recoveryRunId: string,
   run: CreaoRunObject,
   packet: CreaoIncidentPacket | null,
-): CreaoRunHandle {
+  download: (url: string) => Promise<ArtifactFetch>,
+  log: (message: string) => void,
+): Promise<ClassifiedRun> {
   const externalReference = creaoRunId(run);
   if (run.status === "completed") {
-    const proposal = readRecoveryProposal(run.result?.text, packet);
+    const artifact = await firstArtifact(run, download);
+    const proposal = readRecoveryProposalFromRun(
+      {
+        artifact: artifact.kind === "json" ? artifact.body : undefined,
+        text: run.result?.text,
+        chatText: run.result?.chatText,
+      },
+      packet,
+    );
+    if (artifact.kind !== "json" && !proposal.ok) {
+      const reason =
+        artifact.kind === "missing"
+          ? "artifact missing"
+          : `artifact download failed${artifact.status === null ? "" : ` http ${artifact.status}`}`;
+      return { kind: "miss", externalReference, reason };
+    }
     if (!proposal.ok) {
       if (packet) {
         const fixture = fixtureRecoveryHandle(packet, CREAO_CONTENT_FALLBACK);
-        return creaoRunHandleSchema.parse({
-          ...fixture,
-          recoveryRunId,
-          externalReference,
-          fallbackReason: CREAO_CONTENT_FALLBACK,
-        });
+        return {
+          kind: "handle",
+          handle: creaoRunHandleSchema.parse({
+            ...fixture,
+            recoveryRunId,
+            externalReference,
+            fallbackReason: CREAO_CONTENT_FALLBACK,
+          }),
+        };
       }
-      return creaoRunHandleSchema.parse({
-        recoveryRunId,
-        providerStatus: "failed",
-        externalReference,
-        analysis: "CREAO did not return a Recovery Investigator proposal.",
-        evidenceRefs: [],
-        provenance: "fixture",
-        fallbackReason: CREAO_CONTENT_FALLBACK,
-      });
+      return {
+        kind: "handle",
+        handle: creaoRunHandleSchema.parse({
+          recoveryRunId,
+          providerStatus: "failed",
+          externalReference,
+          analysis: "CREAO did not return a Recovery Investigator proposal.",
+          evidenceRefs: [],
+          provenance: "fixture",
+          fallbackReason: CREAO_CONTENT_FALLBACK,
+        }),
+      };
     }
-    return creaoRunHandleSchema.parse({
-      recoveryRunId,
-      providerStatus: "completed",
-      externalReference,
-      analysis: proposal.proposal.analysis,
-      ...(proposal.proposal.proposedCandidateId
-        ? { proposedCandidateId: proposal.proposal.proposedCandidateId }
-        : {}),
-      evidenceRefs: proposal.proposal.evidence,
-      provenance: "live" satisfies ResponseProvenance,
-    });
+    for (const warning of proposal.proposal.warnings ?? []) {
+      log(redactSecrets(`[liquidity] creao recovery warning: ${warning}`));
+    }
+    return {
+      kind: "handle",
+      handle: creaoRunHandleSchema.parse({
+        recoveryRunId,
+        providerStatus: "completed",
+        externalReference,
+        analysis: proposal.proposal.analysis,
+        failureCause: proposal.proposal.failureCause,
+        comparison: proposal.proposal.comparison,
+        proposal: proposal.proposal.proposal,
+        evidence: proposal.proposal.evidence,
+        nextQuestion: proposal.proposal.nextQuestion,
+        ...(proposal.proposal.proposedCandidateId
+          ? { proposedCandidateId: proposal.proposal.proposedCandidateId }
+          : {}),
+        ...(proposal.proposal.warnings ? { warnings: proposal.proposal.warnings } : {}),
+        evidenceRefs: proposal.proposal.evidence,
+        provenance: "live" satisfies ResponseProvenance,
+      }),
+    };
   }
 
   const status = mapStatus(run.status);
+  return {
+    kind: "handle",
+    handle: creaoRunHandleSchema.parse({
+      recoveryRunId,
+      providerStatus: status,
+      externalReference,
+      evidenceRefs: packet ? [...packet.infeasibilityReasons] : [],
+      provenance: "live" satisfies ResponseProvenance,
+      ...(run.errorCode ? { fallbackReason: `CREAO ${safeCode(run.errorCode)}` } : {}),
+    }),
+  };
+}
+
+/**
+ * @param recoveryRunId - Local id.
+ * @param miss - Transient reason. It may include an HTTP status and must not include a body.
+ * @param packet - Incident used for the evidence list.
+ * @param attempt - 1-based miss count.
+ * @returns A live `running` handle.
+ * Side effects: none.
+ */
+function runningAfterMiss(
+  recoveryRunId: string,
+  miss: Extract<ClassifiedRun, { kind: "miss" }>,
+  packet: CreaoIncidentPacket,
+  attempt: number,
+): CreaoRunHandle {
   return creaoRunHandleSchema.parse({
     recoveryRunId,
-    providerStatus: status,
-    externalReference,
-    evidenceRefs: packet ? [...packet.infeasibilityReasons] : [],
+    providerStatus: "running",
+    externalReference: miss.externalReference,
+    evidenceRefs: [...packet.infeasibilityReasons],
     provenance: "live" satisfies ResponseProvenance,
-    ...(run.errorCode ? { fallbackReason: `CREAO ${safeCode(run.errorCode)}` } : {}),
+    fallbackReason: retryReason(miss.reason, attempt),
   });
+}
+
+/**
+ * @param recoveryRunId - Local id.
+ * @param externalReference - CREAO run id.
+ * @param packet - Incident quoted by the fixture note.
+ * @returns A fixture handle after the transient limit. Not a finished sponsor run.
+ * Side effects: none.
+ */
+function exhaustedFixture(
+  recoveryRunId: string,
+  externalReference: string,
+  packet: CreaoIncidentPacket,
+): CreaoRunHandle {
+  const fixture = fixtureRecoveryHandle(packet, CREAO_CONTENT_FALLBACK);
+  return creaoRunHandleSchema.parse({
+    ...fixture,
+    recoveryRunId,
+    externalReference,
+    fallbackReason: CREAO_CONTENT_FALLBACK,
+  });
+}
+
+/**
+ * @param reason - Short cause such as `artifact missing` or `http 429`.
+ * @param attempt - 1-based miss count.
+ * @returns A fallback string the poller can read. `429` stays in the text so the wait can grow.
+ * Side effects: none.
+ */
+function retryReason(reason: string, attempt: number): string {
+  return `retryable: ${reason} (${attempt}/${CREAO_COMPLETED_TRANSIENT_LIMIT})`;
 }
 
 /**
@@ -345,6 +600,115 @@ function fitsId(value: string): boolean {
  */
 function localRunId(): string {
   return `creao-${randomUUID()}`;
+}
+
+/**
+ * @param run - A completed run.
+ * @param download - Artifact fetch.
+ * @returns The first artifact JSON, or why none could be read.
+ * Side effects: GETs matching artifact URLs until one returns JSON.
+ */
+async function firstArtifact(
+  run: CreaoRunObject,
+  download: (url: string) => Promise<ArtifactFetch>,
+): Promise<ArtifactFetch> {
+  const urls = recoveryArtifactUrls(run.result?.artifacts);
+  if (urls.length === 0) return { kind: "missing" };
+  let failed: ArtifactFetch = { kind: "failed", status: null };
+  for (const url of urls) {
+    const body = await download(url);
+    if (body.kind === "json") return body;
+    if (body.kind === "failed") failed = body;
+  }
+  return failed;
+}
+
+/** What `downloadCreaoArtifact` needs. The key is not logged. */
+interface ArtifactDownload {
+  apiKey: string;
+  origin: string;
+  fetchImpl: FetchLike;
+  createSignal?: (timeoutMs: number) => AbortSignal;
+}
+
+/**
+ * Downloads a CREAO artifact and follows one redirect without the API key.
+ *
+ * @param url - Artifact URL. The key is sent only when its origin matches `origin`.
+ * @param deps - Key, allowed origin, and fetch.
+ * @returns Parsed JSON, or a failed download. The response body is not logged.
+ * Side effects: HTTP GET.
+ */
+async function downloadCreaoArtifact(url: string, deps: ArtifactDownload): Promise<ArtifactFetch> {
+  let artifact: URL;
+  try {
+    artifact = new URL(url);
+  } catch {
+    return { kind: "failed", status: null };
+  }
+  if (artifact.origin !== deps.origin) return { kind: "failed", status: null };
+  const signal = (deps.createSignal ?? ((timeoutMs: number) => AbortSignal.timeout(timeoutMs)))(
+    CREAO_ATTEMPT_TIMEOUT_MS,
+  );
+  let first: Response;
+  try {
+    first = await deps.fetchImpl(artifact.toString(), {
+      method: "GET",
+      redirect: "manual",
+      headers: {
+        accept: "application/json",
+        authorization: `Bearer ${deps.apiKey}`,
+      },
+      signal,
+    });
+  } catch {
+    return { kind: "failed", status: null };
+  }
+  if (REDIRECT_STATUSES.has(first.status)) {
+    const location = first.headers.get("location");
+    if (!location) return { kind: "failed", status: first.status };
+    let next: URL;
+    try {
+      next = new URL(location, artifact);
+    } catch {
+      return { kind: "failed", status: first.status };
+    }
+    if (next.protocol !== "https:" || !next.hostname.endsWith(".amazonaws.com")) {
+      return { kind: "failed", status: first.status };
+    }
+    let second: Response;
+    try {
+      second = await deps.fetchImpl(next.toString(), {
+        method: "GET",
+        redirect: "manual",
+        headers: { accept: "application/json" },
+        signal,
+      });
+    } catch {
+      return { kind: "failed", status: null };
+    }
+    if (!second.ok) return { kind: "failed", status: second.status };
+    const body = await readCappedJson(second);
+    return body === null ? { kind: "failed", status: second.status } : { kind: "json", body };
+  }
+  if (!first.ok) return { kind: "failed", status: first.status };
+  const body = await readCappedJson(first);
+  return body === null ? { kind: "failed", status: first.status } : { kind: "json", body };
+}
+
+/**
+ * @param response - Artifact response. The body has not been read.
+ * @returns Parsed JSON, or null when the body is empty, too large, or not JSON.
+ * Side effects: reads the body. The text is not logged.
+ */
+async function readCappedJson(response: Response): Promise<unknown | null> {
+  const text = await response.text();
+  if (text.length === 0 || text.length > ARTIFACT_MAX_CHARS) return null;
+  try {
+    return JSON.parse(text) as unknown;
+  } catch {
+    return null;
+  }
 }
 
 /**

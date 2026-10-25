@@ -135,6 +135,16 @@ export interface AutopilotModel {
     pending: boolean;
     title: string;
     body: string;
+    /** Badge text. Omitted on the fixture screen, which keeps the not-configured label. */
+    badge?: string;
+    provenance?: "live" | "fixture";
+    failureCause?: string;
+    comparison?: string;
+    proposal?: string;
+    evidence?: string[];
+    nextQuestion?: string;
+    proposedCandidateId?: string;
+    warnings?: string[];
   };
   replanPulse: boolean;
 }

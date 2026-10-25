@@ -278,4 +278,57 @@ describe("convex functions without a deployment", () => {
       "not_configured",
     );
   });
+
+  it("keeps a live recovery result when a later write is a fixture or an email", async () => {
+    const t = createTest();
+    const created = await t.mutation(api.sessions.createDemoSession, { personaId: "alex" });
+    if (!created.ok) throw new Error("create failed");
+    const auth = { sessionId: created.sessionId, sessionToken: created.sessionToken };
+    const live = await t.mutation(api.providers.saveRecoveryResult, {
+      ...auth,
+      recoveryRunId: "creao-cache-1",
+      providerRunId: "provider-run-1",
+      status: "completed",
+      provenance: "live",
+      evidenceRefs: ["payroll-delayed"],
+      failureCause: "Payroll was delayed.",
+      comparison: "Waiting misses the date.",
+      proposal: "Recompute the savings candidate.",
+      evidence: ["payroll-delayed"],
+      nextQuestion: "Recompute now?",
+      proposedCandidateId: "checking-then-savings",
+    });
+    expect(live).toMatchObject({ ok: true, kept: false });
+    const emailed = await t.mutation(api.providers.saveRecoveryResult, {
+      ...auth,
+      recoveryRunId: "creao-cache-1",
+      providerRunId: "provider-run-1",
+      status: "completed",
+      provenance: "live",
+      evidenceRefs: [],
+      analysis: "owner@example.com",
+    });
+    expect(emailed).toMatchObject({ ok: false, code: "INVALID_INPUT" });
+    const fixture = await t.mutation(api.providers.saveRecoveryResult, {
+      ...auth,
+      recoveryRunId: "creao-cache-1",
+      providerRunId: "provider-run-1",
+      status: "failed",
+      provenance: "fixture",
+      evidenceRefs: [],
+      fallbackReason: "degraded: CREAO completed without a Recovery Investigator proposal",
+    });
+    expect(fixture).toMatchObject({ ok: true, kept: true });
+    const read = await t.query(api.providers.readRecoveryResult, {
+      ...auth,
+      recoveryRunId: "creao-cache-1",
+    });
+    expect(read.result).toMatchObject({
+      status: "completed",
+      provenance: "live",
+      failureCause: "Payroll was delayed.",
+      proposedCandidateId: "checking-then-savings",
+    });
+    expect(JSON.stringify(read)).not.toContain("example.com");
+  });
 });

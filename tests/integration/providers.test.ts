@@ -99,9 +99,10 @@ describe("provider wiring", () => {
     expect(started.provenance).toBe("fixture");
     await recoveryWatches();
     const status = await readRecovery({
-      sessionId: session.sessionId,
+      session,
       recoveryRunId: started.recoveryRunId,
       requestId: "req_recovery_read",
+      gateway,
       creao,
     });
     expect(status.status).not.toBe("completed");

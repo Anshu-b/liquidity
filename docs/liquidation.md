@@ -4,14 +4,17 @@ Lot-level sale comparison for a net cash need. The engine proposes modeled bundl
 submit an order, and it does not change the funding plan from `optimizeFunding`. Alex's $1,519 and
 $3,709 identities, Jordan's $170 chosen cost, and the HELOC exclusion stay on that other path.
 
-Prices in this phase are fixture marks. A fixture is never labeled live.
+Sale prices are fixture marks. A fixture price is never labeled live. Historical closes can come
+from Alpaca when `LIQUIDITY_ENABLE_LIVE_MARKET_DATA=true` and both Alpaca keys are set. Those closes
+feed volatility only. With the flag left false, no market request is made and the comparison matches
+the fixture-only path.
 
 ## Remove the feature
 
 1. Delete `lib/finance/liquidation.ts`, `lib/finance/portfolioRisk.ts`, and
    `lib/finance/marketMetrics.ts`.
 2. Remove their exports from `lib/finance/index.ts`.
-3. Delete `app/api/liquidation/route.ts`.
+3. Delete `app/api/liquidation/route.ts` and `app/api/liquidation/history.ts`.
 4. Delete `components/demo/LiquidationComparison.tsx` and `components/demo/HoldingRiskBadge.tsx`.
 5. Remove the `liquidation` prop from `CapitalStudioSection` and the element in `DemoApp`.
 6. Delete `tests/unit/liquidation.test.ts` and `data/testing/portfolio-policy-fixtures.json`.
@@ -67,8 +70,12 @@ Optional:
 - `collateralLines` — outstanding cents, `maxLtv`, optional `marketDrop`
 - `staleHaircutRatio` — applied only to observations with status `stale`. Default 0
 
-An observation must use `provenance: "fixture"` and `source: "scenario"` or `"manual_demo"`. Any
-other provenance throws `live_price_refused`. Status is `scenario`, `stale`, or `unavailable`.
+A sale observation must use `provenance: "fixture"` and `source: "scenario"` or `"manual_demo"`. Any
+other sale provenance throws `live_price_refused`. Status is `scenario`, `stale`, or `unavailable`.
+
+`dailyClosesCents` may be labeled `historyProvenance: "live"` only with `historySource: "alpaca"`. A
+fixture history row that names Alpaca throws `live_price_refused`. `applyDailyCloseHistory` copies
+closes only for that live Alpaca pair. A scenario row is left unchanged.
 
 The result is `{ candidates, excluded, warnings, marketEvidenceStatus, holdings, concentration }`.
 Each candidate has `feasible`, `simulated: true`, legs, HHI before and after, volatility before and
@@ -264,9 +271,20 @@ analysis filter, not a saved policy.
 
 The response includes `simulated: true`, `priceProvenance: "fixture"`, `marketDataStatus`, the
 candidates, exclusions, warnings, holding summaries, the funding deadline, and the assumptions that
-were used. Tax rates are the funding engine's 15% long-term and 22% short-term illustrations. State
-rate is 0. Loss offset is false. Fixed fee and spread are 0. Those zeros are disclosed. They are not
-a broker quote.
+were used. `marketHistory` reports `provenance` (`live` or `fixture`), `fallbackReason`, `feed`,
+`status` (`live`, `stale`, or `scenario`), and per symbol the bar count, observation time, and
+annualized volatility. It does not include the API keys or the raw bars. `priceProvenance` stays
+`fixture` because the sale mark is still the holding's unit price.
+
+Tax rates are the funding engine's 15% long-term and 22% short-term illustrations. State rate is 0.
+Loss offset is false. Fixed fee and spread are 0. Those zeros are disclosed. They are not a broker
+quote.
+
+When the Alpaca gate is open, the handler reads daily bars for the session's holdings and passes the
+cent closes into the ranker. Equity and ETF volatility uses `sqrt(252)`. Crypto uses `sqrt(365)`. A
+closed gate, a missing key, a timeout, an HTTP error, or an empty symbol leaves that symbol on the
+fixture path and does not label it Alpaca. A failed refresh after a good read reuses the session
+cache and marks it `stale`. Alex's `allowSales: false` path does not call Alpaca.
 
 `allowSales: false` returns no candidates and `SALES_NOT_ALLOWED`. Alex's policy takes that path.
 
@@ -294,3 +312,9 @@ valuation" or "Volatility unavailable". The panel does not say that assets were 
 | P16 | Friday T+1 settles Monday and is rejected when cash is needed Friday. The same sale is feasible when the deadline is that Monday.                 |
 | P17 | The same closes annualize with `sqrt(252)` and `sqrt(365)`. The combined book is withheld.                                                        |
 | P18 | A loss has 0 tax cash while offset is off, and turning offset on does not raise the tax.                                                          |
+
+`tests/unit/providers/alpacaMarket.test.ts` mocks `fetch`. P12 locks a closed gate, a missing key,
+HTTP 429 and other 4xx/5xx responses, a timeout, and an empty book: `provenance` is `fixture`,
+`source` is `scenario`, and the mocked body is not copied. P20 locks a live read followed by a
+failure: the cached bars stay `source: "alpaca"` with `status: "stale"`, and a symbol Alpaca never
+returned stays `scenario`.

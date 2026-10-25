@@ -27,6 +27,7 @@
     "evidence-report": "tsx scripts/evidence-report.ts",
     "check:providers": "tsx scripts/credentials-check.ts",
     "smoke:providers": "tsx scripts/smoke-providers.ts",
+    "smoke:market": "tsx scripts/smoke-market.ts",
     "nessie:seed": "tsx lib/providers/nessie/seed.ts",
     "verify": "pnpm typecheck && pnpm lint && pnpm format:check && pnpm test && pnpm validate-seeds"
   },

@@ -127,7 +127,10 @@ export function AutopilotSection({
         </div>
       </div>
       <PlanCard autopilot={autopilot} />
-      <StrategyComparison strategies={autopilot.strategies} />
+      <StrategyComparison
+        strategies={autopilot.strategies}
+        highlightId={autopilot.creao.proposedCandidateId}
+      />
     </div>
   );
 }

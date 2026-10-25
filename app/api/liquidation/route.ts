@@ -3,8 +3,9 @@
  * `POST /api/liquidation`.
  *
  * Models lot-level sale alternatives for the cookie session. It does not
- * submit an order, post a ledger entry, or change a saved plan. Prices are
- * the session's fixture marks. A fixture is never labeled live.
+ * submit an order, post a ledger entry, or change a saved plan. Sale prices
+ * stay the session's fixture marks. When the Alpaca gate is open, daily bars
+ * are read server-side and used only for historical volatility.
  */
 import { z } from "zod";
 import {
@@ -17,15 +18,23 @@ import {
 import {
   DEFAULT_COST_ASSUMPTIONS,
   FinanceError,
+  applyDailyCloseHistory,
   businessDaysBefore,
   getEffectiveAssetRestrictions,
   rankLiquidationCandidates,
   type LiquidationMarketObservation,
 } from "@/lib/finance";
+import { createAlpacaMarketAdapter } from "@/lib/providers";
 import { getGateway } from "@/app/api/_lib/gateway";
 import { jsonError, jsonOk, newRequestId, RouteFailure } from "@/app/api/_lib/http";
 import { requireSession } from "@/app/api/_lib/session";
 import { assetPoliciesEnabled } from "@/lib/policies/feature";
+import {
+  dailyCloseHistory,
+  describeMarketHistory,
+  fixtureMarketHistory,
+  type MarketHistoryView,
+} from "@/app/api/liquidation/history";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -125,6 +134,9 @@ export async function POST(request: Request): Promise<Response> {
         ],
         holdings: [],
         concentration: null,
+        marketHistory: fixtureMarketHistory(
+          "This persona's policy does not allow investment sales. No market read was made.",
+        ),
       });
     }
     const observations: LiquidationMarketObservation[] = snapshot.holdings.map((holding) => ({
@@ -138,6 +150,12 @@ export async function POST(request: Request): Promise<Response> {
       priceCents: holding.unitPriceCents,
       status: holding.unitPriceCents > 0 ? "scenario" : "unavailable",
     }));
+    const marketHistory = await readMarketHistory(
+      opened.scope.sessionId,
+      snapshot.persona.asOfDate,
+      snapshot.holdings,
+    );
+    const priced = applyDailyCloseHistory(observations, marketHistory.history);
     const policies = [
       ...(assetPoliciesEnabled() ? (snapshot.assetPolicies ?? []) : []),
       ...analysisPolicies(
@@ -152,7 +170,7 @@ export async function POST(request: Request): Promise<Response> {
       holdings: snapshot.holdings,
       restrictions: getEffectiveAssetRestrictions({ holdings: snapshot.holdings }, policies),
       policies,
-      marketObservations: observations,
+      marketObservations: priced,
       netCashNeedCents: parsed.data.netCashNeedCents,
       cashNeededOn: fundingDeadline,
       asOfDate: snapshot.persona.asOfDate,
@@ -179,12 +197,48 @@ export async function POST(request: Request): Promise<Response> {
       warnings: ranking.warnings,
       holdings: ranking.holdings,
       concentration: ranking.concentration,
+      marketHistory: marketHistory.view,
     });
   } catch (error) {
     if (error instanceof FinanceError) {
       return jsonError(new RouteFailure("INVALID_INPUT", error.message), requestId);
     }
     return jsonError(error, requestId);
+  }
+}
+
+/**
+ * Reads daily bars when the Alpaca gate is open.
+ * A thrown adapter error becomes a fixture view. The error text is dropped
+ * so a URL or a key cannot reach the response.
+ *
+ * @param sessionId - Cache scope. Not written into the response.
+ * @param asOfDate - Scenario date used to choose `start`.
+ * @param holdings - Symbols to request. Bonds are left as fixtures by the adapter.
+ * @returns Cent history for the ranker and the public provenance view.
+ * Side effects: may GET the Alpaca data host. Does not call a trading route.
+ */
+async function readMarketHistory(
+  sessionId: string,
+  asOfDate: string,
+  holdings: readonly Holding[],
+): Promise<{ history: ReturnType<typeof dailyCloseHistory>; view: MarketHistoryView }> {
+  try {
+    const market = await createAlpacaMarketAdapter().readDailyBars({
+      sessionId,
+      asOfDate,
+      instruments: holdings.map((holding) => ({
+        instrumentKey: instrumentKeyForHolding(holding),
+        symbol: holding.symbol,
+        assetKind: holding.assetKind,
+      })),
+    });
+    return { history: dailyCloseHistory(market), view: describeMarketHistory(market) };
+  } catch {
+    const view = fixtureMarketHistory(
+      "Market history could not be read. Sale prices stay fixture marks.",
+    );
+    return { history: [], view };
   }
 }
 

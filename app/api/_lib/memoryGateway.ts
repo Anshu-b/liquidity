@@ -23,6 +23,7 @@ import {
   assetPolicySchema,
   auditEventSchema,
   fundingActionSchema,
+  storedRecoveryResultSchema,
 } from "@/lib/contracts";
 import type { ConvexGateway, GatewaySession } from "@/lib/api/gateway";
 import { asDenial, rethrowGateway, toStoredPlan } from "@/app/api/_lib/convexArgs";
@@ -332,6 +333,32 @@ function bindMemory(client: TestClient): ConvexGateway {
         ...input,
       });
       return (asDenial(result) ?? result) as Awaited<ReturnType<ConvexGateway["recordSaleDenial"]>>;
+    },
+
+    async readRecoveryResult(session, recoveryRunId) {
+      try {
+        const result: unknown = await client.query(api.providers.readRecoveryResult, {
+          ...session,
+          recoveryRunId,
+        });
+        const denial = asDenial(result);
+        if (denial) return denial;
+        const row = result as { result: unknown };
+        return {
+          ok: true as const,
+          result: row.result === null ? null : storedRecoveryResultSchema.parse(row.result),
+        };
+      } catch (error) {
+        rethrowGateway(error);
+      }
+    },
+
+    async saveRecoveryResult(session, result) {
+      const saved: unknown = await client.mutation(api.providers.saveRecoveryResult, {
+        ...session,
+        ...result,
+      });
+      return (asDenial(saved) ?? saved) as Awaited<ReturnType<ConvexGateway["saveRecoveryResult"]>>;
     },
   };
 }

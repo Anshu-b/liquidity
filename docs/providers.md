@@ -7,22 +7,24 @@ label every result `live` or `fixture`. A fixture is not a sponsor response.
 
 ## Layout
 
-| Path                                           | Role                                                                  |
-| ---------------------------------------------- | --------------------------------------------------------------------- |
-| `lib/providers/registry.ts`                    | `createProviderRegistry()` builds every adapter from one environment. |
-| `lib/providers/http.ts`                        | 8 second budget, one retry, errors that omit the URL and the body.    |
-| `lib/providers/mode.ts`                        | `LIQUIDITY_PROVIDER_MODE` plus the presence of a key.                 |
-| `lib/providers/nessie/`                        | Capital One Nessie sandbox. Read accounts, purchases, and deposits.   |
-| `lib/providers/creao/`                         | CREAO Recovery Investigator on the agent.creao.ai app API.            |
-| `lib/providers/crs/`, `marketPrices/`, `fhfa/` | Cut. They report `not_configured` and throw.                          |
-| `lib/agents/explainer/`                        | Claude explainer. Facts in, citation-checked prose out.               |
-| `lib/agents/recovery.ts`                       | `buildIncidentPacket`. It does not invent summaries.                  |
-| `lib/providers/nessie/seed.ts`                 | Optional sandbox seed for Alex and Jordan.                            |
-| `scripts/smoke-providers.ts`                   | `pnpm smoke:providers`. Live calls only when keys exist.              |
+| Path                                           | Role                                                                      |
+| ---------------------------------------------- | ------------------------------------------------------------------------- |
+| `lib/providers/registry.ts`                    | `createProviderRegistry()` builds every adapter from one environment.     |
+| `lib/providers/http.ts`                        | 8 second budget, one retry, errors that omit the URL and the body.        |
+| `lib/providers/mode.ts`                        | `LIQUIDITY_PROVIDER_MODE` plus the presence of a key.                     |
+| `lib/providers/nessie/`                        | Capital One Nessie sandbox. Read accounts, purchases, and deposits.       |
+| `lib/providers/creao/`                         | CREAO Recovery Investigator on the agent.creao.ai app API.                |
+| `lib/providers/alpaca/`                        | Read-only Alpaca daily bars. Live only when the market-data gate is open. |
+| `lib/providers/crs/`, `marketPrices/`, `fhfa/` | Cut. They report `not_configured` and throw. `getPrices` stays cut.       |
+| `lib/agents/explainer/`                        | Claude explainer. Facts in, citation-checked prose out.                   |
+| `lib/agents/recovery.ts`                       | `buildIncidentPacket`. It does not invent summaries.                      |
+| `lib/providers/nessie/seed.ts`                 | Optional sandbox seed for Alex and Jordan.                                |
+| `scripts/smoke-providers.ts`                   | `pnpm smoke:providers`. Live calls only when keys exist.                  |
+| `scripts/smoke-market.ts`                      | `pnpm smoke:market`. Opt-in Alpaca probe. Prints no keys.                 |
 
 `createClaudeAdapter` is exported from `@/lib/agents` and `@/lib/agents/explainer`.
 `createCreaoAdapter` is exported from `@/lib/providers/creao` and `@/lib/agents`.
-`createNessieAdapter` is exported from `@/lib/providers`.
+`createNessieAdapter` and `createAlpacaMarketAdapter` are exported from `@/lib/providers`.
 
 ## Response provenance
 
@@ -101,8 +103,11 @@ result is the deterministic template, `modelStatus: "unavailable"`, `provenance:
 | HTTP or citation failure  | `unavailable` | `fixture`    |
 | Citation-clean model text | `completed`   | `live`       |
 
-`healthCheck` does not call Anthropic. It stays `degraded` until `explain` returns `live` in that
-process, then `connected` and `liveCallVerified: true`.
+`healthCheck` does not call Anthropic. When `ANTHROPIC_API_KEY` is set and the mode is live, status
+is `connected`, `liveCallVerified` is false, and provenance stays `fixture` until `explain` returns
+a citation-clean `live` result in that process. After that call, `liveCallVerified` is true and
+provenance is `live`. A missing key stays `not_configured`. The screen shows "Not verified" until
+the call succeeds and "Connected" only when `liveCallVerified` is true.
 
 ## CREAO Recovery Investigator
 
@@ -122,17 +127,36 @@ described the `/v2` client. Decision 58 replaces it. The adapter does not call `
 `GET` of the app, `/schema`, and `/inputs` returned 403 `API_KEY_SCOPE_RESTRICTED`. The trigger key
 cannot read the input schema. The body above is the one that returned 202.
 
-`result.text` on a finished run is a JSON string `{"response":"..."}`. Parse the HTTP body, parse
-`result.text`, then parse `response` when it is itself JSON. `result.chatText` is plain text and is
-not accepted as the proposal. `cancelled` is stored as `failed`.
+A pending poll returns `result: null`. That run stays `pending` with `provenance: "live"`. One poll
+that fails to parse keeps the stored live handle and is retried. A poll timeout after a run id
+exists stays `provenance: "live"` and `providerStatus: "timed_out"`.
+
+A finished run puts the six-key proposal in `result.artifacts[]`, the JSON file
+`liquidity-recovery-<workItemId>.json`. The adapter downloads that URL with the Bearer key. The
+response is a 302 to S3, and the redirect is followed with no `Authorization` header. The artifact
+is validated with the strict schema below. `result.text` is run metadata and can contain the
+operator's login email, so it is not logged, stored, or shown. A legacy `result.text` of
+`{"response":"<json>"}` is still accepted. `result.chatText` is prose. The first JSON object in that
+prose is a last fallback. `cancelled` is stored as `failed`.
 
 `completed` does not mean the text is a recovery. The hosted agent that answered the probe was a
-market-analysis agent and said the input did not match its form. The adapter validates `response`
-against the output contract below. A mismatch returns `providerStatus: "failed"`,
-`provenance: "fixture"`, and `fallbackReason`
+market-analysis agent and said the input did not match its form. The adapter validates the artifact,
+and a legacy `result.text`, against the output contract below. A downloaded JSON artifact that is
+not that proposal returns `providerStatus: "failed"`, `provenance: "fixture"`, and `fallbackReason`
 `degraded: CREAO completed without a Recovery Investigator proposal`. The external run id is kept.
-That handle is not a finished sponsor recovery. `proposedCandidateId` is copied only when it is one
-of `approvedCandidateIds`.
+That handle is not a finished sponsor recovery.
+
+A 429, a 5xx, a missing artifact, or a failed artifact download on a run CREAO reports `completed`
+stays `providerStatus: "running"` for five polls. The sixth miss uses the fixture note above. A 429
+before CREAO has reported `completed` does not count toward that limit. Once a poll parses a live
+`completed` proposal, later `getRecovery` calls return the stored handle and do not call CREAO or
+download the artifact again. Convex `recoveryResults` stores those parsed fields. A live `completed`
+row is not replaced by a fixture. `result.text` is still not stored.
+
+`proposedCandidateId` is copied only when it is one of `approvedCandidateIds`. Any other id is
+omitted and named in `warnings`. The other five fields stay. `GET /api/recovery` returns
+`failureCause`, `comparison`, `proposal`, `evidence`, `nextQuestion`, and `proposedCandidateId`
+beside `analysis` and `evidenceRefs`.
 
 `buildIncidentPacket` checks for credential-shaped text and does not add bank ids. The POST body
 flattens the packet into strings inside `inputs.incident`:
@@ -161,11 +185,16 @@ The output contract, which `response` must be when parsed as JSON:
 ```
 
 Extra keys are rejected. `evidence` needs at least one string. A candidate id outside
-`approvedCandidateIds` rejects the whole proposal.
+`approvedCandidateIds` is omitted. The proposal is kept, and `warnings` names the dropped id.
 
-The adapter stores runs in memory for the process. `getRecovery` polls once. It does not loop for 45
-seconds. Agent E should wait `CREAO_POLL_CAP_MS` between polls and stop at
-`CREAO_BACKGROUND_BUDGET_MS`, without blocking the UI.
+The adapter stores a settled run in memory for the process. `getRecovery` polls once per call. It
+does not loop for 45 seconds. The background loop and the demo client wait `CREAO_POLL_INTERVAL_MS`
+(4.5 seconds) between polls. A fallback that mentions HTTP 429 doubles that wait up to
+`CREAO_POLL_CAP_MS` (20 seconds). The loop stops at `CREAO_BACKGROUND_BUDGET_MS`, without blocking
+the UI. `app/api/_lib/recoveryPacket.ts` fills `approvedCandidateIds` from ranked plans whose sale
+legs pass `validateSaleLegs`. When the newest scenario invalidated a feasible plan,
+`infeasibilityReasons` names the scenario, the before and after safe-to-spend cents, and the
+obligation and action diff.
 
 A start that fails before a run id exists returns the fixture note: `providerStatus: "failed"`,
 `provenance: "fixture"`, analysis that quotes the packet. A poll timeout after a run id exists stays
@@ -179,16 +208,18 @@ A start that fails before a run id exists returns the fixture note: `providerSta
 - `POST /runs` with `{"inputs":{"incident":"<text>"}}` returns 202
   `{ id, status: "pending", appId, appName }`. A string `inputs` returns 400 `INVALID_INPUT`.
 - `GET /runs/{id}` moves `pending` → `running` → `completed` in about 12 seconds.
+- A pending body is
+  `{ id, status: "pending", threadId, result: null, errorCode: null, startedAt, completedAt: null, createdAt }`.
 - A completed body is
-  `{ id, status, threadId, result: { text, chatText, artifacts? }, errorCode, startedAt, completedAt, createdAt }`.
-- `result.text` is the JSON string `{"response":"..."}`. `result.chatText` is plain text.
-- The current hosted agent completed with a market-analysis refusal, which this adapter treats as
-  fixture.
+  `{ id, status, threadId, result: { text, chatText, artifacts }, errorCode, startedAt, completedAt, createdAt }`.
+- `result.text` is metadata (`task`, `input`, `operator`, `children_count`). `operator` is an email
+  and is not stored. `result.chatText` is prose.
+- `result.artifacts[0]` is `{ id, url, type: "application/json", title }` for
+  `liquidity-recovery-<workItemId>.json`. That file is the six-key proposal. The download URL is
+  `https://agent.creao.ai/api/v1/runs/{id}/artifacts/download` and redirects to S3.
 
 Not verified:
 
-- A completed run whose `response` is the Recovery Investigator JSON. The agent still has to be
-  rebuilt with the prompt below.
 - A share URL.
 
 ### System prompt for the rebuilt agent
@@ -300,10 +331,54 @@ Set `NESSIE_SEED_IDS_FILE=.nessie-sandbox.json`, or the `NESSIE_ALEX_*` and `NES
 the script prints. `NESSIE_TEST_CUSTOMER_ID` and the two `NESSIE_TEST_*_ACCOUNT_ID` variables still
 count as seeded ids.
 
+## Alpaca market data
+
+Alpaca is a market-data vendor, not a sponsor category. The adapter is read-only. It does not call a
+trading host, an account route, or an order route.
+
+`createAlpacaMarketAdapter` reads daily bars. `createMarketPricesAdapter().getPrices` stays cut and
+still throws `ProviderCutError`.
+
+| Item     | Value                                                                                             |
+| -------- | ------------------------------------------------------------------------------------------------- |
+| Equities | `GET /v2/stocks/bars?symbols=…&timeframe=1Day&start=…&feed=iex&adjustment=all`                    |
+| Crypto   | `GET /v1beta3/crypto/us/bars?symbols=BTC/USD,…&timeframe=1Day&start=…`                            |
+| Auth     | Headers `APCA-API-KEY-ID` and `APCA-API-SECRET-KEY`. The keys are not query parameters.           |
+| Base     | `ALPACA_DATA_BASE_URL`, default `https://data.alpaca.markets`. A non-HTTPS value is ignored.      |
+| Feed     | `ALPACA_STOCK_FEED`, default `iex`. IEX is not the consolidated tape. Crypto uses the `us` venue. |
+| Gate     | `LIQUIDITY_ENABLE_LIVE_MARKET_DATA=true` and both keys non-empty. Anything else makes no request. |
+
+`start` is always set. Without it, Alpaca returns only the current day's bars, which are empty on a
+weekend. Equities look back 140 calendar days. Crypto looks back 100. Pages follow `next_page_token`
+until it is absent, up to five pages. Non-positive closes are dropped. One UTC date keeps the later
+bar.
+
+A symbol is `live` only when its bars were parsed from an Alpaca body. `source` is then `alpaca`.
+The result falls back to `provenance: "fixture"` and `source: "scenario"` when the gate is closed, a
+key is missing, the attempt times out (2 seconds, 4 seconds for the venue including one retry), the
+status is 4xx or 5xx, or the symbol comes back empty. A fixture row never uses `source: "alpaca"`.
+`fallbackReason` names the cause and does not include a key or a response body.
+
+Bars are cached in memory for 15 minutes. The key includes the session id, the feed, the symbol, and
+`start`, so two demos do not share a window and a three-objective comparison does not repeat the
+GET. After the window, a failed refresh returns the cached bars with `status: "stale"` and
+`provenance: "live"`. A symbol that was never observed stays a fixture.
+
+`POST /api/liquidation` calls this adapter on the server. Sale unit prices stay the holding's
+fixture mark. Usable closes are passed to `marketMetrics`. Equity, ETF, and bond volatility uses
+`sqrt(252)`. Crypto uses `sqrt(365)`. With the gate left false, no request is made and those metrics
+stay on the fixture path.
+
+`pnpm smoke:market` loads `.env` and `.env.local` and probes `AAPL` and `BTC/USD`. It prints status,
+provenance, feed, bar counts, and annualized volatility. It does not print keys or bars. Exit 0 when
+the gate is closed or both symbols are live. Exit 1 when the gate is open and a symbol fell back. It
+is not part of `pnpm verify`. CI has no keys. Unit tests mock `fetch`.
+
 ## Cut providers
 
 CRS, market prices, and FHFA have no fixture scores, quotes, or index points. `healthCheck` returns
-`not_configured`. The operations throw `ProviderCutError` with code `NOT_CONFIGURED`.
+`not_configured`. The operations throw `ProviderCutError` with code `NOT_CONFIGURED`. Daily bars are
+the Alpaca adapter above, not `getPrices`.
 
 ## Smoke
 
@@ -320,6 +395,8 @@ empty Nessie customer list fails with `degraded: empty sandbox`. Exit 0 when eve
 `SKIP`. Exit 1 when any row is `FAIL`. This script is not part of `pnpm verify`. Claude was verified
 live: `claude-sonnet-5-5` and `POST /v1/messages` return 200. No adapter change.
 
+Alpaca is not a row in that script. Use `pnpm smoke:market`.
+
 ## What Agent E wires
 
 Method names and result types are unchanged: `createClaudeAdapter`, `createCreaoAdapter`,
@@ -332,7 +409,8 @@ Method names and result types are unchanged: `createClaudeAdapter`, `createCreao
 - A CREAO run can be HTTP `completed` and still come back as `providerStatus: "failed"` with
   `provenance: "fixture"` and a `fallbackReason` that starts with `degraded:`. Keep treating that
   pair as not a finished sponsor run. `externalReference` is still the real run id.
-- `proposedCandidateId` is set only when the proposal names an id from `approvedCandidateIds`.
+- `proposedCandidateId` is set only when the proposal names an id from `approvedCandidateIds`. Any
+  other id is omitted and recorded in `warnings`. The rest of the proposal is kept.
 - Nessie reads and `transfer` return the fixture, even in live mode, until a seeded customer or
   account id is configured. Empty `GET /customers` is `healthCheck` status `degraded` with
   `fallbackReason` `degraded: empty sandbox`, not `connected`.

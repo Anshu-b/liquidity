@@ -292,6 +292,82 @@ describe("seed", () => {
     expect(again.personas[0]?.customerId).toBe(report.personas[0]?.customerId);
     expect(JSON.stringify(store.current())).not.toContain(KEY);
   });
+
+  it("unwraps objectCreated and does not create the personas again", async () => {
+    const fetchImpl = vi.fn(async (url: string, init?: RequestInit) => {
+      const path = new URL(String(url)).pathname;
+      if (init?.method === "POST" && path === "/customers") {
+        const body = JSON.parse(String(init.body)) as { first_name: string; last_name: string };
+        return json({
+          code: 201,
+          message: "Customer created",
+          objectCreated: {
+            _id: `customer-${body.first_name}`,
+            first_name: body.first_name,
+            last_name: body.last_name,
+          },
+        });
+      }
+      if (init?.method === "POST") {
+        const body = JSON.parse(String(init.body)) as { nickname: string; type: string };
+        return json({
+          code: 201,
+          message: "Account created",
+          objectCreated: {
+            ...account,
+            _id: `id-${body.nickname}`,
+            nickname: body.nickname,
+            type: body.type,
+          },
+        });
+      }
+      if (path === "/customers") return json([]);
+      return json([]);
+    });
+    const store = memoryNessieSeedStore();
+    const report = await seedNessieSandbox(LIVE_ENV, fetchImpl, store);
+    expect(report.personas[0]).toMatchObject({
+      personaId: "alex",
+      customerId: "customer-Alex",
+      createdCustomer: true,
+    });
+    expect(report.personas[0]?.accounts.map((row) => row.providerAccountId)).toEqual([
+      "id-Alex checking",
+      "id-Alex savings",
+    ]);
+    expect(report.personas[1]?.customerId).toBe("customer-Jordan");
+    const posts = fetchImpl.mock.calls.filter((call) => call[1]?.method === "POST").length;
+
+    fetchImpl.mockImplementation(async (url: string, init?: RequestInit) => {
+      const path = new URL(String(url)).pathname;
+      if (init?.method === "POST") return json({ unexpected: true });
+      if (path === "/customers") return json([]);
+      if (path.endsWith("/accounts")) return json([]);
+      if (path.startsWith("/accounts/")) {
+        const id = decodeURIComponent(path.slice("/accounts/".length));
+        return json({
+          ...account,
+          _id: id,
+          nickname: id.includes("savings") ? "Alex savings" : "Alex checking",
+          type: id.includes("savings") ? "Savings" : "Checking",
+          customer_id: "customer-Alex",
+        });
+      }
+      const customerId = decodeURIComponent(path.split("/")[2] ?? "");
+      const first = customerId.toLowerCase().includes("jordan") ? "Jordan" : "Alex";
+      return json({
+        _id: customerId,
+        first_name: first,
+        last_name: first === "Alex" ? "Morgan" : "Lee",
+      });
+    });
+    const again = await seedNessieSandbox(LIVE_ENV, fetchImpl, store);
+    const postsAfter = fetchImpl.mock.calls.filter((call) => call[1]?.method === "POST").length;
+    expect(postsAfter).toBe(posts);
+    expect(again.personas[0]?.customerId).toBe("customer-Alex");
+    expect(again.personas[0]?.createdCustomer).toBe(false);
+    expect(JSON.stringify(again)).not.toContain(KEY);
+  });
 });
 
 /**

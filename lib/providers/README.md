@@ -9,7 +9,8 @@ Sponsor adapters. The long note for Agent E is `docs/providers.md`.
 | `createNessieAdapter`       | `nessie/`       | Sandbox reads. Transfers are not retried when the response is lost. |
 | `createCreaoAdapter`        | `creao/`        | agent.creao.ai app API. Also re-exported from `@/lib/agents`.       |
 | `createCrsAdapter`          | `crs/`          | Cut. Throws rather than inventing a score.                          |
-| `createMarketPricesAdapter` | `marketPrices/` | Cut. Scenario marks stay on the seed.                               |
+| `createMarketPricesAdapter` | `marketPrices/` | Cut. `getPrices` does not invent a quote.                           |
+| `createAlpacaMarketAdapter` | `alpaca/`       | Read-only daily bars. The live gate defaults to off.                |
 | `createFhfaAdapter`         | `fhfa/`         | Cut. No index series.                                               |
 | `createProviderRegistry`    | `registry.ts`   | Builds all of the above, plus Claude.                               |
 
