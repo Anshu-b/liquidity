@@ -8,6 +8,7 @@
 import { ConvexHttpClient } from "convex/browser";
 import { anyApi } from "convex/server";
 import {
+  activitySourcesSchema,
   assetPolicyDraftSchema,
   assetPolicySchema,
   auditEventSchema,
@@ -177,6 +178,15 @@ export function createHttpGateway(url: string): ConvexGateway {
           events: auditEventSchema.array().parse(raw.events) as AuditEvent[],
           chainIntact: raw.chainIntact,
         };
+      } catch (error) {
+        rethrowGateway(error);
+      }
+    },
+
+    async listActivitySources(session) {
+      try {
+        const raw: unknown = await client.query(anyApi.activity.listActivitySources, session);
+        return activitySourcesSchema.parse(raw);
       } catch (error) {
         rethrowGateway(error);
       }

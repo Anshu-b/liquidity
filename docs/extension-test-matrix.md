@@ -4,8 +4,8 @@ Purchase-impact rows from the experience addendum. These are automated checks ag
 gateway. They are not a live Chrome session and not a merchant-site pass. Live product URLs stay out
 of this file until a later pass records them.
 
-`GET /api/activity` is not implemented here. The route is absent on main `dbd7319`. Activity replay
-stays with the other agent.
+`GET /api/activity` is already merged in PR #17. This change does not edit it. An extension bearer
+stays `403` on that route, which the pairing test covers.
 
 | ID  | Check                                                                | Where                                                                                 | Result                                                                                                       |
 | --- | -------------------------------------------------------------------- | ------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |

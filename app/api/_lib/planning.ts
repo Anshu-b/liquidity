@@ -18,6 +18,7 @@ import type { UnitRatio } from "@/lib/contracts";
 import {
   applyRatioFloor,
   assessSafeToSpend,
+  compareStrategyCandidates,
   optimizeFunding,
   quoteExistingDraw,
   type OptimizeInput,
@@ -62,6 +63,7 @@ export async function recomputePlan(
       candidates: computed.candidates,
       forecast: workspace.snapshot.forecast,
       excludedInstruments: computed.excludedInstruments,
+      comparison: computed.comparison,
     };
   }
   const stored = await gateway.storePlan(
@@ -81,6 +83,7 @@ export async function recomputePlan(
           candidates: computed.candidates,
           forecast: again.snapshot.forecast,
           excludedInstruments: computed.excludedInstruments,
+          comparison: computed.comparison,
         };
       }
     }
@@ -93,6 +96,7 @@ export async function recomputePlan(
     candidates: computed.candidates,
     forecast: computed.forecast,
     excludedInstruments: computed.excludedInstruments,
+    comparison: computed.comparison,
   };
 }
 
@@ -144,11 +148,22 @@ function compute(
   const candidates = decision.candidates
     .filter((candidate) => candidate.id !== decision.plan.id)
     .map((candidate) => ({ ...candidate, version }));
+  const comparison = compareStrategyCandidates({
+    decision: {
+      plan,
+      candidates: [plan, ...candidates],
+      forecast: decision.forecast,
+      excludedInstruments: decision.excludedInstruments,
+      rankingPolicy: decision.rankingPolicy,
+    },
+    snapshot: optimizeInput,
+  });
   return {
     plan,
     candidates,
     forecast: decision.forecast,
     excludedInstruments: decision.excludedInstruments,
+    comparison,
   };
 }
 

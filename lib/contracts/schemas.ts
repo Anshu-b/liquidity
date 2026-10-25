@@ -146,3 +146,18 @@ export {
   providerStatusRowSchema,
   providerStatusResponseSchema,
 } from "@/lib/contracts/api";
+export {
+  STRATEGY_REASON_CODES,
+  strategyReasonCodeSchema,
+  strategyCompositionLegSchema,
+  strategyCandidateEvaluationSchema,
+  strategyComparisonSchema,
+  NO_FEASIBLE_STRATEGY,
+} from "@/lib/contracts/explainability";
+export {
+  ACTIVITY_TONES,
+  activityToneSchema,
+  activityEventSchema,
+  activityFeedResponseSchema,
+  activitySourcesSchema,
+} from "@/lib/contracts/activityFeed";

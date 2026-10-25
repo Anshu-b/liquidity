@@ -41,6 +41,7 @@ import {
   refineRecoveryRecommendation,
 } from "@/lib/contracts/providers";
 import { assetPolicyDraftResponseSchema, assetPolicySchema } from "@/lib/contracts/assetPolicies";
+import { strategyComparisonSchema } from "@/lib/contracts/explainability";
 
 const requestIdSchema = z.string().min(8).max(200);
 const snapshotVersionSchema = z.number().int().nonnegative();
@@ -201,6 +202,11 @@ export const createPlanResponseSchema = z
     candidates: z.array(fundingPlanSchema),
     forecast: z.array(dailyForecastSchema),
     excludedInstruments: z.array(excludedInstrumentSchema),
+    /**
+     * Ranked and rejected candidates. Omitted by a handler that has not
+     * attached an evaluation. When present, dollar fields match the plans.
+     */
+    comparison: strategyComparisonSchema.optional(),
     requestId: requestIdSchema,
   })
   .strict();

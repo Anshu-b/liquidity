@@ -90,8 +90,8 @@ payroll delay already stored on the paired session is in the preview. The route 
 provider. A `not_configured` provider stays that way, and the forecast still comes from the stored
 snapshot.
 
-`GET /api/activity` is not in this change. It is absent on main `dbd7319`. Activity replay belongs
-to the other agent.
+`GET /api/activity` is already on main from PR #17. This change does not edit it. An extension
+bearer stays `403` on that route.
 
 The popup sends the reviewed draft and the modeled payment method. It shows the verdict, safe to
 spend before and after (lowest protected cash in the returned forecasts), the timeline of those
@@ -105,5 +105,5 @@ They are not a live Chrome session and not a provider pass. `pnpm verify` does n
 
 ## Cuts
 
-Recorded in `docs/feature-cut-log.md`: no side panel, no in-page overlay, no merchant crawl, and no
-`GET /api/activity` in this phase.
+Recorded in `docs/feature-cut-log.md`: no side panel, no in-page overlay, and no merchant crawl.
+`GET /api/activity` stays the route from PR #17.

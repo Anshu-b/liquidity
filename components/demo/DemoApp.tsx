@@ -115,7 +115,11 @@ function DemoFrame({
           />
         ) : null}
         {model.section === "activity" ? (
-          <ActivitySection activity={model.activity} dispatch={dispatch} />
+          <ActivitySection
+            activity={model.activity}
+            dispatch={dispatch}
+            activityFeed={model.activityFeed === true}
+          />
         ) : null}
         {model.section === "ask" ? <AskPanel ask={model.ask} dispatch={dispatch} /> : null}
       </DemoShell>

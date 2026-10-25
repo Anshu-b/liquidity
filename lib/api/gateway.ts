@@ -17,6 +17,7 @@ import type {
   FundingPlan,
   ProviderName,
   ScenarioEventName,
+  ActivitySources,
   StoredRecoveryResult,
   WorkState,
 } from "@/lib/contracts";
@@ -203,6 +204,16 @@ export interface ConvexGateway {
 
   /** Audit chain, oldest first. */
   listAudit(session: GatewaySession): Promise<{ events: AuditEvent[]; chainIntact: boolean }>;
+
+  /**
+   * Audit events, provider runs, work items, and plan headers for the activity feed.
+   * The query does not append a row.
+   *
+   * @param session - Cookie session.
+   * @returns Stored rows. Plan actions and provider bodies are not included.
+   * @throws GatewayCallError when the token does not match.
+   */
+  listActivitySources(session: GatewaySession): Promise<ActivitySources>;
 
   /**
    * Inserts a pending provider-run row. The body of the sponsor call is not stored.

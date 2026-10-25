@@ -769,7 +769,75 @@ arithmetic is in `lib/finance/README.md`. No contract type was added.
      Activity and Ask do not mount the lab. There is no save control and no purchase slider. The
      purchase change carries `PurchaseDraft` for the extension agent.
 
-112. **Purchase impact calls the evaluator and does not write.** `POST /api/purchase-impact`
+## Explainable strategies and activity replay (X3)
+
+112. **Strategy reason codes are additive, and the plan schema version stays.** `StrategyComparison`
+     and `StrategyCandidateEvaluation` live in `lib/contracts/explainability.ts`. `reasonCodes` is
+     the set `blocked_by_policy`, `insufficient_liquidity`, `settlement_too_late`,
+     `unapproved_credit`, `unfavorable_cost`, `portfolio_risk`, `insufficient_data`. `FundingPlan`
+     is not given a new required field, so `CONTRACT_SCHEMA_VERSION` stays `2026-10-24.1`.
+     `createPlanResponseSchema.comparison` is optional. Existing clients that ignore it still parse.
+     The comparison is not written onto the Convex plan row. The liquidation analysis may include
+     the same object. A comparison that puts `US_EQUITY:NVDA` on an eligible row fails the schema.
+
+113. **Reason codes come from checks the engine already ran.** `compareStrategyCandidates` calls
+     `evaluateFeasibility`, which calls `validateSaleLegs` when the snapshot has asset policies.
+     Liquidation rows map hard violations and soft `POLICY_AVOID_SELLING` warnings. `portfolio_risk`
+     also copies engine risk flags. `unfavorable_cost` is added only when the candidate is feasible
+     and its `estimatedCostCents` is strictly greater than the recommended server total.
+     `portfolio_risk` and `unfavorable_cost` do not by themselves reject a candidate.
+     `settlement_too_late` is kept only when the candidate is already infeasible. A feasible plan
+     drops that code so a passing candidate is not labeled late. `US_EQUITY:NVDA` is forced to
+     `blocked_by_policy` and is never eligible, including when a caller adds a holding the Jordan
+     seed does not have. Cost lines are copied from the server breakdown when they sum to
+     `estimatedCostCents`. Otherwise the line is `{ modeled_cash_cost: estimatedCostCents }`. A null
+     total has an empty breakdown. The screen does not recompute the total.
+
+114. **The eligible list is a window on the existing order, not a new optimizer.** Eligible
+     candidates stay in `optimizeFunding` order, chosen plan first, capped at five.
+     `omittedFeasibleCount` records the feasible rows the cap hid. Those rows are not dumped into
+     `rejected`. Alex's $1,519 and $3,709 identities, Jordan's $170 chosen cost, and the HELOC
+     exclusion are unchanged because `optimizeFunding` is unchanged. When every candidate fails,
+     `headline` is exactly `No feasible strategy under these constraints` and `recommendedId` is
+     null. The preference note states the current tradeoff. It does not claim a universal optimum
+     while risk weights are undefined.
+
+115. **The activity feed reads stored rows and keeps their event names.** `GET /api/activity` pages
+     `listActivitySources`, a read-only Convex query over `auditEvents`, `providerRuns`, slim work
+     items, and slim plan headers. `eventType` stays the stored name (`scenario_injected`,
+     `plans_invalidated`, `plan_stored`, `work_transition`, `work_transition_denied`,
+     `provider_run_started`, `provider_run_finished`, and the other names already written). Titles
+     are labels. "CREAO run completed" is used only when the stored run status is `completed`.
+     "Nessie transfer confirmed" is used only when the provider is Nessie, the operation contains
+     `transfer`, and the status is `completed`. A pending start stays pending. A failed finish stays
+     failed. Delta keys that look like text, email, prompt, secret, token, result, or body are
+     dropped, and string values that look like an email or a secret are dropped. `result.text` is
+     not stored and is not returned. An unknown cursor is `400 INVALID_INPUT`. The default page is
+     40 and the maximum is 100. Events are oldest first, with audit id as the tie break. An
+     `Authorization: Bearer` header is `403` before the cookie is read, using
+     `rejectScopedExtensionBearer` the same way the other non-purchase routes do (decision 91).
+
+116. **Replay is a client-side prefix of a page that was already fetched.**
+     `components/demo/activity/replay.ts` advances a local index. Play, pause, and restart do not
+     call the network. Live mode polls `GET /api/activity` every 8 seconds and stops polling while
+     replay is on. `prefers-reduced-motion` snaps to the last recorded event. The activity query
+     does not write, so opening the feed cannot create the events it displays. The site stays three
+     pages. Presenter mode stays the nine steps in `components/demo/presenter/script.ts`. The
+     explanation and replay panels sit under the existing Autopilot, Capital Studio, and Activity
+     sections. The scenario lab and timeline from decision 111 stay mounted there as well. Neither
+     addition is a presenter click.
+
+117. **Claude may rephrase facts and may not replace the figures.** The strategy panel's rephrase
+     button calls the existing assistant route with the deterministic facts and an instruction not
+     to add a dollar amount, a tax, a ranking, or a reason that is not already in those facts.
+     `MoneyFigure` values stay the server cents. The button is absent when there is no funding plan
+     id. It is not part of activity replay. A stale plan approval still records
+     `work_transition_denied` with `reasonCode` `STALE_VERSION` and `allowed: false`. The stored
+     actor is the user who sent the approve. The feed title is "Gateway denied a stale plan" and the
+     tone is `denied`. An explicit reject records `work_transition` with command `reject`. Reading
+     the feed does not append another audit row.
+
+118. **Purchase impact calls the evaluator and does not write.** `POST /api/purchase-impact`
      replaces the `501` from decision 93. It accepts the demo cookie or a purchase-impact bearer
      token. A bearer token does not fall through to the cookie. The bearer workspace read is
      `readPurchaseImpactWorkspace`: the capability is checked again, and the response does not
@@ -781,5 +849,5 @@ arithmetic is in `lib/finance/README.md`. No contract type was added.
      provider that is `not_configured` stays that way; the forecast is the stored snapshot. The
      popup shows the verdict, the lowest protected cash before and after, a timeline of those server
      points, the reasons, and the sentence "Hypothetical preview — no money moved or purchase
-     placed." `GET /api/activity` is not added. That route is absent on main `dbd7319` and belongs
-     to the activity agent.
+     placed." `GET /api/activity` is already on main from PR #17. This change does not edit it. An
+     extension bearer stays `403` on that route (decision 115).

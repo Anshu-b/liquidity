@@ -14,6 +14,7 @@ import { ApproveBurst, CountUpMoney, MorphFrame } from "@/components/motion";
 import { ObligationsPanel } from "@/components/demo/ObligationsPanel";
 import { PlanCard } from "@/components/demo/PlanCard";
 import { StrategyComparison } from "@/components/demo/StrategyComparison";
+import { StrategyExplanation } from "@/components/demo/explain";
 import { eyebrowClass, panelClass } from "@/components/demo/chrome";
 import type { DemoAction } from "@/components/demo/state/types";
 import type { AutopilotModel } from "@/components/demo/view-model/types";
@@ -146,6 +147,12 @@ export function AutopilotSection({
         strategies={autopilot.strategies}
         highlightId={autopilot.creao.proposedCandidateId}
       />
+      {autopilot.explanation ? (
+        <StrategyExplanation
+          comparison={autopilot.explanation}
+          context={autopilot.explainContext}
+        />
+      ) : null}
     </div>
   );
 }
