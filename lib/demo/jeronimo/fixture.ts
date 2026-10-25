@@ -1,6 +1,6 @@
 /**
  * @module
- * Fictional Jeronimo fixture for the party-purchase demo.
+ * Fictional Jeronimo fixture for the group-dinner demo.
  *
  * Not a public persona. `DEMO_PERSONA_IDS` stays `alex` | `jordan`. Session
  * create must not accept `jeronimo` until a later contract change. The finance
@@ -20,10 +20,10 @@ import { personaSeedSchema, type PersonaSeed } from "@/lib/demo/schema";
 /** Scenario date. Saturday, so the next business day is Monday 2026-10-26. */
 export const JERONIMO_AS_OF = "2026-10-24" as const;
 
-/** Party supplies at BJ's, in cents. `$2,400.00`. */
+/** Group dinner at BJ's Restaurant & Brewhouse, in cents. `$2,400.00`. */
 export const JERONIMO_PURCHASE_CENTS = 240_000;
 
-/** Larger party used by the purchase-increase stress. `$4,000.00`. */
+/** Larger dinner used by the purchase-increase stress. `$4,000.00`. */
 export const JERONIMO_PURCHASE_INCREASE_CENTS = 400_000;
 
 /** Checking reserve used by the reserve-increase stress. `$400.00`. The seed floor is `$200.00`. */
@@ -50,18 +50,18 @@ const estimated = {
 };
 
 /**
- * Jeronimo's books before the party purchase.
+ * Jeronimo's books before the group dinner.
  * Checking `$450`, savings `$600`, portfolio `$18,500`.
- * Cash above the floors is `$750`, which cannot cover rent plus the party.
+ * Cash above the floors is `$750`, which cannot cover rent plus the dinner.
  */
 export const jeronimoPersona: PersonaSeed = personaSeedSchema.parse({
   schemaVersion: "2026-10-24.1",
   id: "jeronimo",
   displayName: "Jeronimo",
-  scenarioLabel: "Party at BJ's",
+  scenarioLabel: "Group dinner at BJ's Restaurant & Brewhouse",
   asOfDate: JERONIMO_AS_OF,
   summary:
-    "Fictional roommate. Checking $450 with a $200 floor, savings $600 with a $100 floor and 3.75% APY, brokerage $18,500. NVDA is never sold. A $2,400 BJ's purchase is not yet in the books. Card limit $5,000, current balance $900, issued statement $380 due 2026-11-18, close 2026-10-28, grace assumed. Rent $900 on 2026-11-03 and phone $55 on 2026-11-10. Unverified paycheck $1,200 on 2026-11-13. Lots: NVDA long-term gain, DROP long-term loss, ORCH larger long-term gain, PEAK short-term gain. No approved securities line. Nothing executes.",
+    "Fictional roommate. Checking $450 with a $200 floor, savings $600 with a $100 floor and 3.75% APY, brokerage $18,500. NVDA is never sold. A $2,400 group dinner for about 10 people at BJ's Restaurant & Brewhouse is not yet in the books. Card limit $5,000, current balance $900, issued statement $380 due 2026-11-18, close 2026-10-28, grace assumed. Rent $900 on 2026-11-03 and phone $55 on 2026-11-10. Unverified paycheck $1,200 on 2026-11-13. Lots: NVDA long-term gain, DROP long-term loss, ORCH larger long-term gain, PEAK short-term gain. No approved securities line. Nothing executes.",
   accounts: [
     {
       id: "jeronimo-checking",
@@ -278,11 +278,11 @@ export const jeronimoNvdaPolicy: AssetPolicy = assetPolicySchema.parse({
   version: 1,
 });
 
-/** Reviewed BJ's draft. The merchant name is fictional scenario copy. */
+/** Reviewed dinner draft. The merchant name is fictional scenario copy. */
 export const jeronimoPurchase: PurchaseDraft = purchaseDraftSchema.parse({
-  merchant: "BJ's Wholesale Club",
-  siteOrigin: "https://www.bjs.com",
-  title: "Party supplies",
+  merchant: "BJ's Restaurant & Brewhouse",
+  siteOrigin: "https://www.bjsrestaurants.com",
+  title: "Group dinner for about 10",
   amountCents: JERONIMO_PURCHASE_CENTS,
   currency: "USD",
   amountKind: "user_entered",

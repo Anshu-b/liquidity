@@ -1103,7 +1103,21 @@ arithmetic is in `lib/finance/README.md`. No contract type was added.
      points at `?persona=ishayu`. `/how-built` names Ishayu on the Capital Studio route. The deleted
      architecture diagram, boundaries, formula card, and sponsor matrix stay deleted.
 
-138. **Try your own situation is a third mode of `/demo`, not a fourth page.** `?studio=custom` and
+138. **A Capital Studio card is named from the legs the engine actually proposed.**
+     `fundingMixTitle` and `plainHoldingName` live next to `candidateTitle`. `candidateTitle` is
+     unchanged and still titles Jeronimo. The studio title is the plain label of a single action, or
+     those labels joined when a plan has several. A sale with no checking or savings action is not
+     called a cash plan. SCN-A and SCN-B stay the instrument symbols. On screen they are
+     `Index fund, lot A (stock)` and `Tech stock, lot B (stock)`. Bitcoin and Ether are
+     `Bitcoin (crypto)` and `Ether (crypto)`. The home-equity chip says `not used`. The sentence
+     `Not an existing facility—requires application` stays on the details exclusion, not on that
+     chip. Cash above reserves replaces the spendable-cash chip and is still $0. The goal and the
+     balance chips drop a trailing `.00`. Modeled costs keep their cents, including $1,873.97 and
+     $0.00. A diagram with one source adds the line's rate and borrowing room, or the sale's
+     illustrative tax. Those figures are the existing quote and the plan's tax. No cost, room, or
+     ranking changed. The securities line remains the unstressed top pick.
+
+139. **Try your own situation is a third mode of `/demo`, not a fourth page.** `?studio=custom` and
      `?persona=judge` mount the sandbox. The switch lists Jeronimo, Ishayu, and Your situation.
      Ishayu opens Capital Studio at `?persona=ishayu`. `compileSituation` in `lib/custom/compile.ts`
      builds an `OptimizeInput` from the form, and `optimizeFunding` ranks it. No finance formula,

@@ -20,6 +20,22 @@ async function flush() {
   });
 }
 
+function expectNoInstrumentCodes(container: HTMLElement) {
+  expect(container.textContent ?? "").not.toMatch(/SCN-/);
+}
+
+function expectRecommendedTitleMatchesLegs(container: HTMLElement) {
+  const title = container
+    .querySelector("[role='radio'][aria-checked='true'] [data-testid='strategy-title']")
+    ?.textContent?.trim();
+  const labels = [...container.querySelectorAll("[data-testid='source-label']")].map((node) =>
+    node.textContent?.trim(),
+  );
+  expect(labels.length).toBeGreaterThan(0);
+  if (labels.length === 1) expect(title).toBe(labels[0]);
+  else for (const label of labels) expect(title ?? "").toContain(label);
+}
+
 describe("Capital Studio screen", () => {
   let root: Root;
   let container: HTMLDivElement;
@@ -76,6 +92,16 @@ describe("Capital Studio screen", () => {
     expect(container.textContent).toContain("$2,112.00");
     expect(container.textContent).toContain("Ishayu");
     expect(container.textContent).not.toMatch(/optimizeFunding|forecastHash/);
+    expect(container.querySelector("[data-testid='goal-amount']")?.textContent).toBe("$40,000");
+    expect(container.textContent).not.toContain("$40,000.00");
+    expect(container.textContent).toContain("Cash above reserves:");
+    expect(container.textContent).not.toContain("Spendable cash");
+    expect(container.textContent).toContain("Home equity");
+    expect(container.textContent).toContain("not used");
+    expect(container.textContent).toContain("Index fund, lot A (stock)");
+    expect(container.textContent).toContain("Bitcoin (crypto)");
+    expectNoInstrumentCodes(container);
+    expectRecommendedTitleMatchesLegs(container);
 
     const stock = container.querySelector<HTMLButtonElement>('[data-spec="cash-and-tax-lot-sale"]');
     expect(stock).not.toBeNull();
@@ -88,7 +114,9 @@ describe("Capital Studio screen", () => {
     expect(ids).toContain("jordan-lot-b");
     expect(ids).not.toContain("jordan-lot-btc");
     const lot = sources.find((node) => node.dataset.source === "jordan-lot-b");
-    expect(lot?.textContent).toContain("$40,000.00");
+    expect(lot?.textContent).toContain("$40,000");
+    expect(lot?.textContent).not.toContain("$40,000.00");
+    expect(lot?.textContent).toContain("Tech stock, lot B (stock)");
     expect(
       container.querySelector("[data-testid='funding-diagram']")?.getAttribute("data-funded"),
     ).toBe("true");
@@ -138,10 +166,14 @@ describe("Capital Studio screen", () => {
     );
     const banner = container.querySelector("[data-testid='stress-banner']")?.textContent ?? "";
     expect(banner).toContain("Reranked to the $0.00 mix");
-    expect(banner).toContain("Borrowing room $60,000.00 → $54,375.00");
+    expect(banner).toContain("Borrowing room $60,000 → $54,375");
     const recommended = container.querySelector("[role='radio'][aria-checked='true']");
     expect(recommended?.getAttribute("data-spec")).toBe("cash-and-tax-lot-sale");
     expect(recommended?.textContent).toContain("$0.00");
+    expect(recommended?.textContent).toContain("Tech stock, lot B (stock)");
+    expect(recommended?.textContent).not.toMatch(/\bCash\b/);
+    expectNoInstrumentCodes(container);
+    expectRecommendedTitleMatchesLegs(container);
     expect(recommended?.textContent).not.toContain("Same mix");
     expect(
       container.querySelector("[data-testid='funding-diagram']")?.getAttribute("data-funded"),

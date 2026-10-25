@@ -1,7 +1,7 @@
 /**
  * @module
  * Demo route `/demo`.
- * The default screen is Jeronimo's party story. Ishayu's Capital Studio is
+ * The default screen is Jeronimo's group dinner. Ishayu's Capital Studio is
  * `?persona=ishayu` or `?studio=ishayu`. `?persona=jordan` and `?studio=jordan`
  * open the same screen. The custom sandbox is `?studio=custom` or `?persona=judge`.
  * `?persona=alex` and `?presenter=1` fall through to Jeronimo.
@@ -16,7 +16,7 @@ import { decodeSituation, defaultSituation } from "@/lib/custom/situation";
 export const metadata: Metadata = {
   title: "Demo",
   description:
-    "Jeronimo's fictional party purchase, Ishayu's Capital Studio, and a sandbox you can edit. No real money moves.",
+    "Jeronimo's fictional group dinner at BJ's Restaurant & Brewhouse, Ishayu's Capital Studio, and a sandbox you can edit. No real money moves.",
 };
 
 /**

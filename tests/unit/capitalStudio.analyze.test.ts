@@ -95,6 +95,52 @@ describe("Capital Studio adapter", () => {
     expect(cash?.funded).toBe(false);
   });
 
+  it("names the recommended card from the legs in the default and stressed runs", () => {
+    const recommended = view.strategies.find((strategy) => strategy.recommended);
+    expect(recommended?.specId).toBe("existing-line");
+    expect(recommended?.costCents).toBe(187_397);
+    expect(recommended?.sources).toHaveLength(1);
+    expect(recommended?.title).toBe(recommended?.sources[0]?.label);
+    expect(recommended?.title).toBe("Securities line");
+    expect(recommended?.sources[0]?.context).toBe("Borrowed at 9.5% · room $60,000");
+    const sale = view.strategies.find((strategy) => strategy.specId === "cash-and-tax-lot-sale");
+    expect(
+      sale?.sources.some((source) => source.kind === "checking" || source.kind === "savings"),
+    ).toBe(false);
+    expect(sale?.title).toBe("Tech stock, lot B (stock)");
+    expect(sale?.title).toBe(sale?.sources[0]?.label);
+    const hybrid = view.strategies.find((strategy) => strategy.specId === "hybrid-cash-sale-line");
+    const hybridLabels = hybrid?.sources.map((source) => source.label) ?? [];
+    expect(hybridLabels).toHaveLength(2);
+    expect(new Set(hybridLabels)).toEqual(
+      new Set(["Tech stock, lot B (stock)", "Securities line"]),
+    );
+    expect(hybrid?.title).toBe(`${hybridLabels[0]} and ${hybridLabels[1]}`);
+    expect(hybrid?.title).not.toMatch(/\bCash\b/);
+
+    const stressed = studio({ marketShockPct: -25 });
+    const winner = stressed.strategies.find((strategy) => strategy.recommended);
+    expect(winner?.specId).toBe("cash-and-tax-lot-sale");
+    expect(winner?.costCents).toBe(0);
+    expect(winner?.sources).toHaveLength(1);
+    expect(winner?.sources[0]?.kind).toBe("security");
+    expect(winner?.title).toBe(winner?.sources[0]?.label);
+    expect(winner?.title).toBe("Tech stock, lot B (stock)");
+    expect(winner?.title).not.toMatch(/\bCash\b/);
+    expect(stressed.stress.capacityBeforeCents).toBe(6_000_000);
+    expect(stressed.stress.capacityAfterCents).toBe(5_437_500);
+
+    const labels = view.holdings.map((holding) => holding.label);
+    expect(labels).toEqual([
+      "Index fund, lot A (stock)",
+      "Tech stock, lot B (stock)",
+      "Bitcoin (crypto)",
+      "Ether (crypto)",
+    ]);
+    expect(labels.join(" ")).not.toMatch(/SCN-/);
+    expect(view.snapshot.find((row) => row.id === "property-equity")?.note).toBe("not used");
+  });
+
   it("rejects a symbol that is not in the scenario", () => {
     const result = analyzeCapitalStudio({ protectedSymbols: ["NOPE"] });
     expect(result.ok).toBe(false);
