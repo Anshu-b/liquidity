@@ -10,6 +10,8 @@ import type { NextConfig } from "next";
 const nextConfig: NextConfig = {
   reactStrictMode: true,
   poweredByHeader: false,
+  // The demo is one screen. The Next.js dev badge sits on top of it.
+  devIndicators: false,
   // The in-memory gateway runs `convex-test` inside route handlers when the
   // deployment does not export functions. Leave both packages unbundled.
   serverExternalPackages: ["convex", "convex-test"],

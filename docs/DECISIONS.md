@@ -1102,3 +1102,14 @@ arithmetic is in `lib/finance/README.md`. No contract type was added.
      `costOracle` stays null. No contract field was added. The Jeronimo header link reads Ishayu and
      points at `?persona=ishayu`. `/how-built` names Ishayu on the Capital Studio route. The deleted
      architecture diagram, boundaries, formula card, and sponsor matrix stay deleted.
+
+138. **Ask about this plan explains the model. It does not plan.** `POST /api/plan-chat` takes
+     `screen` of `jeronimo`, `ishayu`, or `custom`, a question of at most 500 characters, and at
+     most six earlier turns. Jeronimo and Ishayu are recomputed on the server from the fixtures. The
+     client may send the knobs the screen already uses. It may not send a balance or a cost. Custom
+     passes `{ situation, marketShock }` through the sandbox planner when that build has one. A
+     build without it returns 400 and does not call Claude. The model sees only that recomputed
+     text. No key, fixture mode, or a provider error shows "Assistant unavailable right now" and no
+     template answer. Account numbers, credentials, and prompt injection are refused before the
+     model runs. The drawer sits on Jeronimo's Explain stage and on Capital Studio. `devIndicators`
+     is false so the Next.js badge does not cover the demo.

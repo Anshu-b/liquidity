@@ -13,6 +13,7 @@ import { PortfolioGuardrails } from "@/components/demo/PortfolioGuardrails";
 import type { DemoAction } from "@/components/demo/state/types";
 import type { GuardrailModel } from "@/components/demo/view-model/types";
 import { ExtensionConnect, type PairingScreen } from "@/components/demo/ExtensionConnect";
+import { PLAN_CHAT_SUGGESTIONS, PlanChat } from "@/components/plan-chat/PlanChat";
 import { Button, ButtonLink } from "@/components/ui";
 import { FundingDiagram } from "@/components/capital-studio/FundingDiagram";
 import { StrategyPicker } from "@/components/capital-studio/StrategyPicker";
@@ -320,6 +321,14 @@ export function CapitalStudio({
         </p>
       </footer>
 
+      <PlanChat
+        context={{
+          screen: "ishayu",
+          protectedSymbols: lockedSymbol ? [lockedSymbol] : [],
+          marketShockPct: stressOn ? -25 : 0,
+        }}
+        suggestions={PLAN_CHAT_SUGGESTIONS.ishayu}
+      />
       <SourceDialog source={source} onClose={() => setSourceId(null)} />
       {detailsOpen && studio ? (
         <DetailsDialog

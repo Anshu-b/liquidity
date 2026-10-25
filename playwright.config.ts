@@ -27,6 +27,9 @@ export default defineConfig({
       LIQUIDITY_CONVEX_DRIVER: "memory",
       LIQUIDITY_PROVIDER_MODE: "fixture",
       LIQUIDITY_EXTENSION_ORIGINS: "chrome-extension://dbiapegagmglnolinhecelcjklpobnkj",
+      // Placeholder only. Plan chat sends it to the loopback probe when a guard fails.
+      ANTHROPIC_API_KEY: "sk-ant-e2e-placeholder",
+      PLAN_CHAT_MESSAGES_URL: "http://127.0.0.1:3999/v1/messages",
     },
   },
   projects: [
