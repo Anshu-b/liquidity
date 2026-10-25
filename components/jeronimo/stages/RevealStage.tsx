@@ -8,6 +8,7 @@
 import type { FundingAnalysis } from "@/lib/contracts/fundingAnalysis";
 import { CountUpMoney } from "@/components/motion";
 import { Badge } from "@/components/ui";
+import { formatCents, publishedCostLines } from "@/components/jeronimo/motion/format";
 import { AnalysisSequence } from "@/components/jeronimo/analysis/AnalysisSequence";
 import { CapitalFlowSlot, type EngineSelection } from "@/components/jeronimo/shell/slots";
 import { TwistTransition } from "@/components/jeronimo/twist/TwistTransition";
@@ -88,10 +89,10 @@ export function RevealStage({
               detail={view.checkoutDetail}
             />
             <Fact term="Eventual source" value={view.fundingSource ?? "Not stated"} />
-            <Fact term="Funding needed" value={view.fundingWhen ?? "Not stated"} />
+            <Fact term={view.fundingWhenLabel} value={view.fundingWhen ?? "Not stated"} />
             <div>
               <dt className="text-xs text-muted">Modeled cost</dt>
-              <dd className="mt-0.5">
+              <dd className="mt-0.5" data-testid="modeled-cost">
                 {animate ? (
                   <CountUpMoney amountCents={view.costCents} size="sm" label="Modeled cost" />
                 ) : (
@@ -100,6 +101,7 @@ export function RevealStage({
                   </span>
                 )}
               </dd>
+              <CostBreakdown view={view} />
             </div>
             <Fact term="Reserve" value={view.risk ?? "No reserve breach was reported."} />
             <Fact term="Approval" value={approvalCopy(view.approvalRequired)} />
@@ -110,6 +112,7 @@ export function RevealStage({
           {analysis ? (
             <AnalysisSequence
               analysis={analysis}
+              collapseRejected
               onSelect={(id) => onSelect({ id, kind: "candidate" })}
             />
           ) : (
@@ -117,7 +120,7 @@ export function RevealStage({
           )}
         </div>
       </div>
-      <div className="min-h-0 overflow-hidden">
+      <div className="flex h-full min-h-0 flex-col overflow-hidden">
         <CapitalFlowSlot analysis={analysis} onSelect={onSelect} />
       </div>
     </div>
@@ -125,6 +128,7 @@ export function RevealStage({
 }
 
 function ChangeNote({ change }: { change: PlanChange }) {
+  if (change.lines.length === 0) return null;
   return (
     <div
       data-testid="plan-change"
@@ -186,6 +190,36 @@ function Fact({ term, value, detail }: { term: string; value: string; detail?: s
       <dd className="mt-0.5 text-sm text-ink">{value}</dd>
       {detail ? <dd className="text-xs text-muted">{detail}</dd> : null}
     </div>
+  );
+}
+
+function CostBreakdown({ view }: { view: RecommendationView }) {
+  const candidate = view.raw.candidates.find((item) => item.id === view.raw.recommendedCandidateId);
+  if (!candidate) return null;
+  const lines = publishedCostLines(candidate.costs);
+  if (lines.length === 0) return null;
+  const tax = candidate.costs.combinedTaxCents;
+  const yieldCents = candidate.costs.forgoneYieldCents;
+  const total = candidate.costs.totalCents;
+  const yieldExplains =
+    tax !== null && yieldCents > 0 && total !== null && total === tax + yieldCents;
+  return (
+    <details className="mt-1" data-testid="cost-breakdown">
+      <summary className="cursor-pointer text-xs text-muted">What is included</summary>
+      <ul className="mt-1 space-y-1">
+        {lines.map((line) => (
+          <li key={line.label} className="text-xs text-ink">
+            {line.label}: {formatCents(line.amountCents)}
+          </li>
+        ))}
+      </ul>
+      {yieldExplains ? (
+        <p className="mt-1 text-xs text-muted">
+          The modeled cost is the capital-gains tax plus forgone savings yield. The yield is{" "}
+          {formatCents(yieldCents)}, which is why the total is higher than the tax alone.
+        </p>
+      ) : null}
+    </details>
   );
 }
 

@@ -57,9 +57,8 @@ describe("AnalysisSequence", () => {
     ]);
     expect(rows[0]?.getAttribute("data-rejected")).toBe("true");
     expect(rows[0]?.getAttribute("data-emphasis")).toBe("none");
-    expect(rows[0]?.textContent).toContain(
-      "US_EQUITY:NVDA is protected and is excluded from new collateral proposals.",
-    );
+    expect(rows[0]?.textContent).toContain("NVIDIA is protected, so we won't sell it.");
+    expect(rows[0]?.textContent).not.toContain("US_EQUITY:");
     expect(rows[0]?.querySelector("h3")?.className).toContain("line-through");
 
     expect(rows[1]?.getAttribute("data-emphasis")).toBe("needs-approval");
@@ -77,7 +76,7 @@ describe("AnalysisSequence", () => {
     expect(row?.getAttribute("data-layout-id")).toBeNull();
     expect(row?.textContent).toContain("Not computed");
     expect(row?.textContent).toContain(
-      "Savings cannot settle before 2026-10-26. The earliest settlement is 2026-10-27, which is after the payment needs the cash.",
+      "Savings cannot settle before Oct 26. The earliest settlement is Oct 27, which is after the payment needs the cash.",
     );
     expect(container.textContent).not.toContain("funded");
     expect(container.textContent).not.toContain("Recommended");
