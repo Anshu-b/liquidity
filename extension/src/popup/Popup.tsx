@@ -389,8 +389,8 @@ export function Popup() {
               </p>
             ) : (
               <p className="note">
-                On the Liquidity demo, choose Connect Chrome extension. The code lasts about 5
-                minutes.
+                On the Liquidity demo, open Developer details and choose Connect extension. The code
+                lasts about 5 minutes.
               </p>
             )}
           </>

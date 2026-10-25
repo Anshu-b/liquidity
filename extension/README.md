@@ -58,10 +58,10 @@ LIQUIDITY_EXTENSION_ORIGINS=chrome-extension://dbiapegagmglnolinhecelcjklpobnkj 
 pnpm dev
 ```
 
-Open `http://127.0.0.1:3000/demo`, choose **Connect Chrome extension**, and type the code into the
-popup within about five minutes. The code is single-use. The popup then holds a bearer token in
-`chrome.storage.session` for about one hour. That token can call purchase impact for that fictional
-workspace. It cannot call approve, reset, plan, or any other mutating route.
+Open `http://127.0.0.1:3000/demo`, open **Developer details**, choose **Connect extension**, and
+type the code into the popup within about five minutes. The code is single-use. The popup then holds
+a bearer token in `chrome.storage.session` for about one hour. That token can call purchase impact
+for that fictional workspace. It cannot call approve, reset, plan, or any other mutating route.
 
 Production pairing also needs the Convex functions in `convex/extension.ts` on the deployment the
 site uses. This package does not deploy them. Until they are pushed, the live pair route fails
@@ -81,7 +81,8 @@ CVV, or passwords. It does not send the page to a model.
 
 ## Using the popup
 
-1. On the Liquidity demo, open `/demo` and choose **Connect Chrome extension**.
+1. On the Liquidity demo, open `/demo`, open **Developer details**, and choose **Connect
+   extension**.
 2. Type that code into the popup within about five minutes. Production uses
    `https://liquidity-app.biz`, or the earlier Vercel address if that host does not answer. **This
    computer** uses `http://127.0.0.1:3000`.

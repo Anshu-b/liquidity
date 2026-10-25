@@ -1061,3 +1061,12 @@ arithmetic is in `lib/finance/README.md`. No contract type was added.
      fixture fallback for that shell is gone. Capital Studio still imports the scenario lab and the
      portfolio-guardrail modules, so those files stay. The standalone studio route does not pass
      them today.
+
+136. **Extension pairing stays a code shown on the demo, off the decision surface.** The popup still
+     tells a person to start on the site and type the code. That control is **Connect extension**
+     inside Jeronimo's Developer details. It calls `POST /api/session` for Alex, because the
+     Jeronimo analysis route does not set a demo cookie, then `POST /api/extension/pair/start`. The
+     extension still exchanges the code at `POST /api/extension/pair/complete`. The site never
+     receives the bearer token. The homepage Jeronimo card links to `/demo`. The Capital Studio card
+     links to `/demo?studio=jordan`. Neither card says Autopilot. `/how-built` had no link to the
+     retired routes, so its copy is unchanged.
