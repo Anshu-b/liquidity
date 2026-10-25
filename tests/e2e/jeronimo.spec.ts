@@ -49,6 +49,14 @@ test("presentation mode advances with the right arrow", async ({ page }) => {
 const STAGES = ["problem", "analyze", "reveal", "disrupt", "reoptimize", "explain"] as const;
 
 test("keyboard walks every stage and reset returns to the problem", async ({ page }) => {
+  await page.route("**/api/jeronimo/analyze", async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 3_000));
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({ analysis: cardThenSellFixture }),
+    });
+  });
   await page.goto("/demo?present=1");
   const stage = page.getByTestId("jeronimo-stage");
   await expect(page.getByTestId("presentation-toggle")).toHaveAttribute("aria-pressed", "true");
