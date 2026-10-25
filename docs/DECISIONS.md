@@ -894,3 +894,15 @@ arithmetic is in `lib/finance/README.md`. No contract type was added.
      `chrome.storage.session`. The extractor prefers one structured price already on the page and
      does not fetch a product URL, read a form value, or submit a checkout. An unpacked extension
      built before this field will reject the new body until it is rebuilt.
+
+122. **Jordan's Capital Studio screen is a read-only view on the existing optimizer.**
+     `POST /api/capital-studio` calls `optimizeFunding` on the committed Jordan seed. It does not
+     accept balances or a persona id, and it does not store a plan. `marketShockPct: -25` is
+     `stressMarketDrop: 0.25`. A protected symbol becomes a `never_sell` policy for that call only.
+     Costs on the screen are `estimatedCostCents`. A plan with status `infeasible`, a null cost, or
+     actions that do not cover the purchase is not labeled funded. The screen lives in
+     `components/capital-studio`. `/demo?studio=jordan` mounts it on its own. The capital section of
+     `/demo` mounts the same screen and still toggles the existing 25% control. Alex's routes and
+     the finance engine's formulas are unchanged. The layout shows the question, the snapshot, the
+     goal, three funded strategies, and the composition diagram. Rankings, lots, borrowing,
+     property, and provenance open on top of that screen.
