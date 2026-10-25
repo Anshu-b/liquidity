@@ -51,6 +51,19 @@ export function formatCents(amountCents: number): string {
 }
 
 /**
+ * Formats integer cents, dropping a trailing `.00`.
+ *
+ * @param amountCents - Integer cents. `45000` is `$450`. `19499` is `$194.99`.
+ * @returns The dollar string. Whole dollars omit cents. A remainder keeps cents.
+ * @throws If `amountCents` is not a safe integer.
+ * Side effects: none.
+ */
+export function formatDisplayCents(amountCents: number): string {
+  const text = formatCents(amountCents);
+  return text.endsWith(".00") ? text.slice(0, -3) : text;
+}
+
+/**
  * Names a phase in plain language.
  *
  * @param phase - `checkout` or `later`.
@@ -60,6 +73,23 @@ export function formatCents(amountCents: number): string {
  */
 export function phaseLabel(phase: FundingFlowPhase, isoDate: string): string {
   if (phase === "checkout") return "At checkout";
+  return `Later · ${formatScenarioDate(isoDate)}`;
+}
+
+/**
+ * Names when a movement happens so the word matches the date.
+ *
+ * @param phase - `checkout` or `later`.
+ * @param isoDate - The published movement date, `YYYY-MM-DD`.
+ * @param asOfDate - The analysis date, `YYYY-MM-DD`. Compared as text, with no timezone shift.
+ * @returns `At checkout` for checkout. `On Oct 24` when a later movement is on or before
+ *   `asOfDate`, because that date is not later than the scenario. `Later · Nov 18` when the
+ *   movement date is after `asOfDate`.
+ * Side effects: none.
+ */
+export function movementWhen(phase: FundingFlowPhase, isoDate: string, asOfDate: string): string {
+  if (phase === "checkout") return "At checkout";
+  if (isoDate <= asOfDate) return `On ${formatScenarioDate(isoDate)}`;
   return `Later · ${formatScenarioDate(isoDate)}`;
 }
 

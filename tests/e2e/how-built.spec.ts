@@ -40,6 +40,8 @@ test("renders the architecture and the products we used", async ({ page }) => {
   expect(text).toContain("Your situation");
   expect(text).toContain("/demo?studio=custom");
   expect(text).toContain("BJ's Restaurant & Brewhouse");
+  expect(text).toContain("Jeronimo's dinner demo does not send a transfer.");
+  expect(text).not.toContain("The party story does not send a transfer.");
   expect(text).not.toMatch(/Jordan/i);
   expect(text).not.toMatch(/landing tonight/i);
   expect(text).not.toMatch(/PR #\d+/);

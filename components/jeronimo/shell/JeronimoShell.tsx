@@ -1,12 +1,13 @@
 /**
  * @module
  * Fixed single-screen shell for the Jeronimo story.
- * Jordan's Capital Studio stays one link away. The marketing footer stays underneath.
+ * Ishayu's Capital Studio and the editable sandbox are one switch away.
+ * The marketing footer stays underneath.
  */
 "use client";
 
-import Link from "next/link";
 import { useEffect, type KeyboardEvent as ReactKeyboardEvent } from "react";
+import { DemoSwitcher } from "@/components/demo/DemoSwitcher";
 import { ExtensionConnect } from "@/components/demo/ExtensionConnect";
 import { PLAN_CHAT_SUGGESTIONS, PlanChat } from "@/components/plan-chat/PlanChat";
 import { Button } from "@/components/ui";
@@ -15,7 +16,7 @@ import { EvidenceLayer } from "@/components/jeronimo/shell/EvidenceLayer";
 import { StageRail } from "@/components/jeronimo/shell/StageRail";
 import { JeronimoLayoutGroup } from "@/components/jeronimo/motion/JeronimoLayoutGroup";
 import { AnalyzeStage } from "@/components/jeronimo/stages/AnalyzeStage";
-import { DisruptStage } from "@/components/jeronimo/stages/DisruptStage";
+import { TwistControls } from "@/components/jeronimo/shell/TwistControls";
 import { ExplainStage } from "@/components/jeronimo/stages/ExplainStage";
 import { ProblemStage } from "@/components/jeronimo/stages/ProblemStage";
 import { RevealStage } from "@/components/jeronimo/stages/RevealStage";
@@ -80,9 +81,7 @@ export function JeronimoShell({ demo }: { demo: JeronimoController }) {
           <StageRail stage={demo.stage} onSelect={demo.goTo} />
         </div>
         <div className="flex shrink-0 items-center gap-3 text-sm">
-          <Link href="/demo?persona=ishayu" className="text-muted">
-            Ishayu
-          </Link>
+          <DemoSwitcher current="jeronimo" />
           <Button variant="secondary" data-testid="reset-demo" onClick={demo.reset}>
             Reset demo
           </Button>
@@ -103,24 +102,19 @@ export function JeronimoShell({ demo }: { demo: JeronimoController }) {
               onSelect={demo.onSelect}
             />
           ) : null}
-          {demo.stage === "reveal" || demo.stage === "reoptimize" ? (
+          {demo.stage === "reveal" || demo.stage === "stress" ? (
             <RevealStage
               view={demo.analysis}
               analysis={demo.fundingAnalysis}
               previous={demo.previousFundingAnalysis}
-              change={demo.stage === "reoptimize" ? demo.change : null}
+              change={demo.stage === "stress" ? demo.change : null}
+              statusTestId={demo.stage === "stress" ? "stress-status" : undefined}
+              controls={
+                demo.stage === "stress" ? (
+                  <TwistControls twist={demo.twist} onChange={demo.updateTwist} />
+                ) : null
+              }
               onSelect={demo.onSelect}
-            />
-          ) : null}
-          {demo.stage === "disrupt" ? (
-            <DisruptStage
-              twist={demo.twist}
-              view={demo.analysis}
-              previous={demo.previousFundingAnalysis}
-              next={demo.fundingAnalysis}
-              phase={demo.phase}
-              error={demo.error}
-              onChange={demo.updateTwist}
             />
           ) : null}
           {demo.stage === "explain" ? (

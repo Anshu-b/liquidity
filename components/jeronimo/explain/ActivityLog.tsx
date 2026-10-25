@@ -30,7 +30,6 @@ export function ActivityLog({ steps, open, onToggle }: ActivityLogProps) {
       <h3 id="explain-activity-heading" className="text-sm font-medium text-ink">
         What we did
       </h3>
-      <p className="mt-1 text-sm text-ink">From this response, not a simulated run.</p>
       <ol className="mt-2 flex flex-col gap-1.5">
         {steps.map((step) => (
           <li key={step.id} className="grid grid-cols-[0.5rem_minmax(0,1fr)] gap-2">
