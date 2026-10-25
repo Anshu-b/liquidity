@@ -895,7 +895,19 @@ arithmetic is in `lib/finance/README.md`. No contract type was added.
      does not fetch a product URL, read a form value, or submit a checkout. An unpacked extension
      built before this field will reject the new body until it is rebuilt.
 
-122. **The extension calls `https://liquidity-app.biz` and keeps the Vercel origin as a fallback.**
+122. **Jordan's Capital Studio screen is a read-only view on the existing optimizer.**
+     `POST /api/capital-studio` calls `optimizeFunding` on the committed Jordan seed. It does not
+     accept balances or a persona id, and it does not store a plan. `marketShockPct: -25` is
+     `stressMarketDrop: 0.25`. A protected symbol becomes a `never_sell` policy for that call only.
+     Costs on the screen are `estimatedCostCents`. A plan with status `infeasible`, a null cost, or
+     actions that do not cover the purchase is not labeled funded. The screen lives in
+     `components/capital-studio`. `/demo?studio=jordan` mounts it on its own. The capital section of
+     `/demo` mounts the same screen and still toggles the existing 25% control. Alex's routes and
+     the finance engine's formulas are unchanged. The layout shows the question, the snapshot, the
+     goal, three funded strategies, and the composition diagram. Rankings, lots, borrowing,
+     property, and provenance open on top of that screen.
+
+123. **The extension calls `https://liquidity-app.biz` and keeps the Vercel origin as a fallback.**
      `extension/manifest.json` allows `https://liquidity-app.biz/*` and
      `https://www.liquidity-app.biz/*`, and still allows `https://liquidity-ten-eosin.vercel.app/*`,
      `http://127.0.0.1:3000/*`, and `http://localhost:3000/*`. `www` redirects to the apex, so both
@@ -907,7 +919,18 @@ arithmetic is in `lib/finance/README.md`. No contract type was added.
      public demo, including `/demo`. `www` redirects there. Those docs keep the Vercel host as the
      fallback address. This change does not edit `app/api` or `lib/finance`, and it does not deploy.
 
-123. **The extension popup answers a purchase as a decision.** The result leads with whether the
+124. **Jeronimo is the default `/demo` screen, and a plan headline follows status.** `?persona=alex`
+     and `?presenter=1` keep Alex's studio. `?persona=jordan` and `?studio=jordan` both mount the
+     merged Capital Studio through `app/demo/CapitalStudioMount.tsx`. `?present=1` starts Jeronimo
+     presentation mode and walks stages with the arrow keys. It does not hard-code an engine result.
+     `autopilotHeading` prefers the first `explanationFacts` entry when that sentence is already an
+     engine headline. Otherwise it derives the sentence from `plan.status`. An infeasible plan uses
+     "No feasible funding strategy found under your current constraints." The word funded is
+     reserved for an executed plan. Distinct cash candidates keep distinct titles. A null modeled
+     cost reads "Not computed". The safe-to-spend badge appears only when that amount is null. The
+     forecast eyebrow uses the model caption. The UI does not import `lib/finance`.
+
+125. **The extension popup answers a purchase as a decision.** The result leads with whether the
      purchase fits, the checkout method, where the money comes from, and when it moves. Evidence is
      collapsed. For a card, checkout is the card: checking does not drop today, and the charge
      becomes a later bill. A sale or other funding step is that later bill, and only when the server
