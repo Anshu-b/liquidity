@@ -96,6 +96,7 @@ export async function recomputePlan(
     candidates: computed.candidates,
     forecast: computed.forecast,
     excludedInstruments: computed.excludedInstruments,
+    comparison: computed.comparison,
   };
 }
 

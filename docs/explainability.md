@@ -73,10 +73,10 @@ tradeoff. It is not an optimality claim.
 - `explainLiquidationRanking` for an already sorted sale ranking
 - `explainBlockedSales` when the persona policy disallows sales
 
-`app/api/_lib/planning.ts` attaches `comparison` on the plan response, including the hash-match and
-already-stored returns, using the same stamped plan the handler stores. The liquidation route
-attaches `comparison` from the ranking, or from `explainBlockedSales` when sales are off. Dollar
-amounts stay the engine's cents.
+`app/api/_lib/planning.ts` attaches `comparison` on every plan response: the first store, a hash
+match, and an already-stored plan. It uses the same stamped plan the handler stores. The liquidation
+route attaches `comparison` from the ranking, or from `explainBlockedSales` when sales are off.
+Dollar amounts stay the engine's cents.
 
 The UI is `components/demo/explain/*`. Autopilot and Capital Studio render it under the existing
 strategy cards. The sale comparison renders it when the analysis body parses as a
