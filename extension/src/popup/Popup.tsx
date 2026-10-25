@@ -12,9 +12,11 @@ import {
   type PurchaseImpactResult,
 } from "../../../lib/contracts/extension";
 import { apiErrorBodySchema } from "../../../lib/contracts/errors";
+import { fetchBackend, resolveProductionOrigin } from "../backend";
 import {
   LOCAL_BACKEND,
   PRODUCTION_BACKEND,
+  PRODUCTION_FALLBACK_NOTE,
   STORAGE_BACKEND,
   STORAGE_CAPABILITY,
   STORAGE_DRAFTS,
@@ -50,7 +52,9 @@ interface StoredCapability {
  * Side effects: reads the active tab when the popup opens, and calls the configured backend when the person asks.
  */
 export function Popup() {
+  const [backendChoice, setBackendChoice] = useState<"production" | "localhost">("production");
   const [backend, setBackend] = useState(PRODUCTION_BACKEND);
+  const [backendNote, setBackendNote] = useState<string | null>(null);
   const [capability, setCapability] = useState<StoredCapability | null>(null);
   const [code, setCode] = useState("");
   const [merchant, setMerchant] = useState("");
@@ -100,9 +104,16 @@ export function Popup() {
 
   async function restore() {
     const local = await chrome.storage.local.get(STORAGE_BACKEND);
-    const choice = local[STORAGE_BACKEND];
-    const nextBackend = choice === "localhost" ? LOCAL_BACKEND : PRODUCTION_BACKEND;
-    setBackend(nextBackend);
+    const choice = local[STORAGE_BACKEND] === "localhost" ? "localhost" : "production";
+    setBackendChoice(choice);
+    if (choice === "localhost") {
+      setBackend(LOCAL_BACKEND);
+      setBackendNote(null);
+    } else {
+      const resolved = await resolveProductionOrigin();
+      setBackend(resolved.origin);
+      setBackendNote(resolved.fellBack ? PRODUCTION_FALLBACK_NOTE : null);
+    }
     const session = await chrome.storage.session.get([
       STORAGE_CAPABILITY,
       STORAGE_DRAFTS,
@@ -228,15 +239,31 @@ export function Popup() {
   }
 
   async function chooseBackend(next: "production" | "localhost") {
-    const url = next === "localhost" ? LOCAL_BACKEND : PRODUCTION_BACKEND;
-    setBackend(url);
+    setBackendChoice(next);
     await chrome.storage.local.set({ [STORAGE_BACKEND]: next });
+    if (next === "localhost") {
+      setBackend(LOCAL_BACKEND);
+      setBackendNote(null);
+      return;
+    }
+    const resolved = await resolveProductionOrigin();
+    setBackend(resolved.origin);
+    setBackendNote(resolved.fellBack ? PRODUCTION_FALLBACK_NOTE : null);
+  }
+
+  async function callBackend(path: string, init: RequestInit): Promise<Response> {
+    const called = await fetchBackend(backend, path, init, backendChoice === "production");
+    if (called.fellBack) {
+      setBackend(called.origin);
+      setBackendNote(PRODUCTION_FALLBACK_NOTE);
+    }
+    return called.response;
   }
 
   async function pair() {
     setPairError(null);
     try {
-      const response = await fetch(`${backend}/api/extension/pair/complete`, {
+      const response = await callBackend("/api/extension/pair/complete", {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ code }),
@@ -263,7 +290,7 @@ export function Popup() {
   async function disconnect() {
     if (capability) {
       try {
-        await fetch(`${backend}/api/extension/disconnect`, {
+        await callBackend("/api/extension/disconnect", {
           method: "POST",
           headers: { authorization: `Bearer ${capability.token}` },
         });
@@ -282,7 +309,7 @@ export function Popup() {
     setAnalyzeError(null);
     setResult(null);
     try {
-      const response = await fetch(`${backend}/api/purchase-impact`, {
+      const response = await callBackend("/api/purchase-impact", {
         method: "POST",
         headers: {
           "content-type": "application/json",
@@ -365,7 +392,7 @@ export function Popup() {
             <input
               type="radio"
               name="backend"
-              checked={backend === PRODUCTION_BACKEND}
+              checked={backendChoice === "production"}
               onChange={() => void chooseBackend("production")}
             />
             Production
@@ -374,12 +401,13 @@ export function Popup() {
             <input
               type="radio"
               name="backend"
-              checked={backend === LOCAL_BACKEND}
+              checked={backendChoice === "localhost"}
               onChange={() => void chooseBackend("localhost")}
             />
             This computer
           </label>
         </fieldset>
+        {backendNote ? <p className="note">{backendNote}</p> : null}
       </section>
 
       <section className="card" aria-label="Reviewed purchase">

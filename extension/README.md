@@ -42,9 +42,13 @@ empty.
 
 ## Backend
 
-The popup defaults to `https://liquidity-ten-eosin.vercel.app`. **This computer** calls
-`http://127.0.0.1:3000`. The manifest allows that production origin and port 3000 on `localhost` and
-`127.0.0.1` only. The choice is stored in `chrome.storage.local`. It is not a secret.
+The popup defaults to `https://liquidity-app.biz`. That apex answers on HTTPS.
+`https://www.liquidity-app.biz` redirects there and is allowlisted so the redirect can complete.
+Calls use the apex, not `www`. If the apex does not answer, production calls use
+`https://liquidity-ten-eosin.vercel.app` and the popup says so. **This computer** calls
+`http://127.0.0.1:3000` and does not use that fallback. The manifest allows those origins and port
+3000 on `localhost` and `127.0.0.1` only. The choice is stored in `chrome.storage.local`. It is not
+a secret.
 
 For local pairing, run the site with the memory gateway and the allowlist:
 
@@ -65,12 +69,12 @@ instead of inventing a code.
 
 ## Permissions
 
-| Permission  | Why it is there                                                                        |
-| ----------- | -------------------------------------------------------------------------------------- |
-| `activeTab` | Read the tab the person invoked the popup on. Not every site, all the time.            |
-| `scripting` | Run the extractor or the one-click price selector after a click.                       |
-| `storage`   | Remember the backend choice, the capability, and the in-progress review.               |
-| Host access | Call only the Liquidity backend listed above. Shopping sites are not host permissions. |
+| Permission  | Why it is there                                                                         |
+| ----------- | --------------------------------------------------------------------------------------- |
+| `activeTab` | Read the tab the person invoked the popup on. Not every site, all the time.             |
+| `scripting` | Run the extractor or the one-click price selector after a click.                        |
+| `storage`   | Remember the backend choice, the capability, and the in-progress review.                |
+| Host access | Call only the Liquidity backends listed above. Shopping sites are not host permissions. |
 
 The extractor reads visible text and JSON-LD. It does not read input values, including card numbers,
 CVV, or passwords. It does not send the page to a model.
@@ -78,8 +82,9 @@ CVV, or passwords. It does not send the page to a model.
 ## Using the popup
 
 1. On the Liquidity demo, open `/demo` and choose **Connect Chrome extension**.
-2. Type that code into the popup within about five minutes. Production uses the popup's default
-   backend. **This computer** uses `http://127.0.0.1:3000`.
+2. Type that code into the popup within about five minutes. Production uses
+   `https://liquidity-app.biz`, or the earlier Vercel address if that host does not answer. **This
+   computer** uses `http://127.0.0.1:3000`.
 3. Open a product or cart page and click the toolbar icon.
 4. Review the merchant, title, and USD amount. Edit them, choose **Select a price**, or type the
    amount. Select a price closes this popup and highlights prices on the page. The next open shows

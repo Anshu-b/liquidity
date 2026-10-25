@@ -19,6 +19,8 @@
   },
   "permissions": ["activeTab", "scripting", "storage"],
   "host_permissions": [
+    "https://liquidity-app.biz/*",
+    "https://www.liquidity-app.biz/*",
     "https://liquidity-ten-eosin.vercel.app/*",
     "http://127.0.0.1:3000/*",
     "http://localhost:3000/*"

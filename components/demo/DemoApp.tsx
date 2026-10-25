@@ -14,7 +14,9 @@ import { CapitalStudioSection } from "@/components/demo/CapitalStudioSection";
 import { DemoShell } from "@/components/demo/DemoShell";
 import { PresenterRail } from "@/components/demo/presenter/PresenterRail";
 import { ShortcutHelp } from "@/components/demo/ShortcutHelp";
+import { useEffect, useRef } from "react";
 import { useLiveDemo } from "@/components/demo/state/useLiveDemo";
+import type { DemoPersonaId } from "@/lib/contracts";
 import { useDemoController, type DemoControllerInput } from "@/components/demo/useDemoController";
 import type { DemoAction } from "@/components/demo/state/types";
 import type { DemoScreenModel } from "@/components/demo/view-model/types";
@@ -28,9 +30,10 @@ import type { DemoScreenModel } from "@/components/demo/view-model/types";
  */
 export function DemoApp({
   presenter = false,
+  initialPersona = "alex",
   ...props
-}: DemoControllerInput & { presenter?: boolean }) {
-  const live = useLiveDemo({ initialPresenter: presenter });
+}: DemoControllerInput & { presenter?: boolean; initialPersona?: DemoPersonaId }) {
+  const live = useLiveDemo({ initialPresenter: presenter, initialPersona });
   if (live.status === "live" && live.model) {
     return (
       <>
@@ -46,7 +49,7 @@ export function DemoApp({
       </>
     );
   }
-  if (live.status === "fixture") return <FixtureDemo {...props} />;
+  if (live.status === "fixture") return <FixtureDemo initialPersona={initialPersona} {...props} />;
   return (
     <div className="px-6 py-16" role="status" data-testid="demo-opening">
       <p className="font-mono text-[11px] uppercase tracking-[0.14em] text-muted">Liquidity</p>
@@ -61,8 +64,17 @@ export function DemoApp({
   );
 }
 
-function FixtureDemo(props: DemoControllerInput) {
+function FixtureDemo({
+  initialPersona = "alex",
+  ...props
+}: DemoControllerInput & { initialPersona?: DemoPersonaId }) {
   const { model, dispatch } = useDemoController(props);
+  const applied = useRef(false);
+  useEffect(() => {
+    if (applied.current) return;
+    applied.current = true;
+    if (initialPersona === "jordan") dispatch({ type: "set-persona", personaId: "jordan" });
+  }, [dispatch, initialPersona]);
   return (
     <>
       <p
