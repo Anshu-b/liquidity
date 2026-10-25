@@ -7,11 +7,22 @@ import { INFEASIBLE_HEADLINE } from "@/components/demo/decision/planCopy";
 import { feasibleAnalysis, infeasibleAnalysis } from "@/tests/support/fundingAnalysisSample";
 import { cardThenSellFixture } from "@/tests/unit/jeronimo/fixtures";
 
+test("homepage calls the expense a group dinner", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.getByRole("heading", { name: "The dinner" })).toBeVisible();
+  await expect(page.getByText("BJ's Restaurant & Brewhouse").first()).toBeVisible();
+  await expect(page.getByText(/\bparty\b/i)).toHaveCount(0);
+  await expect(page.getByText(/\bAlex\b/)).toHaveCount(0);
+  await expect(page.getByText(/\bJordan\b/)).toHaveCount(0);
+  await expect(page.getByText(/\bWholesale\b/)).toHaveCount(0);
+  await expect(page.getByText(/party supplies/i)).toHaveCount(0);
+});
+
 test("problem, reset, and one fictional disclosure", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/demo");
   await expect(page.getByTestId("problem-headline")).toHaveText(
-    "Jeronimo has $18,500 invested. So why can't he comfortably pay for a $2,400 group dinner?",
+    "Jeronimo has $18,500 invested. So why can't he comfortably cover a $2,400 group dinner?",
   );
   await expect(page.getByTestId("fictional-demo")).toHaveCount(1);
   const switcher = page.getByTestId("demo-switcher");
@@ -27,8 +38,12 @@ test("problem, reset, and one fictional disclosure", async ({ page }) => {
     "href",
     "/demo?studio=custom",
   );
+  await expect(page.getByRole("button", { name: "Connect Chrome extension" })).toBeVisible();
   await expect(page.getByTestId("jeronimo-stage")).not.toContainText("Wholesale");
   await expect(page.getByTestId("jeronimo-stage")).not.toContainText(/\bparty\b/i);
+  await expect(page.getByTestId("jeronimo-stage")).not.toContainText(/\bAlex\b/);
+  await expect(page.getByTestId("jeronimo-stage")).not.toContainText(/\bJordan\b/);
+  await expect(page.getByTestId("jeronimo-stage")).not.toContainText(/party supplies/i);
   await page.getByTestId("stage-stress").click();
   await expect(page.getByTestId("jeronimo-stage")).toHaveAttribute("data-stage", "stress");
   await page.getByTestId("reset-demo").click();
@@ -315,12 +330,23 @@ function settledDiagramIssues() {
   if (!(root instanceof HTMLElement)) return ["missing diagram"];
   if (root.getAttribute("data-settled") !== "true") return ["not settled"];
   const issues: string[] = [];
+  const drawn = [...root.querySelectorAll("g[data-from]")];
+  const drawnPaths = [...root.querySelectorAll("g[data-from] path")].filter(
+    (path) => (path.getAttribute("d") ?? "").trim().length > 0,
+  );
+  if (drawn.length === 0 || drawnPaths.length === 0) issues.push("no drawn paths");
+  const bjsNodes = [...root.querySelectorAll("[data-node-id]")].filter((node) =>
+    (node.textContent ?? "").includes("BJ's"),
+  );
+  if (bjsNodes.length !== 1) issues.push(`bjs nodes ${bjsNodes.length}`);
+  if (bjsNodes[0]?.getAttribute("data-column") !== "checkout") {
+    issues.push("bjs node is not checkout");
+  }
   for (const node of root.querySelectorAll("[data-node-id]")) {
     if (!(node instanceof HTMLElement)) continue;
     const opacity = Number(getComputedStyle(node).opacity);
     if (!(opacity >= 0.99)) issues.push(`faded ${node.getAttribute("data-node-id")} ${opacity}`);
   }
-  const drawn = [...root.querySelectorAll("g[data-from]")];
   for (const group of drawn) {
     const key = group.getAttribute("data-flow-key") ?? "";
     const label = root.querySelector(`[data-flow-amount="${CSS.escape(key)}"]`);
@@ -384,6 +410,7 @@ test("stress test unlocks NVIDIA and keeps the diagram with the plan", async ({ 
   await page.goto("/demo");
   await page.getByTestId("find-plan").click();
   await expect(page.getByTestId("modeled-cost")).toContainText("$59.15");
+  await expect(page.getByTestId("capital-flow")).toContainText("BJ's Restaurant & Brewhouse");
   await expect(page.getByTestId("plan-change")).toHaveCount(0);
   await expect(page.getByTestId("reveal-stage")).toContainText("Funding needed");
   await expect(page.getByTestId("reveal-stage")).toContainText("Oct 24");
@@ -407,6 +434,8 @@ test("stress test unlocks NVIDIA and keeps the diagram with the plan", async ({ 
   await expect(page.locator("g[data-from]")).not.toHaveCount(0);
   await expect(page.locator("[data-node-id]")).not.toHaveCount(0);
   await expect(page.locator("[data-column=later]")).toContainText("Card statement");
+  await expect(page.locator("[data-column=later]")).toContainText("Nov 18");
+  await expect(page.locator("[data-column=later]")).not.toContainText(/\d{4}-\d{2}-\d{2}/);
   await expect(page.locator("[data-column=later]")).not.toContainText("Wholesale");
   await expect(page.locator("[data-column=later]")).not.toContainText("BJ's");
   await expect(page.getByTestId("flow-legend")).toBeVisible();
@@ -435,6 +464,8 @@ test("stress test unlocks NVIDIA and keeps the diagram with the plan", async ({ 
   await expect(page.locator("[data-node-id]").filter({ hasText: "BJ's" })).toHaveCount(1);
   await expect(page.locator("[data-column=checkout]")).toContainText("$2,400.00");
   await expect(page.locator("[data-column=later]")).toContainText("Card statement");
+  await expect(page.locator("[data-column=later]")).toContainText("Nov 18");
+  await expect(page.locator("[data-column=later]")).not.toContainText(/\d{4}-\d{2}-\d{2}/);
   await expect(page.locator("[data-column=later]")).not.toContainText("Wholesale");
   await expect(page.locator("[data-column=later]")).not.toContainText("BJ's");
   await expect.poll(async () => page.evaluate(settledDiagramIssues)).toEqual([]);
@@ -476,7 +507,7 @@ test("an infeasible analysis keeps the infeasible sentence", async ({ page }) =>
   await page.getByTestId("find-plan").click();
   await expect(page.getByTestId("decision-headline")).toHaveText(INFEASIBLE_HEADLINE);
   await expect(page.getByTestId("infeasible-copy")).toContainText(
-    "Cash cannot cover the dinner and the reserve.",
+    "Cash cannot cover the group dinner and the reserve.",
   );
   await expect(page.getByText(/\bfunded\b/i)).toHaveCount(0);
 });

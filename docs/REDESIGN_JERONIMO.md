@@ -150,8 +150,8 @@ not show tax lots, card-then-fund timing, or a protected holding. There is no si
 
 One screen. Jeronimo. No section tabs.
 
-1. Problem, 0–15s. "Jeronimo has $18,500 invested. So why can't he comfortably pay for a $2,400
-   party?" One control: "Find the smartest way to pay."
+1. Problem, 0–15s. "Jeronimo has $18,500 invested. So why can't he comfortably cover a $2,400 group
+   dinner?" One control: "Find the smartest way to pay."
 2. Analysis, 15–40s. Flows draw only after `FundingAnalysis` returns. Card checkout does not leave
    checking. Debit is rejected. NVDA is locked. DROP + ORCH costs less than PEAK. Cash-only is
    infeasible.

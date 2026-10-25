@@ -12,7 +12,7 @@ import { JeronimoDemo } from "@/components/jeronimo/JeronimoDemo";
 export const metadata: Metadata = {
   title: "Demo",
   description:
-    "Jeronimo's fictional group dinner, plus Ishayu's Capital Studio. No real money moves.",
+    "Jeronimo's fictional group dinner at BJ's Restaurant & Brewhouse, and Ishayu's Capital Studio. No real money moves.",
 };
 
 /**

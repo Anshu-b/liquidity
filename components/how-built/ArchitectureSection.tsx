@@ -23,7 +23,7 @@ const STEPS = [
   {
     kicker: "Record",
     title: "Convex",
-    body: "Sessions, stored plans, the audit, and pairing hashes. Jeronimo's dinner demo does not write them. Without a deployment URL, the same functions run in memory.",
+    body: "Sessions, stored plans, the audit, and pairing hashes. The dinner story does not write them. Without a deployment URL, the same functions run in memory.",
   },
 ] as const;
 

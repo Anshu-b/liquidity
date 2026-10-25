@@ -74,6 +74,19 @@ describe("CapitalFlowDiagram", () => {
       container.querySelector("[data-chip-only][data-flow-key='flow-orch-1215']")?.textContent,
     ).toContain("ORCH");
     expect(container.querySelector("button[data-phase='checkout'][aria-label*='DROP']")).toBeNull();
+
+    const drawnPaths = [...container.querySelectorAll("g[data-from] path")].filter(
+      (path) => (path.getAttribute("d") ?? "").trim().length > 0,
+    );
+    expect(drawnPaths.length).toBeGreaterThan(0);
+    const bjsNodes = [...container.querySelectorAll("[data-node-id]")].filter((node) =>
+      (node.textContent ?? "").includes("BJ's"),
+    );
+    expect(bjsNodes).toHaveLength(1);
+    expect(bjsNodes[0]?.getAttribute("data-column")).toBe("checkout");
+    expect(container.textContent).toContain("Card statement");
+    expect(container.textContent).not.toMatch(/Wholesale/);
+    expect(container.textContent).not.toMatch(/party supplies/i);
   });
 
   it("opens the inspector from a click", async () => {
