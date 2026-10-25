@@ -915,3 +915,25 @@ arithmetic is in `lib/finance/README.md`. No contract type was added.
      date, 2026-11-18. The issued statement amount is still not increased. A purchase after the
      close, and Alex's card with no `statementCloseDate`, still use the previous rule. The $1,519
      and $3,709 identities do not move.
+
+124. **Funding analysis is a read-only view of the same draft.** `buildFundingAnalysis` and
+     `analyzeFunding` in `lib/finance/fundingAnalysis.ts` rank `optimizeFunding` on the books
+     `scenarioOptimizeInputs` already built for `evaluateScenarioImpact`. They do not price a second
+     tax and they do not store a plan. `POST /api/analyze` loads the Jeronimo fixture on the server.
+     Jeronimo is not a demo session persona, so the route does not require a session cookie. `{}` is
+     the fixture. Overrides are `purchaseCents`, `paycheckDate` (written to `expectedOn`, still
+     unverified), `paycheckCents`, `checkingFloorCents`, `protectedSymbols` (an empty list drops
+     `never_sell`), `marketShockPct`, and `checkout` (`card` or `debit`). `-10`, `-20`, and `-30`
+     use the lab haircut. Any other percent scales marks once and does not also set that haircut.
+     The response is `requestId`, `headline`, `lifecycle`, and `analysis`. The headline is
+     `derivePlanStatus` with context `hypothetical`. `FundingAnalysis` was not given a new field,
+     and `CONTRACT_SCHEMA_VERSION` stays `2026-10-24.1`. A card checkout whose later actions sell
+     lots is `card_then_fund`. A debit checkout that sells is `liquidate`. Checking and savings only
+     is `cash`. A sale plus an approved line would be `hybrid`. No securities line is invented.
+     Short-term and long-term tax are filled only when `summarizeFundingPlanSales` reports the same
+     tax as `capital_gains_tax` and the two legs sum to it. The default DROP plus ORCH plan
+     publishes one combined tax, so those legs stay null. `POST /api/purchase-impact` keeps its
+     first candidate summary and may append adapter rows up to 8. The measured Jeronimo cents are in
+     `docs/jeronimo-engine.md`. The open-cycle due date moved the large sale from 2026-12-15 to
+     2026-11-13 and left the default cost at 5915. A paycheck on 2026-11-27 misses that payment, so
+     that stress costs 13115. The engine was not retuned to hold the older date.
