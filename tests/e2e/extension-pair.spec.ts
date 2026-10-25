@@ -2,7 +2,7 @@
  * Site pairing code, then the extension complete and purchase-impact calls.
  * The dev server allowlists the unpacked extension origin. No Chrome binary is launched.
  */
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import { DEV_EXTENSION_ID } from "../../extension/src/config";
 
 const EXTENSION_ORIGIN = `chrome-extension://${DEV_EXTENSION_ID}`;
@@ -20,14 +20,32 @@ const purchase = {
   intendedPurchaseOn: "2026-10-25",
 };
 
-test("developer details mints a code the extension can exchange", async ({ page }) => {
+test("Jeronimo's code pairs Alex and previews a purchase", async ({ page }) => {
+  const paired = await pairFrom(page, "/demo");
+  await expect(page.getByTestId("extension-pair-note")).toContainText(
+    "Jeronimo has no pairing workspace",
+  );
+  await expect(page.getByTestId("extension-pair-note")).toContainText("Alex's fictional workspace");
+  expect(paired.personaId).toBe("alex");
+});
+
+test("Capital Studio's code pairs Jordan and previews a purchase", async ({ page }) => {
+  const paired = await pairFrom(page, "/demo?studio=jordan");
+  await expect(page.getByTestId("extension-pair-note")).toContainText(
+    "Scoped to Jordan's fictional workspace.",
+  );
+  expect(paired.personaId).toBe("jordan");
+});
+
+async function pairFrom(page: Page, path: string): Promise<{ personaId?: string }> {
   test.setTimeout(60_000);
-  await page.goto("/demo");
-  await page.getByTestId("developer-details").click();
-  await page.getByTestId("connect-extension").click();
+  await page.goto(path);
+  await page.getByRole("button", { name: "Connect Chrome extension" }).click();
   const code = (await page.getByTestId("extension-pair-code").textContent())?.trim() ?? "";
   expect(code).toMatch(/^[A-HJ-NP-Z2-9]{4}-[A-HJ-NP-Z2-9]{4}$/);
+  await expect(page.getByLabel("Chrome extension pairing code")).toContainText("Expires");
   await expect(page.getByLabel("Chrome extension pairing code")).not.toContainText("token");
+  await page.getByRole("button", { name: "Copy code" }).click();
 
   const completed = await page.request.post("/api/extension/pair/complete", {
     data: { code },
@@ -40,7 +58,6 @@ test("developer details mints a code the extension can exchange", async ({ page 
     scope?: string;
   };
   expect(paired.token).toMatch(/^[a-f0-9]{64}$/);
-  expect(paired.personaId).toBe("alex");
   expect(paired.scope).toBe("purchase_impact");
   expect(completed.headers()["access-control-allow-origin"]).toBe(EXTENSION_ORIGIN);
 
@@ -55,4 +72,5 @@ test("developer details mints a code the extension can exchange", async ({ page 
   const preview = (await impact.json()) as { affordability?: string };
   expect(preview.affordability).toBeTruthy();
   expect(impact.headers()["access-control-allow-origin"]).toBe(EXTENSION_ORIGIN);
-});
+  return paired;
+}

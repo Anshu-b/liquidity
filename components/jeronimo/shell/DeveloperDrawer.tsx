@@ -10,7 +10,6 @@ import { useEffect, useState } from "react";
 import { fetchProviderStatus } from "@/lib/api/client";
 import type { ProviderStatusRow } from "@/lib/contracts";
 import { nextReplayIndex, visibleReplayEvents } from "@/components/demo/activity/replay";
-import { ExtensionConnect } from "@/components/demo/ExtensionConnect";
 import type { AgentView, RecommendationView } from "@/components/jeronimo/state/model";
 
 const NAMES: Record<string, string> = {
@@ -66,13 +65,6 @@ export function DeveloperDrawer({
           Close
         </button>
       </div>
-
-      <section className="mt-4" aria-label="Chrome extension">
-        <h3 className="text-xs uppercase tracking-[0.12em] text-muted">Chrome extension</h3>
-        <div className="mt-2">
-          <ExtensionConnect />
-        </div>
-      </section>
 
       <section className="mt-4">
         <h3 className="text-xs uppercase tracking-[0.12em] text-muted">Agent activity</h3>

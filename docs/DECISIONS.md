@@ -1062,11 +1062,17 @@ arithmetic is in `lib/finance/README.md`. No contract type was added.
      portfolio-guardrail modules, so those files stay. The standalone studio route does not pass
      them today.
 
-136. **Extension pairing stays a code shown on the demo, off the decision surface.** The popup still
-     tells a person to start on the site and type the code. That control is **Connect extension**
-     inside Jeronimo's Developer details. It calls `POST /api/session` for Alex, because the
-     Jeronimo analysis route does not set a demo cookie, then `POST /api/extension/pair/start`. The
-     extension still exchanges the code at `POST /api/extension/pair/complete`. The site never
-     receives the bearer token. The homepage Jeronimo card links to `/demo`. The Capital Studio card
-     links to `/demo?studio=jordan`. Neither card says Autopilot. `/how-built` had no link to the
-     retired routes, so its copy is unchanged.
+136. **Extension pairing stays a code shown on the demo.** The popup says to choose **Connect Chrome
+     extension** on the Liquidity demo. That control is `ExtensionConnect`. Jeronimo's footer mounts
+     it with `screen="jeronimo"`. Capital Studio's header mounts it with `screen="jordan"`, and the
+     same prop accepts `ishayu`. A sandbox can mount it with `screen="custom"`. The click posts
+     `{ screen }` to `POST /api/extension/pair/start`. The server opens the mapped seed and sets the
+     demo cookie. `alex` and `jordan` use their own seeds. Jeronimo has no session seed. The closest
+     seeded session is Alex: checking, savings, a card, and a brokerage, rather than Jordan's
+     $40,000 studio. Ishayu has no seed, so the code is Jordan's Capital Studio workspace. The
+     custom sandbox has no seed yet, so the code is Alex's purchase-preview workspace. The popover
+     shows the code, the expiry, Copy code, and names the screen when it differs from the workspace.
+     The extension still exchanges the code at `POST /api/extension/pair/complete`. The site never
+     receives the bearer token. A body with no `screen` still requires the demo cookie. The homepage
+     Jeronimo card links to `/demo`. The Capital Studio card links to `/demo?studio=jordan`. Neither
+     card says Autopilot. `/how-built` had no link to the retired routes, so its copy is unchanged.
