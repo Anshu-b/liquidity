@@ -285,6 +285,10 @@ Interfaces, not implementations. Factories in `lib/agents` and `lib/providers` t
 `CreaoIncidentPacket` is the minimized body: work item id, snapshot version, before and after
 summaries, infeasibility reasons, approved candidate ids, allowed actions. No bank identifiers.
 
+`getRecovery(recoveryRunId, externalReference?)` polls `GET /runs/{externalReference}` when the
+caller stored CREAO's run id. It does not request `/runs/creao-<localId>`. A missing external id
+with no cached run does not invent one.
+
 `NessieTransferRequest` requires `idempotencyKey`. `NessieTransferResult.status` is `posted`,
 `pending`, `unknown`, or `failed`.
 

@@ -206,7 +206,17 @@ export type CreaoRunHandle = z.infer<typeof creaoRunHandleSchema>;
 /** CREAO adapter. It proposes recovery and does not write financial state. */
 export interface CreaoAdapter extends ProviderAdapter {
   startRecovery(packet: CreaoIncidentPacket): Promise<CreaoRunHandle>;
-  getRecovery(recoveryRunId: string): Promise<CreaoRunHandle>;
+  /**
+   * Polls one run.
+   *
+   * @param recoveryRunId - Local id from `startRecovery`. Not the CREAO URL id.
+   * @param externalReference - CREAO's run id when the caller stored it. The status
+   *   request uses this id. A synthetic `creao-<localId>` path is never requested.
+   *   Omit it when this process still has the run cached.
+   * @returns The handle. A settled cache is returned without a network call.
+   *   An HTTP failure becomes a live or fixture handle and is not thrown.
+   */
+  getRecovery(recoveryRunId: string, externalReference?: string): Promise<CreaoRunHandle>;
 }
 
 /** A balance read from the Nessie sandbox. Cents, not the provider's dollar float, after explicit conversion. */
