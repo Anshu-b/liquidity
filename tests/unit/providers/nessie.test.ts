@@ -275,11 +275,11 @@ describe("seed", () => {
         });
       }
       const customerId = decodeURIComponent(path.split("/")[2] ?? "");
-      const first = customerId.toLowerCase().includes("jordan") ? "Jordan" : "Alex";
+      const first = customerId.toLowerCase().includes("ishayu") ? "Ishayu" : "Alex";
       return json({
         _id: customerId,
         first_name: first,
-        last_name: first === "Alex" ? "Morgan" : "Lee",
+        last_name: first === "Alex" ? "Morgan" : "Demo",
       });
     });
     const again = await seedNessieSandbox(
@@ -335,7 +335,7 @@ describe("seed", () => {
       "id-Alex checking",
       "id-Alex savings",
     ]);
-    expect(report.personas[1]?.customerId).toBe("customer-Jordan");
+    expect(report.personas[1]?.customerId).toBe("customer-Ishayu");
     const posts = fetchImpl.mock.calls.filter((call) => call[1]?.method === "POST").length;
 
     fetchImpl.mockImplementation(async (url: string, init?: RequestInit) => {
@@ -354,11 +354,11 @@ describe("seed", () => {
         });
       }
       const customerId = decodeURIComponent(path.split("/")[2] ?? "");
-      const first = customerId.toLowerCase().includes("jordan") ? "Jordan" : "Alex";
+      const first = customerId.toLowerCase().includes("ishayu") ? "Ishayu" : "Alex";
       return json({
         _id: customerId,
         first_name: first,
-        last_name: first === "Alex" ? "Morgan" : "Lee",
+        last_name: first === "Alex" ? "Morgan" : "Demo",
       });
     });
     const again = await seedNessieSandbox(LIVE_ENV, fetchImpl, store);

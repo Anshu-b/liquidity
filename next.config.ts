@@ -18,6 +18,9 @@ const nextConfig: NextConfig = {
   // entry the document renders, the client bundle never hydrates, and
   // every demo button is inert. Production ignores the list.
   allowedDevOrigins: ["127.0.0.1"],
+  // The dev badge is an "N" fixed to the viewport. Hide it so a screenshot
+  // of a local server does not show a control the deployed app does not have.
+  devIndicators: false,
 };
 
 export default nextConfig;

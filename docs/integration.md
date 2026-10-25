@@ -131,18 +131,18 @@ import { createCreaoAdapter, createNessieAdapter } from "@/lib/providers";
 `buildLiveScreenModel` fills the same `DemoScreenModel` the panels already render.
 `buildDemoScreenModel` remains for the offline fallback when the session route fails.
 
-| Field                               | Fixture fallback        | Live                                                                  |
-| ----------------------------------- | ----------------------- | --------------------------------------------------------------------- |
-| `autopilot.net`, work rows, horizon | Alex oracle             | Sum of `savings_transfer` actions from `optimizeFunding`              |
-| `autopilot.forecast`                | Oracle points           | `projectDailyBalances` via the plan's `DailyForecast[]`               |
-| `autopilot.safeToSpend`             | Unpublished null        | `assessSafeToSpend`. Alex is $291.00                                  |
-| Delay paycheck 8 days               | Oracle $1,519 to $3,709 | Same cents from the engine after `payroll_delayed`                    |
-| `capital.strategies[].cost`         | Unpublished null        | `estimatedCostCents`. Jordan's chosen plan is $170.00                 |
-| `capital.stress`                    | Illustrative copy       | `quoteExistingDraw` tokens on the plan                                |
-| `activity.rows`                     | Local audit array       | Convex `auditEvents`. Live socket when the deployment is reachable    |
-| Provider row                        | "Not configured"        | Adapter `healthCheck`, with the words fixture or live                 |
-| Ask answer                          | Fixture quotation       | `POST /api/assistant`. Title is `Claude · fixture` or `Claude · live` |
-| `capital.guardrails`                | Omitted                 | Live Jordan snapshot only. Empty policies do not change the $170 plan |
+| Field                               | Fixture fallback        | Live                                                                       |
+| ----------------------------------- | ----------------------- | -------------------------------------------------------------------------- |
+| `autopilot.net`, work rows, horizon | Alex oracle             | Sum of `savings_transfer` actions from `optimizeFunding`                   |
+| `autopilot.forecast`                | Oracle points           | `projectDailyBalances` via the plan's `DailyForecast[]`                    |
+| `autopilot.safeToSpend`             | Unpublished null        | `assessSafeToSpend`. Alex is $291.00                                       |
+| Delay paycheck 8 days               | Oracle $1,519 to $3,709 | Same cents from the engine after `payroll_delayed`                         |
+| `capital.strategies[].cost`         | Unpublished null        | `estimatedCostCents`. Ishayu's chosen plan is $1,873.97                    |
+| `capital.stress`                    | Illustrative copy       | `quoteExistingDraw` tokens on the plan                                     |
+| `activity.rows`                     | Local audit array       | Convex `auditEvents`. Live socket when the deployment is reachable         |
+| Provider row                        | "Not configured"        | Adapter `healthCheck`, with the words fixture or live                      |
+| Ask answer                          | Fixture quotation       | `POST /api/assistant`. Title is `Claude · fixture` or `Claude · live`      |
+| `capital.guardrails`                | Omitted                 | Live Ishayu snapshot only. Empty policies do not change the $1,873.97 plan |
 
 ## Run the demo
 

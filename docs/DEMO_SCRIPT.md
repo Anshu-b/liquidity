@@ -10,16 +10,14 @@ or `/demo?persona=alex` expecting that screen. Both render Jeronimo's $2,400 gro
 | ---------------------- | -------------------------------------------------- |
 | `/demo`                | Jeronimo's group dinner. This is the default demo. |
 | `/demo?present=1`      | The same story. Arrow keys walk the stages.        |
-| `/demo?persona=jordan` | Capital Studio.                                    |
-| `/demo?studio=jordan`  | Capital Studio. This query is the alias.           |
+| `/demo?persona=ishayu` | Ishayu's Capital Studio.                           |
+| `/demo?studio=ishayu`  | The same Capital Studio screen.                    |
+| `/demo?persona=jordan` | Alias. Same Capital Studio screen.                 |
+| `/demo?studio=jordan`  | Alias. Same Capital Studio screen.                 |
 | `/demo?persona=alex`   | Jeronimo. The Alex studio is gone.                 |
 | `/demo?presenter=1`    | Jeronimo. The presenter rail is gone.              |
 
-`?studio=ishayu` is the Capital Studio persona another change is introducing. `?studio=custom` is
-the "Your situation" sandbox another change is introducing. This branch does not build those
-screens. Until those branches land, an unknown `studio` value renders Jeronimo.
-
-The Jeronimo header links to Jordan. It does not link to Alex or a Presentation control.
+The Jeronimo header links to Ishayu. It does not link to Alex or a Presentation control.
 
 Before a second take:
 
@@ -33,6 +31,32 @@ the request has no cookie. `pnpm reset-demo` is a different command and still ex
 
 Money on screen comes from the finance engine. Say a figure only after it appears. A fixture
 provider row is not a completed sponsor run.
+
+## Ishayu — tuition
+
+**Open:** `/demo?studio=ishayu`. The footer says **Fictional demo**.
+
+**Say:** “Ishayu’s spring tuition is $40,000, due December 23. Checking and the high-yield savings
+are reserved, and the brokerage lots are short-term gains. The engine’s chosen cash cost is
+$1,873.97 of interest on the existing fictional securities line, because selling the lower-gain lot
+would cost $2,112 of illustrative short-term tax. The blend is $1,992.99. Nothing is borrowed.”
+
+**Click:** **Simulate 25% market drop**.
+
+**Say:** “The 25% drop is illustrative, not a live quote. On this seed the stressed ranking sells
+that lot at a modeled cash cost of $0, because the haircut wipes out the gain and a loss is not a
+cash refund. Borrowing room steps down from $60,000 to $54,375, and the line is still funded at
+$1,873.97 but is no longer cheapest.”
+
+**Click:** lock SCN-B.
+
+**Say:** “Locking that lot after the drop sends the optimizer back to the line, because the other
+lot’s tax is still higher than the interest. Home equity says ‘Not an existing facility—requires
+application’ and stays out of the ranking. Safe to spend is the protected lane. On this seed that
+figure is $0, because verified cash is already reserved. A confirmed stipend arrives in February,
+after the bursar’s date, so it does not pay the bill.”
+
+Do not say the tuition was paid or that the line is safe.
 
 ## Fallback when a live provider is down
 

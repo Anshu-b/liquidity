@@ -81,7 +81,7 @@ export const jordanOracleSchema = z
     dueDate: z.literal("2026-12-23"),
     horizonDays: z.literal(60),
     repaymentMonths: z.literal(6),
-    protectedSpendableCashCents: z.literal(500_000),
+    protectedSpendableCashCents: z.literal(0),
     securitiesMarketValueCents: z.literal(14_500_000),
     cryptoMarketValueCents: z.literal(1_800_000),
     propertyEstimatedValueCents: z.literal(90_000_000),
@@ -103,14 +103,14 @@ export const jordanOracleSchema = z
         .object({
           id: z.literal("jordan-lot-a"),
           marketValueCents: z.literal(7_000_000),
-          costBasisCents: z.literal(4_500_000),
+          costBasisCents: z.literal(3_150_000),
         })
         .strict(),
       z
         .object({
           id: z.literal("jordan-lot-b"),
           marketValueCents: z.literal(7_500_000),
-          costBasisCents: z.literal(7_000_000),
+          costBasisCents: z.literal(5_700_000),
         })
         .strict(),
     ]),

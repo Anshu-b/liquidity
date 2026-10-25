@@ -34,7 +34,7 @@ export function ScenarioCards({ facts }: { facts: ScenarioFacts }) {
         id="scenarios-heading"
         className="mt-3 max-w-2xl text-3xl font-semibold tracking-tight text-ink sm:text-4xl"
       >
-        Built for the month, and for the big move.
+        Built for the month, and for a tuition bill.
       </h2>
       <div className="mt-8 grid gap-4 lg:grid-cols-2">
         <article className="glass-card hero-rise rounded-2xl border border-line p-6">
@@ -62,16 +62,14 @@ export function ScenarioCards({ facts }: { facts: ScenarioFacts }) {
           <p className="font-mono text-[11px] uppercase tracking-[0.14em] text-forest">
             Capital Studio
           </p>
-          <h3 className="mt-3 text-2xl font-semibold tracking-tight text-ink">
-            Major purchase funding
-          </h3>
+          <h3 className="mt-3 text-2xl font-semibold tracking-tight text-ink">Tuition payment</h3>
           <p className="mt-3 text-sm leading-relaxed text-muted">
-            Compare cash, a tax-aware asset sale, and credit you already have. Hypothetical
-            borrowing stays out of the feasible set.
+            Ishayu&apos;s fictional spring tuition. Compare cash, a tax-aware asset sale, and credit
+            already on the books. Hypothetical borrowing stays out of the feasible set.
           </p>
           <p className="mt-4 font-mono text-sm tabular-nums text-ink">
-            {formatUsd(cents(facts.needCents))} in {facts.horizonDays} days · cash and a lot sale
-            versus an existing {facts.aprLabel} line
+            {formatUsd(cents(facts.needCents))} tuition in {facts.horizonDays} days · cash and a lot
+            sale versus an existing {facts.aprLabel} line
           </p>
           <div className="mt-6">
             <ButtonLink href="/demo?studio=jordan" variant="secondary">

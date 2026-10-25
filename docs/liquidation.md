@@ -2,7 +2,7 @@
 
 Lot-level sale comparison for a net cash need. The engine proposes modeled bundles. It does not
 submit an order, and it does not change the funding plan from `optimizeFunding`. Alex's $1,519 and
-$3,709 identities, Jordan's $170 chosen cost, and the HELOC exclusion stay on that other path.
+$3,709 identities, Ishayu's $1,873.97 chosen cost, and the HELOC exclusion stay on that other path.
 
 Sale prices are fixture marks. A fixture price is never labeled live. Historical closes can come
 from Alpaca when `LIQUIDITY_ENABLE_LIVE_MARKET_DATA=true` and both Alpaca keys are set. Those closes
@@ -291,8 +291,8 @@ cache and marks it `stale`. Alex's `allowSales: false` path does not call Alpaca
 ## Screen
 
 The comparison is a section inside Capital Studio on `/demo`. There is no fourth page. The presenter
-steps are unchanged. The panel is under the existing strategy comparison, so the $170 cost and the
-HELOC line stay where they were.
+steps are unchanged. The panel is under the existing strategy comparison, so the $1,873.97 cost and
+the HELOC line stay where they were.
 
 Three buttons show the three objectives. If the first feasible bundle is the same id for every
 objective, the panel says the inputs do not support a different alternative. Checkboxes send
