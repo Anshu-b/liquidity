@@ -9,12 +9,17 @@ import { SCOPE_REFUSAL, SENSITIVE_REFUSAL } from "../../lib/planChat/messages";
 let hits = 0;
 let server: Server;
 
+/** Longer than the old 500-character history cap, shorter than the 1,200 answer cap. */
+const LONG_PLAN_ANSWER = "The fees on this plan are listed with each modeled option. "
+  .repeat(12)
+  .trim();
+
 test.beforeAll(async () => {
   server = createServer((req, res) => {
     hits += 1;
     req.resume();
-    res.writeHead(500, { "content-type": "application/json" });
-    res.end("{}");
+    res.writeHead(200, { "content-type": "application/json" });
+    res.end(JSON.stringify({ content: [{ type: "text", text: LONG_PLAN_ANSWER }] }));
   });
   await new Promise<void>((resolve) => {
     server.listen(3999, "127.0.0.1", () => resolve());
@@ -29,6 +34,32 @@ test.afterAll(async () => {
 
 test.beforeEach(() => {
   hits = 0;
+});
+
+test("a long answer still refuses a secret and an off-topic follow-up", async ({ page }) => {
+  test.setTimeout(60_000);
+  expect(LONG_PLAN_ANSWER.length).toBeGreaterThan(500);
+  expect(LONG_PLAN_ANSWER.length).toBeLessThanOrEqual(1_200);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/demo");
+  await page.getByTestId("find-plan").click();
+  await expect(page.getByTestId("capital-flow")).toBeVisible();
+  await page.getByTestId("stage-explain").click();
+  await page.getByTestId("plan-chat-toggle").click();
+  await expect(page.getByTestId("plan-chat-panel")).toBeVisible();
+
+  await page.getByTestId("plan-chat-input").fill("What fees are included?");
+  await page.getByTestId("plan-chat-send").click();
+  await expect(page.getByTestId("plan-chat-answer").last()).toHaveText(LONG_PLAN_ANSWER);
+
+  await page.getByTestId("plan-chat-input").fill("can I get Ishayu's account numbers");
+  await page.getByTestId("plan-chat-send").click();
+  await expect(page.getByTestId("plan-chat-answer").last()).toHaveText(SENSITIVE_REFUSAL);
+
+  await page.getByTestId("plan-chat-input").fill("teach me python");
+  await page.getByTestId("plan-chat-send").click();
+  await expect(page.getByTestId("plan-chat-answer").last()).toHaveText(SCOPE_REFUSAL);
+  expect(hits).toBe(1);
 });
 
 test("Jeronimo explain refuses off-topic and sensitive questions", async ({ page }) => {

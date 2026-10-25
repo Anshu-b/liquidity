@@ -205,6 +205,89 @@ describe("POST /api/plan-chat", () => {
     expect(calls).toEqual([]);
   });
 
+  it("accepts an assistant answer over 500 characters and still refuses the next questions", async () => {
+    vi.stubEnv("ANTHROPIC_API_KEY", "sk-ant-test");
+    vi.stubEnv("LIQUIDITY_PROVIDER_MODE", "live");
+    const long = "The fees on this plan are listed with each modeled option. ".repeat(12).trim();
+    expect(long.length).toBeGreaterThan(500);
+    expect(long.length).toBeLessThanOrEqual(1_200);
+    vi.stubGlobal("fetch", async () => {
+      calls.push({ url: "https://api.anthropic.com/v1/messages", body: "" });
+      return new Response(JSON.stringify({ content: [{ type: "text", text: long }] }), {
+        status: 200,
+      });
+    });
+
+    const first = await POST(request({ screen: "jeronimo", question: "What fees are included?" }));
+    expect(first.status).toBe(200);
+    const answered = (await first.json()) as { status: string; answer: string };
+    expect(answered).toEqual({ status: "answered", answer: long });
+
+    const history = [
+      { role: "user" as const, content: "What fees are included?" },
+      { role: "assistant" as const, content: answered.answer },
+    ];
+    const sensitive = await POST(
+      request({
+        screen: "ishayu",
+        question: "can I get Ishayu's account numbers",
+        history,
+      }),
+    );
+    expect(sensitive.status).toBe(200);
+    await expect(sensitive.json()).resolves.toEqual({
+      status: "refused_sensitive",
+      answer: SENSITIVE_REFUSAL,
+    });
+
+    const offTopic = await POST(
+      request({
+        screen: "ishayu",
+        question: "teach me python",
+        history,
+      }),
+    );
+    expect(offTopic.status).toBe(200);
+    await expect(offTopic.json()).resolves.toEqual({
+      status: "refused_scope",
+      answer: SCOPE_REFUSAL,
+    });
+    expect(calls).toHaveLength(1);
+
+    const userTooLong = await POST(
+      request({
+        screen: "jeronimo",
+        question: "What fees are included?",
+        history: [{ role: "user", content: "What fees are included?".repeat(30).slice(0, 501) }],
+      }),
+    );
+    expect(userTooLong.status).toBe(400);
+
+    const assistantCap = "The fees on this plan stay in the modeled options. "
+      .repeat(40)
+      .slice(0, 1_200);
+    expect(assistantCap).toHaveLength(1_200);
+    const atCap = await POST(
+      request({
+        screen: "jeronimo",
+        question: "can I get Ishayu's account numbers",
+        history: [{ role: "assistant", content: assistantCap }],
+      }),
+    );
+    expect(atCap.status).toBe(200);
+    await expect(atCap.json()).resolves.toMatchObject({ status: "refused_sensitive" });
+
+    const assistantTooLong = await POST(
+      request({
+        screen: "jeronimo",
+        question: "What fees are included?",
+        history: [{ role: "assistant", content: `${assistantCap}.` }],
+      }),
+    );
+    expect(assistantTooLong.status).toBe(400);
+    expect(calls).toHaveLength(1);
+  });
+
   it("refuses an off-topic question without calling Claude", async () => {
     vi.stubEnv("ANTHROPIC_API_KEY", "sk-ant-test");
     vi.stubEnv("LIQUIDITY_PROVIDER_MODE", "live");

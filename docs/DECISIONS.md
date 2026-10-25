@@ -1178,10 +1178,13 @@ arithmetic is in `lib/finance/README.md`. No contract type was added.
 
 142. **Ask about this plan explains the model. It does not plan.** `POST /api/plan-chat` takes
      `screen` of `jeronimo`, `ishayu`, or `custom`, a question of at most 500 characters, and at
-     most six earlier turns. Jeronimo, Ishayu, and the custom sandbox are recomputed on the server.
-     The client may send the knobs the screen already uses. It may not send a balance or a cost. The
-     model sees that recomputed text in the dollars and names already on screen: whole dollars when
-     the screen drops `.00`, cents when the screen keeps them, and plain names such as
+     most six earlier turns. A user turn in that history is at most 500 characters. An assistant
+     turn is at most 1,200 characters, the same cap as an answer, so a long explanation does not
+     reject the next question. Security and off-topic checks still run on the new question and on
+     user turns in the history. Jeronimo, Ishayu, and the custom sandbox are recomputed on the
+     server. The client may send the knobs the screen already uses. It may not send a balance or a
+     cost. The model sees that recomputed text in the dollars and names already on screen: whole
+     dollars when the screen drops `.00`, cents when the screen keeps them, and plain names such as
      `Index fund, lot A (stock)`. A withheld-code list in the same prompt names `SCN-A`, `SCN-B`,
      and the old merchant name so those strings are not treated as facts. No key, fixture mode, or a
      provider error shows "Assistant unavailable right now" and no template answer. Account numbers,
