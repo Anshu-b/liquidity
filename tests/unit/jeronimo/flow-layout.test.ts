@@ -9,6 +9,46 @@ import {
 } from "@/components/jeronimo/flow/layout";
 import { cardThenSellFixture, debitFixture } from "@/tests/unit/jeronimo/fixtures";
 
+function polylinesCross(
+  left: { x: number; y: number }[],
+  right: { x: number; y: number }[],
+): boolean {
+  for (let i = 0; i < left.length - 1; i += 1) {
+    for (let j = 0; j < right.length - 1; j += 1) {
+      if (segmentsCross(left[i]!, left[i + 1]!, right[j]!, right[j + 1]!)) return true;
+    }
+  }
+  return false;
+}
+
+function segmentsCross(
+  a1: { x: number; y: number },
+  a2: { x: number; y: number },
+  b1: { x: number; y: number },
+  b2: { x: number; y: number },
+): boolean {
+  const dax = a2.x - a1.x;
+  const day = a2.y - a1.y;
+  const dbx = b2.x - b1.x;
+  const dby = b2.y - b1.y;
+  const denom = dax * dby - day * dbx;
+  const abx = b1.x - a1.x;
+  const aby = b1.y - a1.y;
+  if (Math.abs(denom) < 1e-6) {
+    if (Math.abs(abx * day - aby * dax) > 1e-4) return false;
+    const overlap = (p: number, q: number, r: number, s: number) =>
+      Math.min(Math.max(p, q), Math.max(r, s)) - Math.max(Math.min(p, q), Math.min(r, s));
+    const horizontal = Math.abs(day) < 1e-6 && Math.abs(dby) < 1e-6;
+    const vertical = Math.abs(dax) < 1e-6 && Math.abs(dbx) < 1e-6;
+    if (horizontal) return overlap(a1.x, a2.x, b1.x, b2.x) > 1;
+    if (vertical) return overlap(a1.y, a2.y, b1.y, b2.y) > 1;
+    return overlap(a1.x, a2.x, b1.x, b2.x) > 1 && overlap(a1.y, a2.y, b1.y, b2.y) > 1;
+  }
+  const t = (abx * dby - aby * dbx) / denom;
+  const u = (abx * day - aby * dax) / denom;
+  return t > 0.02 && t < 0.98 && u > 0.02 && u < 0.98;
+}
+
 function segmentHitsRect(
   start: { x: number; y: number },
   end: { x: number; y: number },
@@ -159,6 +199,17 @@ describe("capital flow layout", () => {
       for (const flow of backward) {
         expect(layout.flows.map((item) => item.flow.id)).not.toContain(flow.id);
         expect(layout.chipFlows.map((item) => item.id)).toContain(flow.id);
+      }
+      const drawn = layout.flows.map((flow) =>
+        [...flow.d.matchAll(/(-?\d+(?:\.\d+)?) (-?\d+(?:\.\d+)?)/g)].map((match) => ({
+          x: Number(match[1]),
+          y: Number(match[2]),
+        })),
+      );
+      for (let i = 0; i < drawn.length; i += 1) {
+        for (let j = i + 1; j < drawn.length; j += 1) {
+          expect(polylinesCross(drawn[i]!, drawn[j]!), `protect ${protectNvda}`).toBe(false);
+        }
       }
     }
   });

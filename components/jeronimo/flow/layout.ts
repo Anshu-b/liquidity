@@ -20,6 +20,7 @@ export const DIAGRAM = {
   nodeW: 168,
   nodeH: 64,
   top: 72,
+  /** Center spacing, in viewBox pixels. The 14px band between cards is the label row. */
   gap: 78,
   gutter: 8,
   colX: { source: 96, checkout: 496, later: 692 },
@@ -106,7 +107,8 @@ export interface DiagramLayout {
   flows: PlacedFlow[];
   /**
    * Published flows kept off the drawing because they run right to left,
-   * stay in one column, or would cross another card. The chips still list them.
+   * stay in one column, cross a card, or cross a path already drawn.
+   * The chips still list them.
    */
   chipFlows: FundingFlow[];
   /** Published flows dropped because a node is locked, a sale was marked checkout, or an endpoint is missing. */
@@ -189,15 +191,17 @@ export function placeDepartingFlows(
  *
  * @param flow - The published movement.
  * @param nodes - Nodes keyed by id.
+ * @param labels - Optional spoken names keyed by node id. A missing id falls back to the node label.
  * @returns A sentence that says "At checkout" or "Later, on Oct 24, not at checkout", plus the amount and the endpoints. The date is a scenario label, not an ISO string.
  * Side effects: none. Formatting throws if `amountCents` is not a safe integer.
  */
 export function flowAccessibleName(
   flow: FundingFlow,
   nodes: ReadonlyMap<string, FundingAnalysisNode>,
+  labels?: ReadonlyMap<string, string>,
 ): string {
-  const from = nodes.get(flow.fromNode)?.label ?? flow.fromNode;
-  const to = nodes.get(flow.toNode)?.label ?? flow.toNode;
+  const from = labels?.get(flow.fromNode) ?? nodes.get(flow.fromNode)?.label ?? flow.fromNode;
+  const to = labels?.get(flow.toNode) ?? nodes.get(flow.toNode)?.label ?? flow.toNode;
   const amount = formatCents(flow.amountCents);
   if (flow.phase === "checkout") {
     return `At checkout, ${amount} from ${from} to ${to} on ${formatScenarioDate(flow.date)}`;
@@ -273,7 +277,8 @@ function placeFlows(
   let gutterOrdinal = 0;
   const drawn: PlacedFlow[] = [];
   const chipFlows: FundingFlow[] = [];
-  for (const flow of flows) {
+  const ordered = [...flows].sort((left, right) => phaseRank(left) - phaseRank(right));
+  for (const flow of ordered) {
     const from = byId.get(flow.fromNode);
     const to = byId.get(flow.toNode);
     if (!from || !to) continue;
@@ -285,21 +290,30 @@ function placeFlows(
     const ordinal = gutter ? gutterOrdinal++ : 0;
     const geometry = curve(from, to, nodes, ordinal);
     const forward = to.x > from.x + DIAGRAM.nodeW * 0.5;
-    if (!forward || pathCrossesNode(geometry.d, from.node.id, to.node.id, nodes)) {
+    const blocked =
+      !forward ||
+      pathCrossesNode(geometry.d, from.node.id, to.node.id, nodes) ||
+      crossesDrawn(geometry.d, drawn);
+    if (blocked) {
       chipFlows.push(flow);
       continue;
     }
+    const label = labelPoint(geometry.d, from.node.id, to.node.id, nodes);
     drawn.push({
       key,
       flow,
       d: geometry.d,
       width: flowStrokeWidth(flow.amountCents, maxAmount),
-      midX: geometry.midX,
-      midY: geometry.midY,
+      midX: label.x,
+      midY: label.y,
       gutter,
     });
   }
   return { drawn, chipFlows };
+}
+
+function phaseRank(flow: FundingFlow): number {
+  return flow.phase === "checkout" ? 0 : 1;
 }
 
 /** Column titles sit at y=28. A path at or above this line runs through that header. */
@@ -334,6 +348,109 @@ function pathCrossesNode(
     }
   }
   return false;
+}
+
+type Point = { x: number; y: number };
+
+function polyline(d: string): Point[] {
+  return [...d.matchAll(/(-?\d+(?:\.\d+)?) (-?\d+(?:\.\d+)?)/g)].map((match) => ({
+    x: Number(match[1]),
+    y: Number(match[2]),
+  }));
+}
+
+/** True when the new path crosses the interior of a path already accepted. Endpoint touches do not count. */
+function crossesDrawn(d: string, drawn: readonly PlacedFlow[]): boolean {
+  const next = polyline(d);
+  for (const existing of drawn) {
+    const prior = polyline(existing.d);
+    for (let i = 0; i < next.length - 1; i += 1) {
+      for (let j = 0; j < prior.length - 1; j += 1) {
+        if (segmentsCross(next[i]!, next[i + 1]!, prior[j]!, prior[j + 1]!)) return true;
+      }
+    }
+  }
+  return false;
+}
+
+function segmentsCross(a1: Point, a2: Point, b1: Point, b2: Point): boolean {
+  const dax = a2.x - a1.x;
+  const day = a2.y - a1.y;
+  const dbx = b2.x - b1.x;
+  const dby = b2.y - b1.y;
+  const denom = dax * dby - day * dbx;
+  const abx = b1.x - a1.x;
+  const aby = b1.y - a1.y;
+  if (Math.abs(denom) < 1e-6) {
+    if (Math.abs(abx * day - aby * dax) > 1e-4) return false;
+    const horizontal = Math.abs(day) < 1e-6 && Math.abs(dby) < 1e-6;
+    const vertical = Math.abs(dax) < 1e-6 && Math.abs(dbx) < 1e-6;
+    if (horizontal) return overlapSpan(a1.x, a2.x, b1.x, b2.x);
+    if (vertical) return overlapSpan(a1.y, a2.y, b1.y, b2.y);
+    return overlapSpan(a1.x, a2.x, b1.x, b2.x) && overlapSpan(a1.y, a2.y, b1.y, b2.y);
+  }
+  const t = (abx * dby - aby * dbx) / denom;
+  const u = (abx * day - aby * dax) / denom;
+  const eps = 0.02;
+  return t > eps && t < 1 - eps && u > eps && u < 1 - eps;
+}
+
+function overlapSpan(a1: number, a2: number, b1: number, b2: number): boolean {
+  const overlap = Math.min(Math.max(a1, a2), Math.max(b1, b2)) - Math.max(Math.min(a1, a2), Math.min(b1, b2));
+  return overlap > 1;
+}
+
+/** Perpendicular offset, in viewBox pixels, tried on each side of the longest segment. */
+const LABEL_OFFSET = 16;
+
+/**
+ * Amount anchor. The longest segment wins. The label sits 16px off that segment
+ * toward the side with more room, and stays on the segment when both offsets hit a card.
+ */
+function labelPoint(d: string, fromId: string, toId: string, nodes: readonly PlacedNode[]): Point {
+  const points = polyline(d);
+  let best = points[0] ?? { x: 0, y: 0 };
+  let bestLength = -1;
+  for (let index = 0; index < points.length - 1; index += 1) {
+    const start = points[index]!;
+    const end = points[index + 1]!;
+    const length = Math.hypot(end.x - start.x, end.y - start.y);
+    if (length <= bestLength) continue;
+    bestLength = length;
+    const mid = { x: (start.x + end.x) / 2, y: (start.y + end.y) / 2 };
+    const len = length || 1;
+    const px = -(end.y - start.y) / len;
+    const py = (end.x - start.x) / len;
+    const candidates = [
+      mid,
+      { x: mid.x + px * LABEL_OFFSET, y: mid.y + py * LABEL_OFFSET },
+      { x: mid.x - px * LABEL_OFFSET, y: mid.y - py * LABEL_OFFSET },
+    ];
+    best = candidates
+      .map((point) => ({ point, clearance: labelClearance(point, fromId, toId, nodes) }))
+      .sort((left, right) => right.clearance - left.clearance)[0]!.point;
+  }
+  return { x: n(best.x), y: n(best.y) };
+}
+
+function labelClearance(point: Point, fromId: string, toId: string, nodes: readonly PlacedNode[]): number {
+  if (point.y < HEADER_FLOOR) return -1000;
+  let nearest = 1000;
+  for (const node of nodes) {
+    if (node.node.id === fromId || node.node.id === toId) continue;
+    const left = node.x - DIAGRAM.nodeW / 2;
+    const right = node.x + DIAGRAM.nodeW / 2;
+    const top = node.y - DIAGRAM.nodeH / 2;
+    const bottom = node.y + DIAGRAM.nodeH / 2;
+    const dx = point.x < left ? left - point.x : point.x > right ? point.x - right : 0;
+    const dy = point.y < top ? top - point.y : point.y > bottom ? point.y - bottom : 0;
+    const distance =
+      dx === 0 && dy === 0
+        ? -Math.min(point.x - left, right - point.x, point.y - top, bottom - point.y)
+        : Math.hypot(dx, dy);
+    nearest = Math.min(nearest, distance);
+  }
+  return nearest;
 }
 
 function curve(

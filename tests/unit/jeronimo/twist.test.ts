@@ -21,7 +21,7 @@ describe("twist comparison", () => {
     expect(body).toContain("Cost fell from $59.15 to $0.05.");
     expect(body).toContain("No longer sold: ORCH.");
     expect(body).toContain("Now sold: NVIDIA.");
-    expect(body).toContain("NVDA is no longer locked.");
+    expect(body).toContain("NVIDIA is no longer locked.");
     expect(body).toContain("needs approval");
     expect(body.toLowerCase()).not.toContain("worse");
     expect(body.toLowerCase()).not.toContain("more expensive");

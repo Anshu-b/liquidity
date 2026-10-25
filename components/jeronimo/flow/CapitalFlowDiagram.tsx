@@ -6,7 +6,7 @@
  */
 "use client";
 
-import { useId, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import type { CSSProperties, KeyboardEvent } from "react";
 import { motion } from "framer-motion";
 import type {
@@ -98,9 +98,30 @@ export function CapitalFlowDiagram({
   const [cursor, setCursor] = useState(0);
   const [seenKey, setSeenKey] = useState(layoutKey);
   const [uncontrolled, setUncontrolled] = useState<FlowSelection | null>(null);
+  const [settledIds, setSettledIds] = useState<ReadonlySet<string>>(new Set());
+  const [settledFor, setSettledFor] = useState(layoutKey);
+  const [budgetSettled, setBudgetSettled] = useState(false);
+  const [budgetFor, setBudgetFor] = useState(layoutKey);
   if (seenKey !== layoutKey) {
     setSeenKey(layoutKey);
     setCursor(0);
+  }
+  if (settledFor !== layoutKey) {
+    setSettledFor(layoutKey);
+    setSettledIds(new Set());
+  }
+  if (budgetFor !== layoutKey) {
+    setBudgetFor(layoutKey);
+    setBudgetSettled(false);
+  }
+
+  function markSettled(id: string) {
+    setSettledIds((current) => {
+      if (current.has(id)) return current;
+      const next = new Set(current);
+      next.add(id);
+      return next;
+    });
   }
   const selected = selection !== undefined ? selection : uncontrolled;
 
@@ -156,6 +177,21 @@ export function CapitalFlowDiagram({
     (placed) => placed.node.locked || activeNodeIds.has(placed.node.id),
   );
   const instant = reduced || !animate;
+  const settleCount = visibleNodes.length + layout.flows.length;
+  useEffect(() => {
+    if (instant) return;
+    const budgetMs = Math.ceil((DURATION.path + DURATION.fast + 0.4) * 1000);
+    const timer = window.setTimeout(() => setBudgetSettled(true), budgetMs);
+    return () => window.clearTimeout(timer);
+  }, [instant, layoutKey]);
+  const settled =
+    instant || settleCount === 0 || budgetSettled || settledIds.size >= settleCount;
+  const visibleNames = new Map(
+    layout.nodes.map((placed) => [placed.node.id, visibleNodeName(placed.node, analysis)]),
+  );
+  const spokenNames = new Map(
+    layout.nodes.map((placed) => [placed.node.id, spokenNodeName(placed.node, analysis)]),
+  );
   const sourceXs = layout.nodes
     .filter((placed) => placed.column === "source")
     .map((placed) => placed.x);
@@ -169,6 +205,7 @@ export function CapitalFlowDiagram({
       ref={sectionRef}
       aria-labelledby={headingId}
       data-testid="capital-flow"
+      data-settled={settled ? "true" : "false"}
       data-tone={layout.tone}
       data-emphasis={
         layout.tone === "recommended"
@@ -252,29 +289,46 @@ export function CapitalFlowDiagram({
           ))}
           {layout.flows.map((placed) => (
             <FlowPath
-              key={placed.key}
+              key={`${layoutKey}:${placed.key}`}
               placed={placed}
               tone={layout.tone}
               reduced={reduced}
               animate={animate}
+              onSettled={() => markSettled(`flow:${placed.key}`)}
             />
           ))}
-          {layout.flows.map((placed) => (
-            <text
-              key={`amount:${placed.key}`}
-              x={placed.midX}
-              y={placed.midY - 8}
-              textAnchor="middle"
-              fill="var(--ink)"
-              fontSize="12"
-            >
-              {formatCents(placed.flow.amountCents)}
-            </text>
-          ))}
+          {layout.flows.map((placed) => {
+            const label = formatCents(placed.flow.amountCents);
+            const boxWidth = Math.max(44, label.length * 7.2);
+            const boxHeight = 16;
+            return (
+              <g key={`amount:${placed.key}`}>
+                <rect
+                  x={placed.midX - boxWidth / 2}
+                  y={placed.midY - boxHeight / 2}
+                  width={boxWidth}
+                  height={boxHeight}
+                  rx={3}
+                  fill="var(--surface)"
+                />
+                <text
+                  data-flow-amount={placed.key}
+                  x={placed.midX}
+                  y={placed.midY}
+                  textAnchor="middle"
+                  dominantBaseline="middle"
+                  fill="var(--ink)"
+                  fontSize="12"
+                >
+                  {label}
+                </text>
+              </g>
+            );
+          })}
         </svg>
         {visibleNodes.map((placed, index) => (
           <NodeButton
-            key={placed.node.id}
+            key={`${layoutKey}:${placed.node.id}`}
             placed={placed}
             layoutWidth={layout.width}
             layoutHeight={layout.height}
@@ -284,6 +338,10 @@ export function CapitalFlowDiagram({
             tabIndex={cursor === index ? 0 : -1}
             roving={index}
             instant={instant}
+            caption={visibleNames.get(placed.node.id) ?? placed.node.label}
+            detail={nodeDetail(placed.node, analysis)}
+            spoken={spokenNames.get(placed.node.id) ?? placed.node.label}
+            onSettled={() => markSettled(`node:${placed.node.id}`)}
             onChoose={() => choose({ type: "node", id: placed.node.id }, index)}
           />
         ))}
@@ -294,6 +352,8 @@ export function CapitalFlowDiagram({
           chipFlows={layout.chipFlows}
           nodesById={nodesById}
           statementDate={statementDue(analysis)}
+          visibleNames={visibleNames}
+          spokenNames={spokenNames}
           selectedId={selected?.type === "flow" ? selected.id : null}
           cursor={cursor}
           nodeCount={visibleNodes.length}
@@ -328,6 +388,10 @@ function NodeButton({
   tabIndex,
   roving,
   instant,
+  caption,
+  detail,
+  spoken,
+  onSettled,
   onChoose,
 }: {
   placed: PlacedNode;
@@ -339,10 +403,18 @@ function NodeButton({
   tabIndex: number;
   roving: number;
   instant: boolean;
+  /** Visible card title. Long merchant names are shortened here. */
+  caption: string;
+  /** Second line under the title. Null keeps the balance alone. */
+  detail: string | null;
+  /** Accessible name. The full merchant fits here when the card uses the short label. */
+  spoken: string;
+  onSettled: () => void;
   onChoose: () => void;
 }) {
   const node = placed.node;
   const locked = node.locked;
+  const amount = locked ? "Excluded" : formatCents(node.balanceCents);
   return (
     <motion.button
       type="button"
@@ -351,7 +423,7 @@ function NodeButton({
       data-column={placed.column}
       data-roving={roving}
       aria-pressed={selected}
-      aria-label={locked ? `${node.label}, protected, excluded from funding` : node.label}
+      aria-label={locked ? `${spoken}, protected, excluded from funding` : spoken}
       tabIndex={tabIndex}
       onClick={onChoose}
       initial={instant ? false : { opacity: 0 }}
@@ -360,16 +432,17 @@ function NodeButton({
         duration: motionSeconds(instant, DURATION.fast),
         delay: motionSeconds(instant, roving * 0.025),
       }}
+      onAnimationComplete={onSettled}
       style={nodeBox(placed, layoutWidth, layoutHeight)}
       className={nodeClass(locked, active, selected, dim)}
       data-dimmed={dim ? "true" : "false"}
     >
       <span className="flex items-center gap-1.5">
         {locked ? <LockIcon /> : null}
-        <span className="truncate text-sm font-medium">{nodeCaption(node)}</span>
+        <span className="truncate text-sm font-medium leading-tight">{caption}</span>
       </span>
-      <span className="truncate font-mono text-[11px] tabular-nums">
-        {locked ? "Excluded" : formatCents(node.balanceCents)}
+      <span className="truncate font-mono text-[11px] tabular-nums leading-tight">
+        {detail ? `${detail} · ${amount}` : amount}
       </span>
     </motion.button>
   );
@@ -450,7 +523,29 @@ const HOLDING_WORD: Record<string, string> = {
   crypto: "crypto",
 };
 
-function nodeCaption(node: FundingAnalysisNode): string {
+function merchantStatement(node: FundingAnalysisNode, analysis: FundingAnalysis): boolean {
+  return node.kind === "statement" && node.label === analysis.merchant;
+}
+
+function visibleNodeName(node: FundingAnalysisNode, analysis: FundingAnalysis): string {
+  if (merchantStatement(node, analysis)) return "Card statement";
+  return holdingCaption(node);
+}
+
+function spokenNodeName(node: FundingAnalysisNode, analysis: FundingAnalysis): string {
+  if (merchantStatement(node, analysis)) {
+    const due = statementDue(analysis);
+    return due ? `Card statement (${due})` : "Card statement";
+  }
+  return visibleNodeName(node, analysis);
+}
+
+function nodeDetail(node: FundingAnalysisNode, analysis: FundingAnalysis): string | null {
+  if (!merchantStatement(node, analysis)) return null;
+  return statementDue(analysis);
+}
+
+function holdingCaption(node: FundingAnalysisNode): string {
   if (node.kind !== "holding") return node.label;
   const holding = jeronimoPersona.holdings.find((item) => item.id === node.id);
   const word = holding ? HOLDING_WORD[holding.assetKind] : undefined;
@@ -463,6 +558,8 @@ function FlowLedger({
   chipFlows,
   nodesById,
   statementDate,
+  visibleNames,
+  spokenNames,
   selectedId,
   cursor,
   nodeCount,
@@ -472,6 +569,8 @@ function FlowLedger({
   chipFlows: FundingFlow[];
   nodesById: Map<string, FundingAnalysis["nodes"][number]>;
   statementDate: string | null;
+  visibleNames: Map<string, string>;
+  spokenNames: Map<string, string>;
   selectedId: string | null;
   cursor: number;
   nodeCount: number;
@@ -501,8 +600,8 @@ function FlowLedger({
               <FlowButton
                 key={placed.key}
                 placed={placed}
-                source={nodesById.get(placed.flow.fromNode)?.label ?? "Source"}
-                name={flowAccessibleName(placed.flow, nodesById)}
+                source={visibleNames.get(placed.flow.fromNode) ?? "Source"}
+                name={flowAccessibleName(placed.flow, nodesById, spokenNames)}
                 selected={selectedId === placed.key}
                 tabIndex={cursor === nodeCount + flows.indexOf(placed) ? 0 : -1}
                 roving={nodeCount + flows.indexOf(placed)}
@@ -517,8 +616,8 @@ function FlowLedger({
                 className="rounded-full border border-copper bg-surface px-2 py-1 text-left text-[11px] leading-tight text-ink"
               >
                 <span className="block font-medium">
-                  {nodesById.get(flow.fromNode)?.label ?? "Source"} to{" "}
-                  {nodesById.get(flow.toNode)?.label ?? "Destination"} ·{" "}
+                  {visibleNames.get(flow.fromNode) ?? "Source"} to{" "}
+                  {spokenNames.get(flow.toNode) ?? "Destination"} ·{" "}
                   {phaseLabel(flow.phase, flow.date)}
                 </span>
                 <span className="block font-mono tabular-nums">
@@ -535,8 +634,8 @@ function FlowLedger({
             <FlowButton
               key={placed.key}
               placed={placed}
-              source={nodesById.get(placed.flow.fromNode)?.label ?? "Source"}
-              name={flowAccessibleName(placed.flow, nodesById)}
+              source={visibleNames.get(placed.flow.fromNode) ?? "Source"}
+              name={flowAccessibleName(placed.flow, nodesById, spokenNames)}
               selected={selectedId === placed.key}
               tabIndex={cursor === nodeCount + flows.indexOf(placed) ? 0 : -1}
               roving={nodeCount + flows.indexOf(placed)}

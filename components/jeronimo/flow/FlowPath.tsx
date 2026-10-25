@@ -23,11 +23,14 @@ export function FlowPath({
   tone,
   reduced,
   animate,
+  onSettled,
 }: {
   placed: PlacedFlow;
   tone: DiagramTone;
   reduced: boolean;
   animate: boolean;
+  /** Called once when the draw reaches its final frame. A repeat call is the parent's concern. */
+  onSettled?: () => void;
 }) {
   const later = placed.flow.phase === "later";
   const instant = reduced || !animate;
@@ -69,7 +72,10 @@ export function FlowPath({
           duration: motionSeconds(instant, DURATION.path),
           ease: EASING.out,
         }}
-        onAnimationComplete={() => setSettled(true)}
+        onAnimationComplete={() => {
+          setSettled(true);
+          onSettled?.();
+        }}
       />
     </g>
   );

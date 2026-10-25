@@ -109,7 +109,8 @@ export function describeTwist(previous: FundingAnalysis, next: FundingAnalysis):
   for (const node of next.nodes) {
     const prior = previousLocks.get(node.id);
     if (!prior || prior.locked === node.locked) continue;
-    sentences.push(node.locked ? `${node.label} is locked.` : `${node.label} is no longer locked.`);
+    const name = plainTicker(node.label);
+    sentences.push(node.locked ? `${name} is locked.` : `${name} is no longer locked.`);
   }
 
   if (blocked) {

@@ -102,8 +102,11 @@ test("mounted stages do not overlap, clip, or scroll", async ({ page }) => {
       if (id === "analyze") await expect(page.getByTestId("analysis-sequence")).toBeVisible();
       if (id === "reveal" || id === "stress") {
         await expect(page.getByTestId("capital-flow")).toBeVisible();
+        await expect(page.getByTestId("capital-flow")).toHaveAttribute("data-settled", "true");
         await expect(page.getByTestId("analysis-sequence")).toBeVisible();
+        await expect.poll(async () => page.evaluate(settledDiagramIssues)).toEqual([]);
         await expect.poll(async () => page.evaluate(pathHits)).toEqual([]);
+        await expect.poll(async () => page.evaluate(devIndicatorIssues)).toEqual([]);
       }
       if (id === "stress") {
         await expect(page.getByTestId("nvda-protect")).toBeVisible();
@@ -268,6 +271,73 @@ function pathHits() {
   return [...new Set(hits)].slice(0, 8);
 }
 
+/**
+ * The Next.js dev indicator must not paint. Production does not mount it.
+ * In dev, `devIndicators: false` leaves an empty portal host with no badge.
+ */
+function devIndicatorIssues() {
+  const portal = document.querySelector("nextjs-portal");
+  if (!portal) return [];
+  const host = portal.getBoundingClientRect();
+  if (host.width > 2 || host.height > 2) return [`portal ${Math.round(host.width)}x${Math.round(host.height)}`];
+  const root = portal.shadowRoot;
+  if (!root) return [];
+  const visible = [];
+  for (const element of root.querySelectorAll("*")) {
+    const box = element.getBoundingClientRect();
+    if (box.width > 8 && box.height > 8) visible.push(element.tagName);
+  }
+  return visible.slice(0, 4);
+}
+
+/**
+ * After the diagram reports settled: every node is fully opaque, and every
+ * drawn path has an amount whose center sits on that path.
+ */
+function settledDiagramIssues() {
+  const root = document.querySelector("[data-testid=capital-flow]");
+  if (!(root instanceof HTMLElement)) return ["missing diagram"];
+  if (root.getAttribute("data-settled") !== "true") return ["not settled"];
+  const issues: string[] = [];
+  for (const node of root.querySelectorAll("[data-node-id]")) {
+    if (!(node instanceof HTMLElement)) continue;
+    const opacity = Number(getComputedStyle(node).opacity);
+    if (!(opacity >= 0.99)) issues.push(`faded ${node.getAttribute("data-node-id")} ${opacity}`);
+  }
+  const drawn = [...root.querySelectorAll("g[data-from]")];
+  for (const group of drawn) {
+    const key = group.getAttribute("data-flow-key") ?? "";
+    const label = root.querySelector(`[data-flow-amount="${CSS.escape(key)}"]`);
+    if (!(label instanceof SVGElement)) {
+      issues.push(`unlabeled ${key}`);
+      continue;
+    }
+    const path = group.querySelector("path");
+    if (!(path instanceof SVGPathElement)) {
+      issues.push(`no path ${key}`);
+      continue;
+    }
+    const box = label.getBoundingClientRect();
+    const center = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+    const length = path.getTotalLength();
+    const matrix = path.getScreenCTM();
+    if (!matrix || !Number.isFinite(length) || length <= 0) {
+      issues.push(`unmeasured ${key}`);
+      continue;
+    }
+    let nearest = Number.POSITIVE_INFINITY;
+    const steps = 40;
+    for (let step = 0; step <= steps; step += 1) {
+      const local = path.getPointAtLength((length * step) / steps);
+      const screen = new DOMPoint(local.x, local.y).matrixTransform(matrix);
+      const distance = Math.hypot(screen.x - center.x, screen.y - center.y);
+      nearest = Math.min(nearest, distance);
+    }
+    if (nearest > 28) issues.push(`label off path ${key} ${Math.round(nearest)}`);
+  }
+  return issues.slice(0, 8);
+}
+
 /** Visible decision copy must not contain an engine code, an underscore, a cent amount, or an ISO date. */
 function decisionIssues() {
   const root = document.querySelector("[data-testid=reveal-stage]");
@@ -307,11 +377,18 @@ test("stress test unlocks NVIDIA and keeps the diagram with the plan", async ({ 
     "Total cost of this transaction",
   );
   await expect(page.getByTestId("transaction-total")).toContainText("$2,459.15");
+  await expect(page.getByTestId("capital-flow")).toHaveAttribute("data-settled", "true");
   await expect(page.getByTestId("capital-flow")).toContainText("DROP (stock)");
   await expect(page.getByTestId("capital-flow")).toContainText("ORCH (ETF)");
+  await expect(page.getByTestId("capital-flow")).toContainText("Credit card");
+  await expect(page.locator("[data-column=checkout]")).toContainText("$2,400.00");
+  await expect(page.locator("[data-column=later]")).toContainText("Card statement");
+  await expect(page.locator("[data-column=later]")).not.toContainText("Wholesale");
   await expect(page.getByTestId("flow-legend")).toBeVisible();
+  await expect.poll(async () => page.evaluate(settledDiagramIssues)).toEqual([]);
   await expect.poll(async () => page.evaluate(decisionIssues)).toEqual([]);
   await expect.poll(async () => page.evaluate(pathHits)).toEqual([]);
+  await expect.poll(async () => page.evaluate(devIndicatorIssues)).toEqual([]);
   await page.getByTestId("stage-stress").click();
   await expect(page.getByTestId("nvda-protect")).toBeVisible();
   await expect(page.getByTestId("capital-flow")).toBeVisible();
@@ -324,6 +401,12 @@ test("stress test unlocks NVIDIA and keeps the diagram with the plan", async ({ 
   await expect(page.getByTestId("plan-change")).toContainText("$59.15");
   await expect(page.getByTestId("plan-change")).toContainText("$0.05");
   await expect(page.getByTestId("plan-change")).toContainText("NVIDIA");
+  await expect(page.getByTestId("plan-change")).toContainText("NVIDIA is no longer locked");
+  await expect(page.getByTestId("capital-flow")).toHaveAttribute("data-settled", "true");
+  await expect(page.locator("[data-column=checkout]")).toContainText("$2,400.00");
+  await expect(page.locator("[data-column=later]")).toContainText("Card statement");
+  await expect(page.locator("[data-column=later]")).not.toContainText("Wholesale");
+  await expect.poll(async () => page.evaluate(settledDiagramIssues)).toEqual([]);
   await expect(page.getByTestId("later-funding")).toContainText("Later funding totals");
   await expect(page.getByTestId("why-not")).toBeVisible();
   await expect(page.getByText("Checking then savings")).toBeHidden();
