@@ -924,14 +924,33 @@ arithmetic is in `lib/finance/README.md`. No contract type was added.
      merged Capital Studio through `app/demo/CapitalStudioMount.tsx`. `?present=1` starts Jeronimo
      presentation mode and walks stages with the arrow keys. It does not hard-code an engine result.
      `autopilotHeading` prefers the first `explanationFacts` entry when that sentence is already an
-     engine headline, including a floor clause. Otherwise it derives the sentence from
-     `plan.status`. An infeasible plan with no engine headline uses "No feasible funding strategy
-     found under your current constraints." The word funded is reserved for an executed plan.
-     Distinct cash candidates keep distinct titles. A null modeled cost reads "Not computed". The
-     safe-to-spend badge appears only when that amount is null. The forecast eyebrow uses the model
-     caption. The UI does not import `lib/finance`.
+     engine headline. Otherwise it derives the sentence from `plan.status`. An infeasible plan uses
+     "No feasible funding strategy found under your current constraints." The word funded is
+     reserved for an executed plan. Distinct cash candidates keep distinct titles. A null modeled
+     cost reads "Not computed". The safe-to-spend badge appears only when that amount is null. The
+     forecast eyebrow uses the model caption. The UI does not import `lib/finance`.
 
-125. **A shortfall before the earliest settlement is repaired later and still infeasible.** An
+125. **The extension popup answers a purchase as a decision.** The result leads with whether the
+     purchase fits, the checkout method, where the money comes from, and when it moves. Evidence is
+     collapsed. For a card, checkout is the card: checking does not drop today, and the charge
+     becomes a later bill. A sale or other funding step is that later bill, and only when the server
+     sends it. The decision does not say safe, funded, or approved unless a strategy comparison
+     recommends a plan, a candidate is feasible and not conditional, or a `fundingAnalysis` status
+     is `feasible`. `covered` still counts as that feasible case. `needs_approval` does not.
+     `not_safely_funded` is shown as "Does not fit". The current `PurchaseImpactResult` still
+     parses. Unknown keys are dropped for that parse. A `strategyComparison` that matches the
+     existing contract, at the top level or under `analysis`, can supply the recommendation. A
+     `fundingAnalysis` object in either place is preferred when it parses. `feasible` may name the
+     cash figure. `infeasible` has no recommended candidate. A card candidate keeps checkout on the
+     card, and `phase: "later"` flows are where the money comes from. `debug` is not shown. An
+     infeasible comparison blocks a positive answer and suppresses a recommendation that says the
+     plan is funded. Cents still come from `safeToSpend` and the forecasts. A clicked price is
+     copied onto the tab draft before `pendingSelection` is removed, so the next open still shows it
+     and labels it "Picked from page". A typed amount replaces that draft. The overlay still does
+     not buy, transfer, or sell, and it still does not read login, card, address, CVV, or password
+     fields. This change does not edit `app/api` or `lib/finance`.
+
+126. **A shortfall before the earliest settlement is repaired later and still infeasible.** An
      upcoming bill on the as-of date can drop checking under the floor before savings can settle
      (Saturday 2026-10-24 expense, earliest savings credit Tuesday 2026-10-27). Those cents are
      scheduled onto the first settleable date instead of being dropped, which had left checking at
@@ -945,14 +964,14 @@ arithmetic is in `lib/finance/README.md`. No contract type was added.
      is that headline. Alex $1,519 / $3,709 and Jordan's $170 are unchanged. No contract field was
      added.
 
-126. **An open card cycle keeps its due date.** `cardPayable` used `dueDate + 30` whenever an unpaid
+127. **An open card cycle keeps its due date.** `cardPayable` used `dueDate + 30` whenever an unpaid
      statement obligation existed, so Jeronimo's 2026-10-26 purchase (close 2026-10-28) was payable
      2026-12-18. A purchase on or before `statementCloseDate` is now payable on that cycle's due
      date, 2026-11-18. The issued statement amount is still not increased. A purchase after the
      close, and Alex's card with no `statementCloseDate`, still use the previous rule. The $1,519
      and $3,709 identities do not move.
 
-127. **Funding analysis is a read-only view of the same draft.** `buildFundingAnalysis` and
+128. **Funding analysis is a read-only view of the same draft.** `buildFundingAnalysis` and
      `analyzeFunding` in `lib/finance/fundingAnalysis.ts` rank `optimizeFunding` on the books
      `scenarioOptimizeInputs` already built for `evaluateScenarioImpact`. They do not price a second
      tax and they do not store a plan. `POST /api/analyze` loads the Jeronimo fixture on the server.

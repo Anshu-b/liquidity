@@ -1,7 +1,7 @@
 # Jeronimo engine output
 
 Measured from `analyzeFunding` on `lib/demo/jeronimo/fixture.ts` after the open-cycle due date in
-decision 126. Amounts are integer cents. The purchase is BJ's Wholesale Club, intended 2026-10-26.
+decision 127. Amounts are integer cents. The purchase is BJ's Wholesale Club, intended 2026-10-26.
 The card close is 2026-10-28, so the new charge is payable 2026-11-18. The issued $380.00 statement
 is unchanged. Nothing in this file is a stored plan.
 

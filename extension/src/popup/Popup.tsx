@@ -7,7 +7,6 @@ import { useEffect, useMemo, useState } from "react";
 import {
   extensionPairCompleteResponseSchema,
   purchaseDraftSchema,
-  purchaseImpactResultSchema,
   type PurchaseDraft,
   type PurchaseImpactResult,
 } from "../../../lib/contracts/extension";
@@ -26,11 +25,14 @@ import { formatCents } from "../extract/money";
 import { type ExtractionOutcome } from "../extract/pipeline";
 import { merchantFromOrigin, originOfPage, scenarioToday } from "../extract/sanitize";
 import { PREVIEW_DISCLAIMER, viewPurchaseImpact, type TimelinePoint } from "./impactView";
+import { EMPTY_EXTRAS, parsePurchaseImpact, type ImpactExtras } from "./impactParse";
 import {
   buildReviewDraft,
   canAnalyze,
   draftForTab,
+  keepPickedDraft,
   pageKey,
+  priceProvenance,
   rememberDraft,
   reopenPopup,
   requestAnalyze,
@@ -69,6 +71,7 @@ export function Popup() {
   const [paymentMethod, setPaymentMethod] = useState<"checking" | "credit_card">("checking");
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState<PurchaseImpactResult | null>(null);
+  const [extras, setExtras] = useState<ImpactExtras>(EMPTY_EXTRAS);
   const [tabId, setTabId] = useState<number | null>(null);
   const [pageUrl, setPageUrl] = useState<string | null>(null);
 
@@ -127,18 +130,20 @@ export function Popup() {
     const tabOrigin = tab.url ? originOfPage(tab.url) : null;
     setOrigin(tabOrigin);
     const selection = readSelection(session[STORAGE_SELECTION]);
+    const records = readDraftRecords(session[STORAGE_DRAFTS]);
     if (
       selection?.draft &&
       tab.id !== null &&
       tab.url &&
       selectionMatches(selection, tab.id, tab.url)
     ) {
-      applyDraft(selection.draft, selection.warnings, tab);
+      const next = keepPickedDraft(records, selection, tab.id, tab.url);
+      await chrome.storage.session.set({ [STORAGE_DRAFTS]: next });
       await chrome.storage.session.remove(STORAGE_SELECTION);
+      applyDraft(selection.draft, selection.warnings, tab);
       return;
     }
     if (selection) await chrome.storage.session.remove(STORAGE_SELECTION);
-    const records = readDraftRecords(session[STORAGE_DRAFTS]);
     const saved = tab.id !== null && tab.url ? draftForTab(records, tab.id, tab.url) : null;
     if (saved) {
       applyDraft(saved, [], tab);
@@ -156,6 +161,7 @@ export function Popup() {
     setWarnings(uniqueWarnings(nextWarnings));
     setPageNote(null);
     setResult(null);
+    setExtras(EMPTY_EXTRAS);
     setAnalyzeError(null);
     if (tab.id !== null && tab.url) void persistDraft(tab.id, tab.url, next);
   }
@@ -168,6 +174,7 @@ export function Popup() {
     setWarnings([]);
     setPageNote(null);
     setResult(null);
+    setExtras(EMPTY_EXTRAS);
     setAnalyzeError(null);
     const tabOrigin = tab.url ? originOfPage(tab.url) : null;
     setOrigin(tabOrigin);
@@ -308,6 +315,7 @@ export function Popup() {
     setLoading(true);
     setAnalyzeError(null);
     setResult(null);
+    setExtras(EMPTY_EXTRAS);
     try {
       const response = await callBackend("/api/purchase-impact", {
         method: "POST",
@@ -318,12 +326,13 @@ export function Popup() {
         body: JSON.stringify({ purchase: draft, paymentMethod }),
       });
       const payload: unknown = await response.json();
-      const parsed = purchaseImpactResultSchema.safeParse(payload);
-      if (!response.ok || !parsed.success) {
+      const parsed = parsePurchaseImpact(payload);
+      if (!response.ok || !parsed) {
         setAnalyzeError(messageOf(payload) ?? "No preview was returned.");
         return;
       }
-      setResult(parsed.data);
+      setResult(parsed.result);
+      setExtras(parsed.extras);
     } catch {
       setAnalyzeError("The backend could not be reached. No preview was invented.");
     } finally {
@@ -339,7 +348,7 @@ export function Popup() {
         <span className="mark" aria-hidden="true" />
         <div>
           <h1 className="wordmark">Liquidity</h1>
-          <p className="kicker">Purchase impact preview</p>
+          <p className="kicker">Can I afford this?</p>
         </div>
       </header>
       <p className="disclaimer">{PREVIEW_DISCLAIMER}</p>
@@ -441,16 +450,23 @@ export function Popup() {
           />
         </label>
         {draft ? (
-          <p className="meta">
-            {kindLabel(draft)} ·{" "}
-            {draft.confidence === "needs_confirmation" ? "Needs confirmation" : draft.confidence} ·{" "}
-            {taxLabel(draft)}
-          </p>
+          <>
+            {priceProvenance(draft) === "Picked from page" ? (
+              <p className="provenance">Picked from page</p>
+            ) : (
+              <p className="meta">{priceProvenance(draft)}</p>
+            )}
+            <p className="meta">
+              {kindLabel(draft)}
+              {draft.confidence === "needs_confirmation" ? " · Confirm this amount" : ""} ·{" "}
+              {taxLabel(draft)}
+            </p>
+          </>
         ) : (
           <p className="meta">Enter a USD amount. Other currencies are not converted.</p>
         )}
         <fieldset className="row" style={{ border: 0, margin: 0, padding: 0 }}>
-          <legend className="meta">Modeled payment</legend>
+          <legend className="meta">How would you pay at checkout?</legend>
           <label className="choice">
             <input
               type="radio"
@@ -459,9 +475,10 @@ export function Popup() {
               onChange={() => {
                 setPaymentMethod("checking");
                 setResult(null);
+                setExtras(EMPTY_EXTRAS);
               }}
             />
-            Checking debit
+            Debit from checking
           </label>
           <label className="choice">
             <input
@@ -471,11 +488,16 @@ export function Popup() {
               onChange={() => {
                 setPaymentMethod("credit_card");
                 setResult(null);
+                setExtras(EMPTY_EXTRAS);
               }}
             />
             Credit card
           </label>
         </fieldset>
+        <p className="note">
+          A card is how you pay the store. It is not the account that later covers the bill. This
+          preview does not buy, transfer, or sell anything.
+        </p>
         {warnings.map((warning) => (
           <p key={warning} className="warning">
             {warning}
@@ -496,7 +518,7 @@ export function Popup() {
           disabled={!capability || !draft || loading}
           onClick={() => void analyze()}
         >
-          {loading ? "Checking the fictional workspace…" : "Analyze impact"}
+          {loading ? "Checking the fictional workspace…" : "Preview this purchase"}
         </button>
       </section>
 
@@ -505,102 +527,130 @@ export function Popup() {
           {analyzeError}
         </p>
       ) : null}
-      {result ? <ImpactResult result={result} backend={backend} /> : null}
+      {result ? <ImpactResult result={result} extras={extras} backend={backend} /> : null}
     </div>
   );
 }
 
-function ImpactResult({ result, backend }: { result: PurchaseImpactResult; backend: string }) {
-  const view = viewPurchaseImpact(result);
+function ImpactResult({
+  result,
+  extras,
+  backend,
+}: {
+  result: PurchaseImpactResult;
+  extras: ImpactExtras;
+  backend: string;
+}) {
+  const view = viewPurchaseImpact(result, extras);
   return (
     <section className="card" aria-label="Purchase impact preview">
       <p className="disclaimer">{view.disclaimer}</p>
+      <p className="question">Can I afford this?</p>
       <p className={`badge ${view.verdictTone}`}>{view.verdict}</p>
       <p className="money">
         {result.purchase.merchant} · {formatCents(result.purchase.amountCents)}
       </p>
-      <p className="meta">
-        If you buy this, under the assumptions below. Existing payments remain in the forecast.
-      </p>
-      <p className="meta">Safe to spend</p>
-      {view.safeToSpendMode === "card" ? (
-        <>
+      <p>{view.affordAnswer}</p>
+      <p className="question">Recommended way to pay</p>
+      <div className="split">
+        <div>
+          <p className="meta">At checkout</p>
+          <p className="money">{view.checkoutLabel}</p>
+        </div>
+        <div>
+          <p className="meta">Where the money comes from</p>
+          <p>{view.sourceOfFunds}</p>
+        </div>
+      </div>
+      <p>{view.payAnswer}</p>
+      <p className="question">When money moves</p>
+      <p>{view.timingAnswer}</p>
+      <details className="evidence">
+        <summary>Evidence</summary>
+        <p className="meta">{view.figureLabel}</p>
+        {view.safeToSpendMode === "card" ? (
+          <>
+            <p>
+              Checking today:{" "}
+              {view.safeBeforeCents === null ? "Not computed." : formatCents(view.safeBeforeCents)}.
+            </p>
+            <p>
+              {view.safeAfterCents === null
+                ? "After this card bill is included: not computed."
+                : view.safeAfterCents === view.safeBeforeCents
+                  ? "This card purchase does not reduce that figure today."
+                  : `After this card bill is included: ${formatCents(view.safeAfterCents)}.`}
+            </p>
+          </>
+        ) : (
+          <>
+            <p>
+              Before this purchase:{" "}
+              {view.safeBeforeCents === null ? "Not computed." : formatCents(view.safeBeforeCents)}.
+            </p>
+            <p>
+              After this purchase:{" "}
+              {view.safeAfterCents === null ? "Not computed." : formatCents(view.safeAfterCents)}.
+            </p>
+          </>
+        )}
+        <p className="meta">{view.safeNote}</p>
+        <p>{view.fundingNote}</p>
+        {view.details.map((line) => (
+          <p key={line}>{line}</p>
+        ))}
+        <p className="meta">Cash set aside over time. The lines are not the figure above.</p>
+        <ForecastTimeline points={view.timeline} />
+        {result.immediate.debitCashDeltaCents !== undefined ? (
+          <p>Checking change: {formatCents(result.immediate.debitCashDeltaCents)}.</p>
+        ) : null}
+        {result.immediate.cardAvailableCreditDeltaCents !== undefined ? (
           <p>
-            Checking safe to spend today:{" "}
-            {view.safeBeforeCents === null ? "Not computed." : formatCents(view.safeBeforeCents)}.
+            Available credit change: {formatCents(result.immediate.cardAvailableCreditDeltaCents)}.
           </p>
-          <p>
-            {view.safeAfterCents === null
-              ? "After this card bill is included: not computed."
-              : view.safeAfterCents === view.safeBeforeCents
-                ? "This card purchase does not reduce checking safe to spend today."
-                : `After this card bill is in the protected lane: ${formatCents(view.safeAfterCents)}.`}
-          </p>
-        </>
-      ) : (
-        <>
-          <p>
-            Before this purchase:{" "}
-            {view.safeBeforeCents === null ? "Not computed." : formatCents(view.safeBeforeCents)}.
-          </p>
-          <p>
-            After this purchase:{" "}
-            {view.safeAfterCents === null ? "Not computed." : formatCents(view.safeAfterCents)}.
-          </p>
-        </>
-      )}
-      <p className="meta">{view.safeNote}</p>
-      {view.details.map((line) => (
-        <p key={line}>{line}</p>
-      ))}
-      <p className="meta">Timeline impact. The lines are protected cash, not safe to spend.</p>
-      <ForecastTimeline points={view.timeline} />
-      {result.immediate.debitCashDeltaCents !== undefined ? (
-        <p>Checking cash change today: {formatCents(result.immediate.debitCashDeltaCents)}.</p>
-      ) : null}
-      {result.immediate.cardAvailableCreditDeltaCents !== undefined ? (
-        <p>
-          Available credit change: {formatCents(result.immediate.cardAvailableCreditDeltaCents)}.
-        </p>
-      ) : null}
-      <p>
-        Payment timing: {result.paymentTiming.timingConfidence}.
-        {result.paymentTiming.projectedPurchasePayableOn
-          ? ` Payable ${result.paymentTiming.projectedPurchasePayableOn}.`
-          : ""}
-      </p>
-      {result.existingObligations.length > 0 ? (
-        <>
-          <p className="meta">Existing payments</p>
+        ) : null}
+        {result.existingObligations.length > 0 ? (
+          <>
+            <p className="meta">Bills already on the calendar</p>
+            <ul className="list">
+              {result.existingObligations.map((item) => (
+                <li key={item.id}>
+                  {item.title} · {formatCents(item.amountCents)} · {item.dueDate}
+                </li>
+              ))}
+            </ul>
+          </>
+        ) : null}
+        {view.alternatives.length > 0 ? (
+          <>
+            <p className="meta">Other options</p>
+            <ul className="list">
+              {view.alternatives.map((line) => (
+                <li key={line}>{line}</li>
+              ))}
+            </ul>
+          </>
+        ) : null}
+        {view.reasons.length > 0 ? (
+          <>
+            <p className="meta">Notes</p>
+            <ul className="list">
+              {view.reasons.map((reason) => (
+                <li key={reason}>{reason}</li>
+              ))}
+            </ul>
+          </>
+        ) : null}
+        {view.assumptions.length > 0 ? (
           <ul className="list">
-            {result.existingObligations.map((item) => (
-              <li key={item.id}>
-                {item.title} · {formatCents(item.amountCents)} · {item.dueDate}
-              </li>
+            {view.assumptions.map((item) => (
+              <li key={item.id}>{item.label}</li>
             ))}
           </ul>
-        </>
-      ) : null}
-      <p>{view.fundingNote}</p>
-      {view.reasons.length > 0 ? (
-        <>
-          <p className="meta">Reasons</p>
-          <ul className="list">
-            {view.reasons.map((reason) => (
-              <li key={reason}>{reason}</li>
-            ))}
-          </ul>
-        </>
-      ) : null}
-      {view.assumptions.length > 0 ? (
-        <ul className="list">
-          {view.assumptions.map((item) => (
-            <li key={item.id}>{item.label}</li>
-          ))}
-        </ul>
-      ) : null}
+        ) : null}
+      </details>
       <a className="link" href={`${backend}/demo`} target="_blank" rel="noreferrer">
-        See full forecast
+        See the full picture
       </a>
     </section>
   );
