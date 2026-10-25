@@ -62,7 +62,8 @@ export default function RootLayout({ children }: { children: ReactNode }) {
         <footer className="border-t border-line px-4 py-6 text-sm text-muted sm:px-6">
           <p className="mx-auto max-w-[1280px]">
             Fictional demo for Cal Hacks. Liquidity does not move real money, place trades, or
-            approve loans. Sponsor integrations are not connected in this scaffold.
+            approve loans. Integrations: CREAO · Capital One Nessie · Alpaca · Claude — live when
+            configured, labeled fixtures otherwise.
           </p>
         </footer>
       </body>
