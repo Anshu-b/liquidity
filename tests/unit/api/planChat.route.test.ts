@@ -109,6 +109,26 @@ describe("POST /api/plan-chat", () => {
     expect(calls).toEqual([]);
   });
 
+  it("accepts the browser host when Next recorded the URL as localhost", async () => {
+    const response = await POST(
+      new Request("http://localhost:3000/api/plan-chat", {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          origin: "http://127.0.0.1:3000",
+          host: "127.0.0.1:3000",
+        },
+        body: JSON.stringify({ screen: "ishayu", question: "teach me Python" }),
+      }),
+    );
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toMatchObject({
+      status: "refused_scope",
+      answer: SCOPE_REFUSAL,
+    });
+    expect(calls).toEqual([]);
+  });
+
   it("refuses a sensitive question without calling Claude", async () => {
     vi.stubEnv("ANTHROPIC_API_KEY", "sk-ant-test");
     vi.stubEnv("LIQUIDITY_PROVIDER_MODE", "live");
