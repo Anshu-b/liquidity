@@ -5,6 +5,7 @@
  */
 import type { FundingAnalysis } from "@/lib/contracts/fundingAnalysis";
 import { formatCents } from "@/components/jeronimo/motion/format";
+import { plainSentence, plainTicker } from "@/components/jeronimo/state/plainCopy";
 import {
   allowsSuccessEmphasis,
   resolveCandidate,
@@ -97,8 +98,12 @@ export function describeTwist(previous: FundingAnalysis, next: FundingAnalysis):
   const afterSold = new Set(soldKeys(next));
   const dropped = [...beforeSold].filter((key) => !afterSold.has(key));
   const added = [...afterSold].filter((key) => !beforeSold.has(key));
-  if (dropped.length > 0) sentences.push(`No longer sold: ${dropped.join(", ")}.`);
-  if (added.length > 0) sentences.push(`Now sold: ${added.join(", ")}.`);
+  if (dropped.length > 0) {
+    sentences.push(`No longer sold: ${dropped.map((key) => plainTicker(key)).join(", ")}.`);
+  }
+  if (added.length > 0) {
+    sentences.push(`Now sold: ${added.map((key) => plainTicker(key)).join(", ")}.`);
+  }
 
   const previousLocks = new Map(previous.nodes.map((node) => [node.id, node]));
   for (const node of next.nodes) {
@@ -109,7 +114,7 @@ export function describeTwist(previous: FundingAnalysis, next: FundingAnalysis):
 
   if (blocked) {
     for (const candidate of next.candidates) {
-      for (const reason of candidate.rejectionReasons) sentences.push(reason.text);
+      for (const reason of candidate.rejectionReasons) sentences.push(plainSentence(reason.text));
     }
   }
 

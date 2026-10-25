@@ -20,7 +20,7 @@ import {
   placeDepartingFlows,
 } from "@/components/jeronimo/flow/layout";
 import type { FlowSelection, PlacedFlow, PlacedNode } from "@/components/jeronimo/flow/layout";
-import { formatCents, phaseLabel } from "@/components/jeronimo/motion/format";
+import { formatCents, formatScenarioDate, phaseLabel } from "@/components/jeronimo/motion/format";
 import { DURATION, motionSeconds } from "@/components/jeronimo/motion/tokens";
 import { diagramMessage, resolveCandidate } from "@/components/jeronimo/motion/truth";
 import { usePrefersReducedMotion } from "@/components/jeronimo/motion/usePrefersReducedMotion";
@@ -167,7 +167,7 @@ export function CapitalFlowDiagram({
             ? "needs-approval"
             : "none"
       }
-      className="overflow-hidden rounded-2xl border border-line bg-surface text-ink"
+      className="flex h-full min-h-0 flex-col overflow-hidden rounded-2xl border border-line bg-surface text-ink"
       onKeyDown={onKeyDown}
     >
       <div className="px-4 pt-4 sm:px-5">
@@ -243,6 +243,7 @@ export function CapitalFlowDiagram({
             layoutHeight={layout.height}
             selected={selected?.type === "node" && selected.id === placed.node.id}
             active={activeNodeIds.has(placed.node.id)}
+            dim={!placed.node.locked && !activeNodeIds.has(placed.node.id)}
             tabIndex={cursor === index ? 0 : -1}
             roving={index}
             instant={instant}
@@ -251,22 +252,15 @@ export function CapitalFlowDiagram({
         ))}
       </div>
       {layout.flows.length > 0 ? (
-        <div className="flex flex-wrap gap-2 px-4 pb-1 sm:px-5" data-testid="flow-labels">
-          {layout.flows.map((placed, index) => {
-            const roving = layout.nodes.length + index;
-            return (
-              <FlowButton
-                key={placed.key}
-                placed={placed}
-                name={flowAccessibleName(placed.flow, nodesById)}
-                selected={selected?.type === "flow" && selected.id === placed.key}
-                tabIndex={cursor === roving ? 0 : -1}
-                roving={roving}
-                onChoose={() => choose({ type: "flow", id: placed.key }, roving)}
-              />
-            );
-          })}
-        </div>
+        <FlowLedger
+          flows={layout.flows}
+          nodesById={nodesById}
+          statementDate={statementDue(analysis)}
+          selectedId={selected?.type === "flow" ? selected.id : null}
+          cursor={cursor}
+          nodeCount={layout.nodes.length}
+          onChoose={(flowId, roving) => choose({ type: "flow", id: flowId }, roving)}
+        />
       ) : null}
       {layout.excludedFlows.some((item) => item.reason === "locked") ? (
         <p className="px-4 text-sm text-muted sm:px-5" data-testid="excluded-flows">
@@ -279,12 +273,14 @@ export function CapitalFlowDiagram({
         </p>
       ) : null}
       {layout.excludedFlows.length === 0 ? <div className="h-2" /> : null}
-      <FlowInspector
-        selection={selected}
-        node={selectedNode}
-        placed={selectedFlow}
-        candidate={candidate}
-      />
+      <div className="mt-auto">
+        <FlowInspector
+          selection={selected}
+          node={selectedNode}
+          placed={selectedFlow}
+          candidate={candidate}
+        />
+      </div>
     </section>
   );
 }
@@ -295,6 +291,7 @@ function NodeButton({
   layoutHeight,
   selected,
   active,
+  dim,
   tabIndex,
   roving,
   instant,
@@ -305,6 +302,7 @@ function NodeButton({
   layoutHeight: number;
   selected: boolean;
   active: boolean;
+  dim: boolean;
   tabIndex: number;
   roving: number;
   instant: boolean;
@@ -330,7 +328,8 @@ function NodeButton({
         delay: motionSeconds(instant, roving * 0.025),
       }}
       style={nodeBox(placed, layoutWidth, layoutHeight)}
-      className={nodeClass(locked, active, selected)}
+      className={nodeClass(locked, active, selected, dim)}
+      data-dimmed={dim ? "true" : "false"}
     >
       <span className="flex items-center gap-1.5">
         {locked ? <LockIcon /> : null}
@@ -345,6 +344,7 @@ function NodeButton({
 
 function FlowButton({
   placed,
+  source,
   name,
   selected,
   tabIndex,
@@ -352,6 +352,7 @@ function FlowButton({
   onChoose,
 }: {
   placed: PlacedFlow;
+  source: string;
   name: string;
   selected: boolean;
   tabIndex: number;
@@ -373,7 +374,9 @@ function FlowButton({
         later ? "border-copper" : "border-forest"
       } ${selected ? "ring-2 ring-ink ring-offset-1 ring-offset-surface" : ""}`}
     >
-      <span className="block font-medium">{phaseLabel(placed.flow.phase, placed.flow.date)}</span>
+      <span className="block font-medium">
+        {source} · {phaseLabel(placed.flow.phase, placed.flow.date)}
+      </span>
       <span className="block font-mono tabular-nums">{formatCents(placed.flow.amountCents)}</span>
     </button>
   );
@@ -388,13 +391,89 @@ function nodeBox(placed: PlacedNode, layoutWidth: number, layoutHeight: number):
   };
 }
 
-function nodeClass(locked: boolean, active: boolean, selected: boolean): string {
+function nodeClass(locked: boolean, active: boolean, selected: boolean, dim: boolean): string {
   const base =
     "absolute z-10 flex flex-col justify-center overflow-hidden rounded-2xl border px-2 text-left";
   if (locked) {
     return `${base} border-dashed border-muted/60 bg-canvas text-muted ${selected ? "ring-2 ring-ink ring-offset-1 ring-offset-surface" : ""}`;
   }
+  if (dim) return `${base} border-line bg-canvas text-muted opacity-50`;
   if (selected) return `${base} border-ink bg-surface text-ink`;
   if (active) return `${base} border-forest/70 bg-surface text-ink`;
   return `${base} border-line bg-surface text-ink`;
+}
+
+function statementDue(analysis: FundingAnalysis): string | null {
+  const marker = analysis.timeline.markers.find(
+    (item) => item.kind === "statement" && item.amountCents === analysis.purchaseAmountCents,
+  );
+  return marker ? formatScenarioDate(marker.date) : null;
+}
+
+function FlowLedger({
+  flows,
+  nodesById,
+  statementDate,
+  selectedId,
+  cursor,
+  nodeCount,
+  onChoose,
+}: {
+  flows: PlacedFlow[];
+  nodesById: Map<string, FundingAnalysis["nodes"][number]>;
+  statementDate: string | null;
+  selectedId: string | null;
+  cursor: number;
+  nodeCount: number;
+  onChoose: (flowId: string, roving: number) => void;
+}) {
+  const later = flows.filter((placed) => placed.flow.phase === "later");
+  const checkout = flows.filter((placed) => placed.flow.phase !== "later");
+  const total = later.reduce((sum, placed) => sum + placed.flow.amountCents, 0);
+  return (
+    <div className="px-4 pb-1 sm:px-5" data-testid="flow-labels">
+      {later.length > 0 ? (
+        <div data-testid="later-funding">
+          <p className="text-sm text-ink">
+            Later funding totals{" "}
+            <span className="font-mono tabular-nums">{formatCents(total)}</span>
+          </p>
+          <p className="text-xs text-muted">
+            Published movements after checkout
+            {statementDate ? `. The card statement is due ${statementDate}` : ""}.
+          </p>
+          <div className="mt-2 flex flex-wrap gap-2">
+            {later.map((placed) => (
+              <FlowButton
+                key={placed.key}
+                placed={placed}
+                source={nodesById.get(placed.flow.fromNode)?.label ?? "Source"}
+                name={flowAccessibleName(placed.flow, nodesById)}
+                selected={selectedId === placed.key}
+                tabIndex={cursor === nodeCount + flows.indexOf(placed) ? 0 : -1}
+                roving={nodeCount + flows.indexOf(placed)}
+                onChoose={() => onChoose(placed.key, nodeCount + flows.indexOf(placed))}
+              />
+            ))}
+          </div>
+        </div>
+      ) : null}
+      {checkout.length > 0 ? (
+        <div className="mt-2 flex flex-wrap gap-2">
+          {checkout.map((placed) => (
+            <FlowButton
+              key={placed.key}
+              placed={placed}
+              source={nodesById.get(placed.flow.fromNode)?.label ?? "Source"}
+              name={flowAccessibleName(placed.flow, nodesById)}
+              selected={selectedId === placed.key}
+              tabIndex={cursor === nodeCount + flows.indexOf(placed) ? 0 : -1}
+              roving={nodeCount + flows.indexOf(placed)}
+              onChoose={() => onChoose(placed.key, nodeCount + flows.indexOf(placed))}
+            />
+          ))}
+        </div>
+      ) : null}
+    </div>
+  );
 }

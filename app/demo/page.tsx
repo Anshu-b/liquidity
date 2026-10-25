@@ -24,7 +24,7 @@ export const metadata: Metadata = {
  *
  * @param props.searchParams - `persona=jordan`, `persona=ishayu`, and `studio=jordan` open Capital Studio. `studio=custom` and `persona=judge` open the custom sandbox, and `situation` restores one. `present=1` starts Jeronimo's stage walk. `persona=alex` and `presenter=1` render Jeronimo.
  * @returns Jeronimo, Capital Studio, or the custom sandbox. There is no fourth route.
- * Side effects: none. Importing the fixtures parses them.
+ * Side effects: none.
  */
 export default async function DemoPage({
   searchParams,

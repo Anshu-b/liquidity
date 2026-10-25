@@ -41,7 +41,6 @@ test("reduced motion paints the bars immediately", async ({ page }) => {
 test("presentation mode advances with the right arrow", async ({ page }) => {
   await page.goto("/demo?present=1");
   const stage = page.getByTestId("jeronimo-stage");
-  await expect(page.getByTestId("presentation-toggle")).toHaveAttribute("aria-pressed", "true");
   await stage.press("ArrowRight");
   await expect(stage).toHaveAttribute("data-stage", "analyze");
 });
@@ -59,7 +58,6 @@ test("keyboard walks every stage and reset returns to the problem", async ({ pag
   });
   await page.goto("/demo?present=1");
   const stage = page.getByTestId("jeronimo-stage");
-  await expect(page.getByTestId("presentation-toggle")).toHaveAttribute("aria-pressed", "true");
   for (const id of STAGES.slice(1)) {
     await stage.press("ArrowRight");
     await expect(stage).toHaveAttribute("data-stage", id);
@@ -106,7 +104,7 @@ test("mounted stages do not overlap, clip, or scroll", async ({ page }) => {
         await expect(page.getByTestId("capital-flow")).toBeVisible();
         await expect(page.getByTestId("analysis-sequence")).toBeVisible();
       }
-      if (id === "explain") await expect(page.getByTestId("forecast-timeline")).toBeVisible();
+      if (id === "explain") await expect(page.getByTestId("explain-alternatives")).toBeVisible();
       await expect
         .poll(async () => page.evaluate(layoutIssues), {
           timeout: 2_000,
@@ -208,6 +206,30 @@ function layoutIssues() {
     scrollers: scrollers.slice(0, 8),
   };
 }
+
+test("reoptimize unlocks NVIDIA and shows a different cost", async ({ page }) => {
+  test.setTimeout(30_000);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/demo");
+  await page.getByTestId("find-plan").click();
+  await expect(page.getByTestId("modeled-cost")).toContainText("$59.15");
+  await expect(page.getByTestId("plan-change")).toHaveCount(0);
+  await expect(page.getByTestId("reveal-stage")).toContainText("Statement due");
+  await expect(page.getByTestId("reveal-stage")).toContainText("Nov 18");
+  await expect(page.getByTestId("reveal-stage")).not.toContainText("US_EQUITY:");
+  await expect(page.getByTestId("reveal-stage")).not.toContainText("never_sell");
+  await page.getByTestId("stage-reoptimize").click();
+  await expect(page.getByTestId("modeled-cost")).toContainText("$0.05", { timeout: 15_000 });
+  await expect(page.getByTestId("twist-transition")).toContainText("Now sold: NVIDIA");
+  await expect(page.getByTestId("twist-transition")).toContainText("$59.15");
+  await expect(page.getByTestId("twist-transition")).toContainText("$0.05");
+  await expect(page.getByTestId("plan-change")).toContainText("$59.15");
+  await expect(page.getByTestId("plan-change")).toContainText("$0.05");
+  await expect(page.getByTestId("plan-change")).toContainText("NVIDIA");
+  await expect(page.getByTestId("later-funding")).toContainText("Later funding totals");
+  await expect(page.getByTestId("why-not")).toBeVisible();
+  await expect(page.getByText("Checking then savings")).toBeHidden();
+});
 
 test("an infeasible analysis keeps the infeasible sentence", async ({ page }) => {
   await page.route("**/api/jeronimo/analyze", async (route) => {

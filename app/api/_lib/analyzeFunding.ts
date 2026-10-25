@@ -8,8 +8,9 @@
 import { z } from "zod";
 import { isoDateSchema } from "@/lib/contracts";
 import { jeronimoNvdaPolicy, jeronimoPersona, jeronimoPurchase } from "@/lib/demo/jeronimo/fixture";
-import { analyzeFunding, FinanceError, type FundingAnalysisReport } from "@/lib/finance";
-import type { ScenarioSnapshot } from "@/lib/finance";
+import { FinanceError } from "@/lib/finance/errors";
+import { analyzeFunding, type FundingAnalysisReport } from "@/lib/finance/fundingAnalysis";
+import type { ScenarioSnapshot } from "@/lib/finance/scenarioImpact";
 import { RouteFailure } from "@/app/api/_lib/http";
 
 const analyzeRequestSchema = z

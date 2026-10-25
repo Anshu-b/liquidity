@@ -19,8 +19,8 @@ describe("twist comparison", () => {
     expect(summary.emphasis).toBe("needs-approval");
     const body = summary.sentences.join(" ");
     expect(body).toContain("Cost fell from $59.15 to $0.05.");
-    expect(body).toContain("No longer sold: US_EQUITY:ORCH.");
-    expect(body).toContain("Now sold: US_EQUITY:NVDA.");
+    expect(body).toContain("No longer sold: ORCH.");
+    expect(body).toContain("Now sold: NVIDIA.");
     expect(body).toContain("NVDA is no longer locked.");
     expect(body).toContain("needs approval");
     expect(body.toLowerCase()).not.toContain("worse");
@@ -47,7 +47,7 @@ describe("twist comparison", () => {
     const body = text(cardThenSellFixture, debitFixture);
     expect(body).toContain("No feasible funding strategy under these constraints.");
     expect(body).toContain("The next cost was not published.");
-    expect(body).toContain("Savings cannot settle before 2026-10-26.");
+    expect(body).toContain("Savings cannot settle before Oct 26.");
     expect(body.toLowerCase()).not.toContain("cost fell");
     expect(body.toLowerCase()).not.toContain("funded");
   });

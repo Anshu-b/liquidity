@@ -1050,3 +1050,29 @@ arithmetic is in `lib/finance/README.md`. No contract type was added.
      `protectNvda`, `marketShock` (a decimal decline; `0.2` is the 20% lab haircut),
      `reserveFloorCents`, and `checkout`. It echoes the caller's `requestId`. `protectNvda: false`
      drops `never_sell`. The analysis object is the same view.
+
+135. **The Alex autopilot studio and its presenter are retired.** `/demo` stays Jeronimo.
+     `/demo?persona=jordan` and `/demo?studio=jordan` stay Capital Studio. `/demo?present=1` still
+     walks Jeronimo's stages with the arrow keys. `/demo?persona=alex` and `/demo?presenter=1`
+     render that same Jeronimo screen. They do not 404. The Jeronimo header no longer links to Alex
+     or a Presentation control. The Jordan link remains. The Alex and Jordan seeds, the $1,519 /
+     $3,709 and $170 identities, `/how-built`, the landing illustration, the extension, pairing, and
+     the CREAO recovery routes stay. The screen that painted Autopilot, the presenter rail, and the
+     fixture fallback for that shell is gone. Capital Studio still imports the scenario lab and the
+     portfolio-guardrail modules, so those files stay. The standalone studio route does not pass
+     them today.
+
+136. **Try your own situation is a third mode of `/demo`, not a fourth page.** `?studio=custom`
+     and `?persona=judge` mount the sandbox. The switch lists Jeronimo, Ishayu, and Your situation.
+     Ishayu opens Capital Studio at `?studio=jordan`. `compileSituation` in `lib/custom/compile.ts`
+     builds an `OptimizeInput` from the form, and `optimizeFunding` ranks it. No finance formula,
+     shared contract, or `CONTRACT_SCHEMA_VERSION` changed. A stock, ETF, or crypto holding becomes
+     one lot. Property becomes a property row plus a scenario-only HELOC when its loan-to-value is
+     above zero. A securities line is the unprotected stock and ETF value times the edited
+     loan-to-value. The engine's 25% collateral covenant and its crypto exclusion still apply.
+     `executionEnabled` stays false, so a feasible plan is proposed and is not executed. An
+     infeasible plan leaves `estimatedCostCents` null, states the shortfall in dollars, and does
+     not say funded, safe, or approved. `POST /api/custom/analyze` checks the body with Zod, rejects
+     more than 48,000 characters, and allows 40 requests per 10 seconds per address. It does not
+     send `Access-Control-Allow-Origin`. Presets only replace the inputs. The last situation is
+     stored in the query string and in localStorage.

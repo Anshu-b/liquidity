@@ -8,6 +8,24 @@ import {
 } from "@/components/jeronimo/flow/layout";
 import { cardThenSellFixture, debitFixture } from "@/tests/unit/jeronimo/fixtures";
 
+function segmentHitsRect(
+  start: { x: number; y: number },
+  end: { x: number; y: number },
+  left: number,
+  top: number,
+  right: number,
+  bottom: number,
+): boolean {
+  const steps = 12;
+  for (let step = 0; step <= steps; step += 1) {
+    const t = step / steps;
+    const x = start.x + (end.x - start.x) * t;
+    const y = start.y + (end.y - start.y) * t;
+    if (x > left && x < right && y > top && y < bottom) return true;
+  }
+  return false;
+}
+
 describe("capital flow layout", () => {
   it("scales stroke width with the published amount", () => {
     expect(flowStrokeWidth(0, 100)).toBe(FLOW_STROKE_MIN);
@@ -63,6 +81,31 @@ describe("capital flow layout", () => {
         (flow) => flow.flow.phase === "checkout" && flow.flow.fromNode === "jeronimo-drop",
       ),
     ).toBe(false);
+  });
+
+  it("keeps path segments out of unrelated node interiors", () => {
+    const layout = layoutCapitalFlow(cardThenSellFixture);
+    for (const flow of layout.flows) {
+      const points = [...flow.d.matchAll(/(-?\d+(?:\.\d+)?) (-?\d+(?:\.\d+)?)/g)].map((match) => ({
+        x: Number(match[1]),
+        y: Number(match[2]),
+      }));
+      for (let index = 0; index < points.length - 1; index += 1) {
+        const start = points[index]!;
+        const end = points[index + 1]!;
+        for (const node of layout.nodes) {
+          if (node.node.id === flow.flow.fromNode || node.node.id === flow.flow.toNode) continue;
+          const box = {
+            left: node.x - 84 + 8,
+            right: node.x + 84 - 8,
+            top: node.y - 32 + 8,
+            bottom: node.y + 32 - 8,
+          };
+          const hits = segmentHitsRect(start, end, box.left, box.top, box.right, box.bottom);
+          expect(hits, `${flow.flow.id} through ${node.node.label}`).toBe(false);
+        }
+      }
+    }
   });
 
   it("names a later path so it cannot be read as checkout", () => {

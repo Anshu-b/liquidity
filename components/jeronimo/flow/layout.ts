@@ -16,17 +16,16 @@ import { diagramTone, resolveCandidate } from "@/components/jeronimo/motion/trut
 
 /** SVG geometry. Width and node size are pixels in the viewBox, not cents. */
 export const DIAGRAM = {
-  width: 960,
+  width: 820,
   nodeW: 168,
   nodeH: 64,
-  top: 78,
-  gap: 88,
-  gutter: 64,
-  colX: { source: 116, checkout: 480, later: 844 },
+  top: 72,
+  gap: 84,
+  gutter: 28,
+  colX: { source: 96, checkout: 496, later: 692 },
   /**
    * Second source column, in viewBox pixels.
-   * The first four sources stay in the left lane. The rest use this lane
-   * so eight sources do not stack past the viewport.
+   * A gap wide enough for a path sits between this lane and its neighbors.
    */
   sourceLane: 300,
   /** Sources in the first lane before the next one starts. */
@@ -148,9 +147,9 @@ export function layoutCapitalFlow(
     else excludedFlows.push({ flow, reason });
   }
   const placedNodes = placeNodes(analysis.nodes, drawable);
-  const height = diagramHeight(placedNodes, drawable);
+  const height = diagramHeight(placedNodes);
   const maxAmount = drawable.reduce((max, flow) => Math.max(max, flow.amountCents), 0);
-  const flows = placeFlows(drawable, placedNodes, height, maxAmount);
+  const flows = placeFlows(drawable, placedNodes, maxAmount);
   return {
     width: DIAGRAM.width,
     height,
@@ -176,7 +175,7 @@ export function placeDepartingFlows(
   const nodesById = new Map(layout.nodes.map((placed) => [placed.node.id, placed.node]));
   const drawable = flows.filter((flow) => exclusionReason(flow, nodesById) === null);
   const maxAmount = drawable.reduce((max, flow) => Math.max(max, flow.amountCents), 0);
-  return placeFlows(drawable, layout.nodes, layout.height, maxAmount);
+  return placeFlows(drawable, layout.nodes, maxAmount);
 }
 
 /**
@@ -253,25 +252,14 @@ function kindRank(kind: string): number {
   return index === -1 ? KIND_RANK.length : index;
 }
 
-function diagramHeight(nodes: readonly PlacedNode[], flows: readonly FundingFlow[]): number {
+function diagramHeight(nodes: readonly PlacedNode[]): number {
   const lowest = nodes.reduce((max, node) => Math.max(max, node.y), DIAGRAM.top as number);
-  const longLater = flows.filter(
-    (flow) => flow.phase === "later" && crossesColumns(flow, nodes),
-  ).length;
-  return lowest + DIAGRAM.nodeH / 2 + DIAGRAM.gutter + Math.max(0, longLater - 1) * 14 + 28;
-}
-
-function crossesColumns(flow: FundingFlow, nodes: readonly PlacedNode[]): boolean {
-  const from = nodes.find((node) => node.node.id === flow.fromNode);
-  const to = nodes.find((node) => node.node.id === flow.toNode);
-  if (!from || !to) return false;
-  return from.column !== to.column;
+  return lowest + DIAGRAM.nodeH / 2 + DIAGRAM.gutter;
 }
 
 function placeFlows(
   flows: readonly FundingFlow[],
   nodes: readonly PlacedNode[],
-  height: number,
   maxAmount: number,
 ): PlacedFlow[] {
   const byId = new Map(nodes.map((node) => [node.node.id, node]));
@@ -288,7 +276,7 @@ function placeFlows(
     const key = duplicate === 0 ? base : `${base}:${duplicate}`;
     const gutter = flow.phase === "later" && from.column !== to.column;
     const ordinal = gutter ? gutterOrdinal++ : 0;
-    const geometry = curve(from, to, flow.phase, height, ordinal);
+    const geometry = curve(from, to, nodes, ordinal);
     placed.push({
       key,
       flow,
@@ -305,71 +293,114 @@ function placeFlows(
 function curve(
   from: PlacedNode,
   to: PlacedNode,
-  phase: FundingFlow["phase"],
-  height: number,
+  nodes: readonly PlacedNode[],
   gutterOrdinal: number,
 ): { d: string; midX: number; midY: number } {
-  const sameColumn = from.column === to.column;
-  let x1: number;
-  let y1: number;
-  let x2: number;
-  let y2: number;
-  let c1x: number;
-  let c1y: number;
-  let c2x: number;
-  let c2y: number;
-  if (phase === "later" && !sameColumn) {
-    const gutterY = height - 32 - gutterOrdinal * 14;
-    x1 = from.x;
-    y1 = from.y + DIAGRAM.nodeH / 2 + 8;
-    x2 = to.x;
-    y2 = to.y + DIAGRAM.nodeH / 2 + 8;
-    c1x = x1;
-    c1y = gutterY;
-    c2x = x2;
-    c2y = gutterY;
-  } else if (sameColumn) {
-    const arcX = from.x + DIAGRAM.nodeW / 2 + 36;
-    x1 = from.x + DIAGRAM.nodeW / 2 + 8;
-    y1 = from.y;
-    x2 = to.x + DIAGRAM.nodeW / 2 + 8;
-    y2 = to.y;
-    c1x = arcX;
-    c1y = y1;
-    c2x = arcX;
-    c2y = y2;
-  } else {
-    const direction = Math.sign(to.x - from.x) || 1;
-    x1 = from.x + direction * (DIAGRAM.nodeW / 2 + 8);
-    y1 = from.y - 8;
-    x2 = to.x - direction * (DIAGRAM.nodeW / 2 + 8);
-    y2 = to.y - 8;
-    c1x = x1 + (x2 - x1) * 0.5;
-    c1y = y1 - 16;
-    c2x = c1x;
-    c2y = y2 - 16;
-  }
-  const mid = cubicPoint(x1, y1, c1x, c1y, c2x, c2y, x2, y2, 0.5);
-  const d = `M ${n(x1)} ${n(y1)} C ${n(c1x)} ${n(c1y)}, ${n(c2x)} ${n(c2y)}, ${n(x2)} ${n(y2)}`;
+  const points = routeAround(from, to, nodes, gutterOrdinal);
+  const mid = points[Math.floor(points.length / 2)] ?? points[0]!;
+  const [first, ...rest] = points;
+  const d = `M ${n(first!.x)} ${n(first!.y)}${rest.map((point) => ` L ${n(point.x)} ${n(point.y)}`).join("")}`;
   return { d, midX: mid.x, midY: mid.y };
 }
 
-function cubicPoint(
-  x0: number,
-  y0: number,
-  x1: number,
-  y1: number,
-  x2: number,
-  y2: number,
-  x3: number,
-  y3: number,
-  t: number,
+const COLUMN_X = [
+  DIAGRAM.colX.source,
+  DIAGRAM.sourceLane,
+  DIAGRAM.colX.checkout,
+  DIAGRAM.colX.later,
+] as const;
+
+function routeAround(
+  from: PlacedNode,
+  to: PlacedNode,
+  nodes: readonly PlacedNode[],
+  ordinal: number,
+): { x: number; y: number }[] {
+  const nudge = ((ordinal % 3) - 1) * 4;
+  const fromIdx = nearestColumn(from.x);
+  const toIdx = nearestColumn(to.x);
+  const direction = Math.sign(toIdx - fromIdx) || 1;
+  const start = edgePoint(from, direction > 0 ? "right" : "left", nudge);
+  const end = edgePoint(to, direction > 0 ? "left" : "right", nudge);
+  const points = [start];
+  if (fromIdx === toIdx) {
+    const channel = outsideChannel(fromIdx) + nudge / 2;
+    points.push({ x: channel, y: start.y }, { x: channel, y: end.y }, end);
+    return dedupePoints(points);
+  }
+  let index = fromIdx;
+  let y = start.y;
+  while (index !== toIdx) {
+    const next = index + direction;
+    const channel =
+      channelBetween(Math.min(index, next), Math.max(index, next)) + ((ordinal % 3) - 1) * 3;
+    points.push({ x: channel, y });
+    const nextY = next === toIdx ? end.y : gapY(nodes, COLUMN_X[next]!, end.y) + nudge;
+    points.push({ x: channel, y: nextY });
+    y = nextY;
+    index = next;
+  }
+  points.push(end);
+  return dedupePoints(points);
+}
+
+function nearestColumn(x: number): number {
+  let best = 0;
+  let distance = Math.abs(x - COLUMN_X[0]!);
+  for (let index = 1; index < COLUMN_X.length; index += 1) {
+    const next = Math.abs(x - COLUMN_X[index]!);
+    if (next < distance) {
+      best = index;
+      distance = next;
+    }
+  }
+  return best;
+}
+
+function channelBetween(left: number, right: number): number {
+  return (COLUMN_X[left]! + DIAGRAM.nodeW / 2 + COLUMN_X[right]! - DIAGRAM.nodeW / 2) / 2;
+}
+
+function outsideChannel(index: number): number {
+  if (index < COLUMN_X.length - 1) return channelBetween(index, index + 1);
+  return channelBetween(index - 1, index);
+}
+
+function edgePoint(
+  node: PlacedNode,
+  side: "left" | "right",
+  yOffset: number,
 ): { x: number; y: number } {
-  const u = 1 - t;
-  return {
-    x: u * u * u * x0 + 3 * u * u * t * x1 + 3 * u * t * t * x2 + t * t * t * x3,
-    y: u * u * u * y0 + 3 * u * u * t * y1 + 3 * u * t * t * y2 + t * t * t * y3,
-  };
+  const limit = DIAGRAM.nodeH / 2 - 14;
+  const y = Math.min(node.y + limit, Math.max(node.y - limit, node.y + yOffset));
+  const x = side === "right" ? node.x + DIAGRAM.nodeW / 2 : node.x - DIAGRAM.nodeW / 2;
+  return { x, y };
+}
+
+function gapY(nodes: readonly PlacedNode[], columnX: number, prefer: number): number {
+  const rows = nodes
+    .filter((node) => Math.abs(node.x - columnX) < 24)
+    .sort((left, right) => left.y - right.y);
+  if (rows.length === 0) return prefer;
+  const blocked = rows.some((node) => Math.abs(node.y - prefer) < DIAGRAM.nodeH / 2 + 6);
+  if (!blocked) return prefer;
+  const gaps = [rows[0]!.y - DIAGRAM.nodeH / 2 - 14];
+  for (let index = 0; index < rows.length - 1; index += 1) {
+    gaps.push((rows[index]!.y + rows[index + 1]!.y) / 2);
+  }
+  gaps.push(rows[rows.length - 1]!.y + DIAGRAM.nodeH / 2 + 14);
+  gaps.sort((left, right) => Math.abs(left - prefer) - Math.abs(right - prefer));
+  return Math.max(16, gaps[0] ?? prefer);
+}
+
+function dedupePoints(points: { x: number; y: number }[]): { x: number; y: number }[] {
+  const out: { x: number; y: number }[] = [];
+  for (const point of points) {
+    const previous = out[out.length - 1];
+    if (previous && previous.x === point.x && previous.y === point.y) continue;
+    out.push(point);
+  }
+  return out;
 }
 
 function n(value: number): number {

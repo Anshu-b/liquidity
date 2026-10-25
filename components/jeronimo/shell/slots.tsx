@@ -43,7 +43,7 @@ export function CapitalFlowSlot({ analysis, onSelect }: EngineVisualizationProps
     );
   }
   return (
-    <div data-testid="capital-flow-slot" data-ready="true">
+    <div data-testid="capital-flow-slot" data-ready="true" className="h-full min-h-0">
       <CapitalFlowDiagram
         analysis={analysis}
         onSelect={(selection) => {

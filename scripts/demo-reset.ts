@@ -28,7 +28,7 @@ async function main(): Promise<void> {
     return;
   }
   console.log(body.detail ?? "Demo reset.");
-  console.log("Reload http://127.0.0.1:3000/demo?presenter=1");
+  console.log(`Reload ${base}/demo`);
 }
 
 void main();
