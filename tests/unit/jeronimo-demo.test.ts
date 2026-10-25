@@ -1,0 +1,127 @@
+/**
+ * Jeronimo stage rules, stale responses, and the infeasible sentence.
+ * Amounts are integer cents. The sample bodies are not engine results.
+ */
+import { describe, expect, it } from "vitest";
+import { fundingAnalysisSchema } from "@/lib/contracts/fundingAnalysis";
+import { JERONIMO_PURCHASE_CENTS, jeronimoPersona } from "@/lib/demo/jeronimo/fixture";
+import {
+  applyAnalysisResult,
+  checkingSharePercent,
+  diffRecommendations,
+  entranceMs,
+  nextStage,
+  parseRecommendation,
+  previousStage,
+  problemHeadline,
+  resetTwist,
+  shouldAnimateAsFeasible,
+  statusLabel,
+} from "@/components/jeronimo/state/model";
+import { feasibleAnalysis, infeasibleAnalysis } from "@/tests/support/fundingAnalysisSample";
+
+describe("Jeronimo stage flow", () => {
+  it("walks problem through explain and stops at the ends", () => {
+    expect(nextStage("problem")).toBe("analyze");
+    expect(nextStage("explain")).toBe("explain");
+    expect(previousStage("analyze")).toBe("problem");
+    expect(previousStage("problem")).toBe("problem");
+  });
+
+  it("resets the twist to the fixture defaults", () => {
+    const twist = resetTwist();
+    expect(twist.purchaseAmountCents).toBe(JERONIMO_PURCHASE_CENTS);
+    expect(twist.protectNvda).toBe(true);
+    expect(twist.marketShock).toBe(0);
+    expect(twist.paycheckDate).toBe(jeronimoPersona.inflows[0]?.expectedOn);
+    expect(twist.reserveFloorCents).toBe(jeronimoPersona.policy.checkingFloorCents);
+  });
+
+  it("states the problem in the required sentence", () => {
+    expect(problemHeadline(1_850_000, 240_000)).toBe(
+      "Jeronimo has $18,500 invested. So why can't he comfortably pay for a $2,400 party?",
+    );
+    expect(checkingSharePercent(45_000, 1_850_000)).toBe(2.4);
+  });
+
+  it("skips the entrance when motion is reduced", () => {
+    expect(entranceMs(true)).toBe(0);
+    expect(entranceMs(false)).toBe(700);
+  });
+});
+
+describe("Jeronimo analysis application", () => {
+  it("accepts the sample bodies", () => {
+    expect(fundingAnalysisSchema.safeParse(feasibleAnalysis()).success).toBe(true);
+    expect(fundingAnalysisSchema.safeParse(infeasibleAnalysis()).success).toBe(true);
+  });
+
+  it("drops a stale or aborted body and applies an infeasible one", () => {
+    const infeasible = { requestId: "req-1", analysis: infeasibleAnalysis() };
+    expect(
+      applyAnalysisResult({
+        aborted: false,
+        callRequestId: "req-1",
+        latestRequestId: "req-2",
+        body: infeasible,
+      }),
+    ).toEqual({ status: "dropped", reason: "stale" });
+    expect(
+      applyAnalysisResult({
+        aborted: true,
+        callRequestId: "req-1",
+        latestRequestId: "req-1",
+        body: infeasible,
+      }).status,
+    ).toBe("dropped");
+    expect(
+      applyAnalysisResult({
+        aborted: false,
+        callRequestId: "req-1",
+        latestRequestId: "req-1",
+        body: { requestId: "req-1" },
+      }),
+    ).toEqual({ status: "dropped", reason: "unreadable" });
+
+    const applied = applyAnalysisResult({
+      aborted: false,
+      callRequestId: "req-1",
+      latestRequestId: "req-1",
+      body: infeasible,
+    });
+    expect(applied.status).toBe("applied");
+    if (applied.status !== "applied") return;
+    expect(applied.view.infeasible).toBe(true);
+    expect(statusLabel(applied.view)).toBe(
+      "No feasible funding strategy found under your current constraints.",
+    );
+    expect(statusLabel(applied.view)).not.toMatch(/\bfunded\b/i);
+    expect(shouldAnimateAsFeasible(applied.view)).toBe(false);
+    expect(applied.view.candidates.every((row) => !row.recommended)).toBe(true);
+  });
+
+  it("applies a body that omits requestId when the call is still current", () => {
+    const applied = parseRecommendation(feasibleAnalysis(), "req-9");
+    expect(applied?.planStatus).toBe("feasible");
+    expect(applied?.checkoutMethod).toBe("Credit card");
+    expect(applied?.checkoutDetail).toMatch(/Checking does not/);
+    expect(applied?.fundingWhen).toBe("2026-11-18");
+    expect(shouldAnimateAsFeasible(applied!)).toBe(true);
+  });
+
+  it("marks a new recommendation as a strong change and a cost-only edit as subtle", () => {
+    const first = parseRecommendation(feasibleAnalysis("Card, then savings"), "req-1");
+    const next = parseRecommendation(infeasibleAnalysis(), "req-2");
+    expect(first && next).toBeTruthy();
+    if (!first || !next) return;
+    const strong = diffRecommendations(first, next);
+    expect(strong.emphasis).toBe("strong");
+    expect(strong.lines.some((line) => line.label === "Recommendation")).toBe(true);
+
+    const same = parseRecommendation(feasibleAnalysis("Card, then savings"), "req-3");
+    if (!same) return;
+    same.costCents = 800;
+    const subtle = diffRecommendations(first, same);
+    expect(subtle.emphasis).toBe("subtle");
+  });
+});

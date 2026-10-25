@@ -12,8 +12,10 @@ Next.js App Router shell. The only pages are `/`, `/demo`, and `/how-built`.
 
 ## Public interface
 
-The three URLs above. There is no other route. Pages are server components. They import
-`components/ui` and, on `/demo`, `@/lib/demo`. They do not fetch.
+The three URLs above. On the public demo they are <https://liquidity-app.biz/>,
+<https://liquidity-app.biz/demo>, and <https://liquidity-app.biz/how-built>. `www` redirects to that
+apex. There is no other route. Pages are server components. They import `components/ui` and, on
+`/demo`, `@/lib/demo`. They do not fetch.
 
 ## Must not import
 

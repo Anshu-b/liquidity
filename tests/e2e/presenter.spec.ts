@@ -78,6 +78,6 @@ test("demo reset returns a seeded Alex session", async ({ page, request }) => {
   expect(reset.ok()).toBeTruthy();
   const body = (await reset.json()) as { applied?: boolean };
   expect(body.applied).toBe(true);
-  await page.goto("/demo");
+  await page.goto("/demo?persona=alex");
   await expect(page.getByTestId("funding-total")).toHaveText("$1,519.00", { timeout: 60_000 });
 });

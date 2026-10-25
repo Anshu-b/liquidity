@@ -907,19 +907,50 @@ arithmetic is in `lib/finance/README.md`. No contract type was added.
      goal, three funded strategies, and the composition diagram. Rankings, lots, borrowing,
      property, and provenance open on top of that screen.
 
-123. **Protect this investment is a main-screen lock, one symbol at a time.** The buttons call the
-     same `POST /api/capital-studio` body as decision 122. The policy is not stored. If the symbol
-     is in the mix on screen, the pin clears and the diagram follows the new recommendation. Locking
-     SCN-B does that: the engine's new recommendation is $910.71 and SCN-B is no longer a source. If
-     the symbol is not in the mix on screen, the pin stays. Locking SCN-A from the default or the
-     stock-lot alternative leaves that picture and the $170 recommendation in place, and the screen
-     says so. Reset clears the lock.
+123. **The extension calls `https://liquidity-app.biz` and keeps the Vercel origin as a fallback.**
+     `extension/manifest.json` allows `https://liquidity-app.biz/*` and
+     `https://www.liquidity-app.biz/*`, and still allows `https://liquidity-ten-eosin.vercel.app/*`,
+     `http://127.0.0.1:3000/*`, and `http://localhost:3000/*`. `www` redirects to the apex, so both
+     hosts are permitted. Calls use the apex. A production choice probes that origin and, if it does
+     not answer, calls the Vercel origin. A network failure on a production request retries the
+     Vercel origin once. An HTTP error does not, because the host answered. Localhost never falls
+     back. The popup says when the earlier address is in use. No secret is added. The root README,
+     `docs/DEPLOY.md`, and `components/demo/README.md` name `https://liquidity-app.biz` as the
+     public demo, including `/demo`. `www` redirects there. Those docs keep the Vercel host as the
+     fallback address. This change does not edit `app/api` or `lib/finance`, and it does not deploy.
 
-124. **The 25% control names the reranked mix and the borrowing room.** The button text stays
+124. **Jeronimo is the default `/demo` screen, and a plan headline follows status.** `?persona=alex`
+     and `?presenter=1` keep Alex's studio. `?persona=jordan` and `?studio=jordan` both mount the
+     merged Capital Studio through `app/demo/CapitalStudioMount.tsx`. `?present=1` starts Jeronimo
+     presentation mode and walks stages with the arrow keys. It does not hard-code an engine result.
+     `autopilotHeading` prefers the first `explanationFacts` entry when that sentence is already an
+     engine headline. Otherwise it derives the sentence from `plan.status`. An infeasible plan uses
+     "No feasible funding strategy found under your current constraints." The word funded is
+     reserved for an executed plan. Distinct cash candidates keep distinct titles. A null modeled
+     cost reads "Not computed". The safe-to-spend badge appears only when that amount is null. The
+     forecast eyebrow uses the model caption. The UI does not import `lib/finance`.
+
+125. **Capital Studio keeps the site footer and the funding lines off the title.** The root
+     disclaimer sits at the top of `/demo?studio=jordan` because the studio is `position: fixed` and
+     the page footer then has no content above it. The studio hides that footer while it is mounted
+     and paints an opaque canvas, so the integration names are not on the main view. A one-line
+     fictional-demo note stays in the studio footer. The home-equity chip carries the HELOC
+     disclosure, and spendable cash is its own chip. The proposal sentence sits on the goal. Each
+     funding line is one path measured from the source card's right edge to the goal card's left
+     edge. Stroke width is linear in the slice's share of the goal, from 2 to 8 CSS pixels. The draw
+     uses the path length, and the finished stroke is continuous.
+
+126. **Protect this investment is a main-screen lock, one symbol at a time.** The buttons call
+     `POST /api/capital-studio` with that symbol. The policy is not stored. If the symbol is in the
+     mix on screen, the pin clears and the diagram follows the new recommendation. Locking SCN-B
+     does that: the new recommendation is $910.71 and SCN-B is no longer a source. If the symbol is
+     not in the mix on screen, the pin stays. Locking SCN-A leaves that picture and the $170
+     recommendation in place, and the screen says so. Reset clears the lock.
+
+127. **The 25% control names the reranked mix and the borrowing room.** The button text stays
      `Simulate 25% market drop` and `Clear 25% drop`. Turning it on sends `marketShockPct: -25` and
      clears the strategy pin, so the diagram follows the new recommendation. The sentence beside the
      button formats that recommendation's `estimatedCostCents` and `capacityBeforeCents` →
-     `capacityAfterCents`. A 25% drop on Jordan reranks to the $0.00 stock-lot mix and moves
-     borrowing room from $60,000 to $54,375. A funded borrowing mix stays funded and is marked
-     riskier. `prefers-reduced-motion` snaps the diagram. Focus rings stay on the controls, and the
-     type size stays at body size or larger.
+     `capacityAfterCents`. On Jordan that is the $0.00 stock-lot mix, and borrowing room moves from
+     $60,000 to $54,375. A funded borrowing mix stays funded and is marked riskier. The recommended
+     card does not say the mix is unchanged when the ranking itself moved.

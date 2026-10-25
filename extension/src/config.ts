@@ -3,8 +3,21 @@
  * local Next server. Neither value is a secret.
  */
 
-/** Public demo the extension calls unless the person chooses this computer. */
-export const PRODUCTION_BACKEND = "https://liquidity-ten-eosin.vercel.app";
+/**
+ * Public demo the extension calls unless the person chooses this computer.
+ * The apex answers HTTPS 200. `www` redirects to this host and is allowlisted
+ * in the manifest. Calls use this origin, not `www`.
+ */
+export const PRODUCTION_BACKEND = "https://liquidity-app.biz";
+
+/**
+ * Previous public demo. Used only when `PRODUCTION_BACKEND` does not answer.
+ */
+export const PRODUCTION_FALLBACK = "https://liquidity-ten-eosin.vercel.app";
+
+/** Sentence shown when production calls are using `PRODUCTION_FALLBACK`. */
+export const PRODUCTION_FALLBACK_NOTE =
+  "liquidity-app.biz did not answer, so this preview is using the earlier demo address.";
 
 /** Local Next server. The manifest allows this port only. */
 export const LOCAL_BACKEND = "http://127.0.0.1:3000";

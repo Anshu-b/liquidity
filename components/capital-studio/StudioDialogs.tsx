@@ -4,37 +4,7 @@
  */
 "use client";
 
-import { useEffect, useRef, type KeyboardEvent, type ReactNode } from "react";
-
-const CLOSE_CLASS =
-  "inline-flex items-center justify-center rounded-xl border border-line bg-surface px-4 py-2 text-sm font-medium text-ink hover:bg-mint focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-forest";
-
-const FOCUSABLE =
-  'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
-
-function onDialogKeyDown(event: KeyboardEvent<HTMLDivElement>, onClose: () => void) {
-  if (event.key === "Escape") {
-    event.preventDefault();
-    onClose();
-    return;
-  }
-  if (event.key !== "Tab") return;
-  const root = event.currentTarget;
-  const items = [...root.querySelectorAll<HTMLElement>(FOCUSABLE)].filter(
-    (node) => !node.hasAttribute("disabled"),
-  );
-  const first = items[0];
-  const last = items[items.length - 1];
-  if (!first || !last) return;
-  const active = document.activeElement;
-  if (event.shiftKey && (active === first || !root.contains(active))) {
-    event.preventDefault();
-    last.focus();
-  } else if (!event.shiftKey && active === last) {
-    event.preventDefault();
-    first.focus();
-  }
-}
+import { useEffect, useRef, type ReactNode } from "react";
 import { usd } from "@/components/capital-studio/money";
 import type { StudioSource, StudioStrategy, StudioView } from "@/lib/demo/capitalStudio/types";
 
@@ -70,7 +40,9 @@ export function SourceDialog({
         aria-modal="true"
         aria-labelledby="source-title"
         className="w-full max-w-lg rounded-3xl border border-line bg-surface p-5 text-ink"
-        onKeyDown={(event) => onDialogKeyDown(event, onClose)}
+        onKeyDown={(event) => {
+          if (event.key === "Escape") onClose();
+        }}
       >
         <p className="text-sm font-medium uppercase tracking-wide text-muted">
           Proposed, not executed
@@ -97,7 +69,12 @@ export function SourceDialog({
           ))}
         </ul>
         <div className="mt-5 flex justify-end">
-          <button ref={closeRef} type="button" className={CLOSE_CLASS} onClick={onClose}>
+          <button
+            ref={closeRef}
+            type="button"
+            className="inline-flex items-center justify-center rounded-xl border border-line bg-surface px-4 py-2 text-sm font-medium text-ink hover:bg-mint"
+            onClick={onClose}
+          >
             Close
           </button>
         </div>
@@ -136,13 +113,20 @@ export function DetailsDialog({
         aria-modal="true"
         aria-labelledby="details-title"
         className="h-full w-full max-w-xl overflow-y-auto border-l border-line bg-surface p-6 text-ink"
-        onKeyDown={(event) => onDialogKeyDown(event, onClose)}
+        onKeyDown={(event) => {
+          if (event.key === "Escape") onClose();
+        }}
       >
         <div className="flex items-start justify-between gap-3">
           <h2 id="details-title" className="font-serif text-2xl font-semibold">
             How this was priced
           </h2>
-          <button ref={closeRef} type="button" className={CLOSE_CLASS} onClick={onClose}>
+          <button
+            ref={closeRef}
+            type="button"
+            className="inline-flex items-center justify-center rounded-xl border border-line bg-surface px-4 py-2 text-sm font-medium text-ink hover:bg-mint"
+            onClick={onClose}
+          >
             Close
           </button>
         </div>
