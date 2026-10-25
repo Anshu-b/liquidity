@@ -48,9 +48,9 @@ async function expectRecommendedTitleMatchesLegs(page: Page): Promise<void> {
       .locator("[role='radio'][aria-checked='true'] [data-testid='strategy-title']")
       .innerText()
   ).trim();
-  const labels = (await page.getByTestId("source-label").allInnerTexts()).map((label) =>
-    label.trim(),
-  );
+  const labels = (
+    await page.locator("[data-flowing='true'] [data-testid='source-label']").allInnerTexts()
+  ).map((label) => label.trim());
   expect(labels.length).toBeGreaterThan(0);
   if (labels.length === 1) expect(title).toBe(labels[0]);
   else for (const label of labels) expect(title).toContain(label);
@@ -72,16 +72,34 @@ test("strategy selection morphs the funding diagram", async ({ page }) => {
   await expectNoRawCodes(page);
   await expectRecommendedTitleMatchesLegs(page);
   await expect(page.getByTestId("source-context")).toHaveText("Borrowed at 9.5% · room $60,000");
+  const saleCard = page.locator("[data-spec='cash-and-tax-lot-sale']");
+  await expect(saleCard).toContainText("$2,112.00");
+  await expect(saleCard.getByTestId("strategy-explanation")).toContainText(
+    "Short-term capital gains tax on selling $40,000 of Tech stock, lot B (stock).",
+  );
+  const blendCard = page.locator("[data-spec='hybrid-cash-sale-line']");
+  await expect(blendCard).toContainText("$1,992.99");
+  await expect(blendCard.getByTestId("strategy-explanation")).toContainText(
+    "Borrows $20,000 and sells $20,000 of Tech stock, lot B (stock). Interest $936.99. Tax $1,056.00.",
+  );
+  await expect(page.getByTestId("approval-note")).toContainText("needs approval");
 
-  await page.locator("[data-spec='cash-and-tax-lot-sale']").click();
+  await saleCard.click();
   await expect(page.getByTestId("funding-diagram")).toContainText("$40,000");
   await expect(page.getByTestId("funding-diagram")).not.toContainText("$40,000.00");
-  await expect(page.getByTestId("funding-diagram")).not.toContainText("Bitcoin");
-  await expect(
-    page.locator("[data-spec='cash-and-tax-lot-sale'] [data-testid='strategy-title']"),
-  ).toHaveText("Tech stock, lot B (stock)");
+  await expect(page.locator("[data-flowing='true']")).toContainText("Tech stock, lot B (stock)");
+  await expect(page.locator("[data-source='jordan-sbloc'][data-flowing='true']")).toHaveCount(0);
+  await expect(page.locator("[data-source='jordan-lot-btc']")).toContainText("not used");
+  await expect(saleCard.locator("[data-testid='strategy-title']")).toHaveText(
+    "Tech stock, lot B (stock)",
+  );
+  await expect(saleCard).toHaveAttribute("aria-checked", "true");
+  await hideDevIndicator(page);
+  await page.screenshot({
+    path: "/opt/cursor/artifacts/screenshots/ishayu-tuition-alternative.png",
+  });
 
-  await page.getByTestId("source-node").first().click();
+  await page.locator("[data-testid='source-node'][data-flowing='true']").click();
   await expect(page.getByRole("dialog")).toContainText("Proposed, not executed");
   await page.keyboard.press("Escape");
   await expect(page.getByRole("dialog")).toHaveCount(0);
@@ -90,6 +108,26 @@ test("strategy selection morphs the funding diagram", async ({ page }) => {
   await expect(page.locator("[data-spec='existing-line']")).toHaveAttribute("aria-checked", "true");
   await expect(page.getByTestId("funding-diagram")).toContainText("Securities line");
   await expectRecommendedTitleMatchesLegs(page);
+
+  await page.getByTestId("constraint-no-borrow").click();
+  await expect(page.getByTestId("constraint-no-borrow")).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator("[data-spec='cash-and-tax-lot-sale']")).toHaveAttribute(
+    "aria-checked",
+    "true",
+  );
+  await expect(page.locator("[data-spec='cash-and-tax-lot-sale']")).toContainText("$2,112.00");
+  await expect(page.locator("[data-spec='existing-line']")).toHaveCount(0);
+  await expect(page.locator("[data-source='jordan-sbloc'][data-flowing='true']")).toHaveCount(0);
+  await expect(page.locator("[data-source='jordan-sbloc']")).toContainText("borrowing is off");
+  await expect(page.locator("[data-flowing='true']")).toContainText("Tech stock, lot B (stock)");
+  await expect(page.getByTestId("studio-narrative")).toContainText("Borrowing is off");
+  await expect(page.getByTestId("studio-narrative")).toContainText("$2,112.00");
+  await expect(page.getByTestId("approval-note")).toContainText("needs approval");
+  await expectNoRawCodes(page);
+  await hideDevIndicator(page);
+  await page.screenshot({
+    path: "/opt/cursor/artifacts/screenshots/ishayu-tuition-no-borrow.png",
+  });
 });
 
 const STUDIO_VIEWPORTS = [
@@ -245,10 +283,8 @@ test("header text stays apart and each flow meets its card and the goal", async 
 
     await page.getByTestId("stress-toggle").click();
     await expect(page.getByTestId("stress-toggle")).toHaveText("Clear 25% drop");
-    await expect(page.locator("[data-snapshot='jordan-brokerage']")).toContainText(
-      "after 25% drop",
-    );
-    await expect(page.locator("[data-snapshot='jordan-crypto']")).toContainText("after 25% drop");
+    await expect(page.locator("[data-snapshot='jordan-brokerage']")).toContainText("was $145,000");
+    await expect(page.locator("[data-snapshot='jordan-crypto']")).toContainText("was $18,000");
     await expect(page.locator("[data-snapshot='jordan-sbloc']")).toContainText("$54,375 available");
     const stressed = await studioLayout(page);
     expect(stressed.overlaps, `stressed ${JSON.stringify(viewport)}`).toEqual([]);
@@ -262,9 +298,8 @@ test("header text stays apart and each flow meets its card and the goal", async 
     await expect(page.locator("[data-snapshot='jordan-brokerage']")).toContainText("two purchases");
     await expect(page.locator("[data-snapshot='jordan-crypto']")).toContainText("sample prices");
     await expect(page.locator("[data-snapshot='jordan-sbloc']")).toContainText("$60,000 available");
-    await expect(page.locator("[data-snapshot='jordan-brokerage']")).not.toContainText(
-      "after 25% drop",
-    );
+    await expect(page.locator("[data-snapshot='jordan-brokerage']")).not.toContainText("was $");
+    await expect(page.locator("[data-snapshot='jordan-crypto']")).not.toContainText("was $");
   }
 });
 
@@ -287,9 +322,8 @@ test("locking a holding reruns the optimizer only when that holding is in the mi
   await expect(
     page.locator("[data-spec='cash-and-tax-lot-sale'] [data-testid='strategy-title']"),
   ).toHaveText("Index fund, lot A (stock)");
-  await expect(
-    page.getByTestId("source-node").filter({ hasText: "Tech stock, lot B (stock)" }),
-  ).toHaveCount(0);
+  await expect(page.locator("[data-source='jordan-lot-b'][data-flowing='true']")).toHaveCount(0);
+  await expect(page.locator("[data-source='jordan-lot-b']")).toContainText("protected");
   await expectNoRawCodes(page);
 
   await page.getByTestId("reset-studio").click();
@@ -307,7 +341,7 @@ test("locking a holding reruns the optimizer only when that holding is in the mi
   await expectNoRawCodes(page);
 });
 
-test("one click applies the 25% drop and shows the reranked mix", async ({ page }) => {
+test("one click applies the 25% drop and shows before and after marks", async ({ page }) => {
   test.setTimeout(60_000);
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/demo?studio=ishayu");
@@ -342,30 +376,41 @@ test("one click applies the 25% drop and shows the reranked mix", async ({ page 
   await toggle.focus();
   await page.keyboard.press("Enter");
   await expect(toggle).toHaveText("Clear 25% drop");
-  await expect(page.getByTestId("stress-banner")).toContainText("Reranked to the $0.00 mix");
   await expect(page.getByTestId("stress-banner")).toContainText(
-    "Borrowing room drops from $60,000 to $54,375.",
+    "Borrowing room $60,000 before, $54,375 after.",
   );
+  await expect(page.getByTestId("stress-banner")).not.toContainText("Reranked");
   await expect(page.getByTestId("stress-banner")).not.toContainText("→");
+  const narrative = page.getByTestId("studio-narrative");
+  await expect(narrative).toContainText("Tech stock, lot B (stock)");
+  await expect(narrative).toContainText("$56,250");
+  await expect(narrative).toContainText("$57,000");
+  await expect(narrative).toContainText("selling $40,000");
+  await expect(narrative).toContainText("no capital-gains tax");
+  await expect(narrative).toContainText("$0.00");
+  await expect(narrative).toContainText("$1,873.97");
+  await expect(narrative).toContainText(
+    "Protect Tech stock, lot B (stock) to keep it, and the loan comes back.",
+  );
+  await expect(narrative).not.toContainText("after Borrowing");
+  await expect(page.locator("[data-spec='hybrid-cash-sale-line']")).toContainText("$936.99");
+  await expect(
+    page.locator("[data-spec='hybrid-cash-sale-line'] [data-testid='strategy-explanation']"),
+  ).toContainText("Interest $936.99");
+  await expect(
+    page.locator("[data-spec='hybrid-cash-sale-line'] [data-testid='strategy-explanation']"),
+  ).toContainText("Tax $0.00");
+  await expect(page.getByTestId("approval-note")).toContainText("needs approval");
   const line = page.locator("[data-snapshot='jordan-sbloc']");
   await expect(line).toContainText("$54,375 available");
+  await expect(line).toContainText("was $60,000");
   await expect(line).not.toContainText("$60,000 available");
-  await expect(page.locator("[data-spec='cash-and-tax-lot-sale']")).toHaveAttribute(
-    "aria-checked",
-    "true",
-  );
-  await expect(page.locator("[data-spec='cash-and-tax-lot-sale']")).toContainText("$0.00");
-  await expect(
-    page.locator("[data-spec='cash-and-tax-lot-sale'] [data-testid='strategy-title']"),
-  ).toHaveText("Tech stock, lot B (stock)");
   await expect(page.getByTestId("funding-diagram")).toHaveAttribute("data-funded", "true");
-  await expect(page.getByTestId("source-label")).toHaveText("Tech stock, lot B (stock)");
+  await expectRecommendedTitleMatchesLegs(page);
   const stressedStocks = usdWhole(saleMarkCents(jordan, "sell_security", true));
   const stressedCrypto = usdWhole(saleMarkCents(jordan, "sell_crypto", true));
-  await expect(stocks).toContainText(`${stressedStocks} · after 25% drop`);
-  await expect(crypto).toContainText(`${stressedCrypto} · after 25% drop`);
-  await expect(stocks).not.toContainText(calmStocks);
-  await expect(crypto).not.toContainText(calmCrypto);
+  await expect(stocks).toContainText(`${stressedStocks} · was ${calmStocks}`);
+  await expect(crypto).toContainText(`${stressedCrypto} · was ${calmCrypto}`);
   await expect(stocks).not.toContainText(".00");
   await expect(crypto).not.toContainText(".00");
   await expectNoRawCodes(page);
@@ -387,14 +432,18 @@ test("one click applies the 25% drop and shows the reranked mix", async ({ page 
   await expect(page.getByTestId("protect-message")).toContainText("$1,873.97");
   await expect(page.getByTestId("protect-message")).toContainText("Tech stock, lot B (stock)");
   await expect(page.locator("[data-spec='existing-line']")).toHaveAttribute("aria-checked", "true");
-  await expect(
-    page.getByTestId("source-node").filter({ hasText: "Securities line" }),
-  ).toBeVisible();
+  await expect(page.locator("[data-source='jordan-sbloc'][data-flowing='true']")).toBeVisible();
   await expectCostLabelsAndLineBalance(page);
-  await expect(
-    page.getByTestId("source-node").filter({ hasText: "Tech stock, lot B (stock)" }),
-  ).toHaveCount(0);
+  await expect(page.locator("[data-source='jordan-lot-b'][data-flowing='true']")).toHaveCount(0);
+  await expect(page.locator("[data-source='jordan-lot-b']")).toContainText("protected");
+  await expect(page.getByTestId("studio-narrative")).toContainText("goes back");
+  await expect(page.getByTestId("studio-narrative")).toContainText("$1,873.97");
+  await expect(page.getByTestId("approval-note")).toContainText("needs approval");
   await expectNoRawCodes(page);
+  await hideDevIndicator(page);
+  await page.screenshot({
+    path: "/opt/cursor/artifacts/screenshots/ishayu-tuition-stress-protect.png",
+  });
   await expectRecommendedTitleMatchesLegs(page);
   const span = await page.evaluate(() => {
     const path = document.querySelector("[data-testid='funding-path']");
@@ -409,13 +458,13 @@ test("one click applies the 25% drop and shows the reranked mix", async ({ page 
     return p2.x - p1.x;
   });
   expect(span).toBeGreaterThan(80);
-  await expect(stocks).toContainText(`${stressedStocks} · after 25% drop`);
+  await expect(stocks).toContainText(`${stressedStocks} · was ${calmStocks}`);
   await toggle.click();
   await expect(toggle).toHaveText("Simulate 25% market drop");
   await expect(stocks).toContainText(`${calmStocks} · two purchases`);
   await expect(crypto).toContainText(`${calmCrypto} · sample prices`);
-  await expect(stocks).not.toContainText("after 25% drop");
-  await expect(crypto).not.toContainText("after 25% drop");
+  await expect(stocks).not.toContainText("was $");
+  await expect(crypto).not.toContainText("was $");
   await expect(line).toContainText("$60,000 available");
   await expect(line).not.toContainText("$54,375");
   const restored = await studioLayout(page);

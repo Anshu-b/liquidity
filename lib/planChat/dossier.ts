@@ -262,10 +262,11 @@ function cardRoomLine(analysis: FundingAnalysis, node: FundingAnalysis["nodes"][
  * Writes Ishayu's Capital Studio view.
  *
  * @param studio - The studio adapter's view. Amounts are integer cents.
+ * @param focusSpecId - Spec id of the plan on screen. An unknown id falls back to the recommendation.
  * @returns Lines a model may quote, including snapshot balances and the stress note.
  * Side effects: none.
  */
-export function linesFromStudio(studio: StudioView): string[] {
+export function linesFromStudio(studio: StudioView, focusSpecId?: string): string[] {
   const lines = [
     `Persona: ${studio.personaName}. Fictional scenario as of ${studio.asOfLabel}.`,
     studio.question,
@@ -280,6 +281,11 @@ export function linesFromStudio(studio: StudioView): string[] {
   lines.push(
     `Spendable cash: ${studio.safeToSpendCents === null ? "not computed" : money(studio.safeToSpendCents)}. Without a sale.`,
   );
+  if (studio.narrative) lines.push(plain(studio.narrative));
+  if (studio.approvalNote) lines.push(studio.approvalNote);
+  if (studio.excludeBorrowing) {
+    lines.push("Constraint: do not borrow. The securities line is excluded.");
+  }
   if (studio.protection.message) lines.push(plain(studio.protection.message));
   lines.push(plain(studio.stress.note));
   lines.push(
@@ -288,7 +294,23 @@ export function linesFromStudio(studio: StudioView): string[] {
       : "A 25% drop is not applied in this run.",
   );
   const recommended = studio.strategies.find((strategy) => strategy.recommended) ?? null;
-  if (recommended) {
+  const showing =
+    (focusSpecId ? studio.strategies.find((strategy) => strategy.specId === focusSpecId) : null) ??
+    recommended;
+  if (showing) {
+    lines.push(`Showing: ${showing.title}. ${strategyMoney(showing)}`);
+    for (const source of showing.sources) {
+      lines.push(`Showing source ${source.label}: ${money(source.amountCents)}.`);
+    }
+    if (showing.borrowing) {
+      lines.push(`Showing borrowing: ${showing.borrowing.summary}`);
+      lines.push(showing.borrowing.formula);
+      lines.push(showing.borrowing.repayment);
+    }
+  }
+  if (recommended && recommended.specId !== showing?.specId) {
+    lines.push(`Recommendation: ${recommended.title}. ${strategyMoney(recommended)}`);
+  } else if (recommended) {
     lines.push(`Recommendation: ${recommended.title}. ${strategyMoney(recommended)}`);
     for (const source of recommended.sources) {
       lines.push(`Recommended source ${source.label}: ${money(source.amountCents)}.`);

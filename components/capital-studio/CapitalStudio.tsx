@@ -6,7 +6,9 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { usd, usdWhole } from "@/components/capital-studio/money";
+import Link from "next/link";
+import { Logo } from "@/components/brand/Logo";
+import { usdWhole } from "@/components/capital-studio/money";
 import type { DemoPersonaId } from "@/lib/contracts";
 import { ScenarioLab } from "@/components/demo/scenario-lab/ScenarioLab";
 import { PortfolioGuardrails } from "@/components/demo/PortfolioGuardrails";
@@ -32,16 +34,7 @@ function stressLine(studio: StudioView | null): string {
   if (!studio?.stress.active) {
     return "One click applies a 25% drop and reruns the ranking and the borrowing room.";
   }
-  const winner = studio.strategies.find((strategy) => strategy.recommended);
-  const cost = winner && winner.funded && winner.costCents !== null ? usd(winner.costCents) : null;
-  const room = `Borrowing room drops from ${usdWhole(studio.stress.capacityBeforeCents)} to ${usdWhole(studio.stress.capacityAfterCents)}.`;
-  if (studio.stress.outcome === "reranked" && cost !== null) {
-    return `Reranked to the ${cost} mix. ${room}`;
-  }
-  if (cost !== null) {
-    return `The recommendation did not change. It is still the ${cost} mix. ${room}`;
-  }
-  return `This recommendation does not fund the goal. ${room}`;
+  return `Borrowing room ${usdWhole(studio.stress.capacityBeforeCents)} before, ${usdWhole(studio.stress.capacityAfterCents)} after.`;
 }
 
 /**
@@ -87,6 +80,7 @@ export function CapitalStudio({
   pairingScreen?: Extract<PairingScreen, "jordan" | "ishayu">;
 }) {
   const [localStress, setLocalStress] = useState(false);
+  const [excludeBorrowing, setExcludeBorrowing] = useState(false);
   const [lockedSymbol, setLockedSymbol] = useState<string | null>(null);
   /** True when the mix on screen included the symbol at the moment it was locked. */
   const [lockedWasInView, setLockedWasInView] = useState(false);
@@ -94,6 +88,7 @@ export function CapitalStudio({
   const { studio, pending, error } = useCapitalStudio({
     marketShockPct: stressOn ? -25 : 0,
     protectedSymbols: lockedSymbol ? [lockedSymbol] : [],
+    excludeBorrowing,
   });
   const [pinnedSpec, setPinnedSpec] = useState<string | null>(null);
   const [sourceId, setSourceId] = useState<string | null>(null);
@@ -121,6 +116,7 @@ export function CapitalStudio({
     featured.find((strategy) => strategy.specId === pinnedSpec) ??
     featured.find((strategy) => strategy.recommended) ??
     featured[0] ??
+    studio?.strategies.find((strategy) => strategy.recommended) ??
     null;
   const source = selected?.sources.find((row) => row.id === sourceId) ?? null;
 
@@ -146,15 +142,15 @@ export function CapitalStudio({
     setDetailsOpen(false);
     setLockedSymbol(null);
     setLockedWasInView(false);
+    setExcludeBorrowing(false);
     if (stressOn) toggleStress();
   }
 
-  const lockedHolding = studio?.holdings.find((holding) => holding.symbol === lockedSymbol) ?? null;
-  const lockedStillSold = selected?.sources.some((row) => row.symbol === lockedSymbol) ?? false;
-  const lockedNote =
-    lockedHolding && lockedWasInView && !lockedStillSold
-      ? `${lockedHolding.label} is locked. It is not sold in this proposal.`
-      : null;
+  function toggleBorrowing() {
+    setExcludeBorrowing((value) => !value);
+    setPinnedSpec(null);
+    setSourceId(null);
+  }
 
   return (
     <section
@@ -164,20 +160,30 @@ export function CapitalStudio({
       aria-busy={pending}
     >
       <header
-        className="flex items-start justify-between gap-4 px-6 pt-4"
+        className="flex items-start justify-between gap-4 px-6 pt-2"
         data-testid="studio-header"
         data-pair-avoid
       >
         <div className="min-w-0 flex-1">
           <div
-            className="flex flex-wrap items-center gap-x-3 text-sm font-medium text-muted"
+            className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm font-medium text-muted"
             data-header-item
           >
+            <span data-testid="studio-wordmark">
+              <Logo />
+            </span>
+            <Link
+              href="/"
+              data-testid="studio-home"
+              className="text-sm font-medium text-ink underline decoration-forest underline-offset-2"
+            >
+              Home
+            </Link>
             <span>{studio?.personaName ?? "Ishayu"} · Capital Studio · Fictional scenario</span>
             <ExtensionConnect screen={pairingScreen} />
           </div>
           <h1
-            className="mt-1 max-w-full font-serif text-2xl font-semibold leading-snug tracking-tight"
+            className="mt-1 max-w-full font-serif text-xl font-semibold leading-snug tracking-tight"
             data-header-item
           >
             {studio?.question ??
@@ -213,7 +219,7 @@ export function CapitalStudio({
       </header>
 
       <div
-        className="mt-2 flex flex-wrap items-center gap-2 px-6"
+        className="mt-1 flex flex-wrap items-center gap-2 px-6"
         data-testid="studio-chips"
         data-pair-avoid
       >
@@ -246,6 +252,14 @@ export function CapitalStudio({
           {error}
         </p>
       ) : null}
+      {studio?.narrative ? (
+        <p
+          className="px-6 pt-1 text-sm font-medium leading-snug text-ink"
+          data-testid="studio-narrative"
+        >
+          {studio.narrative}
+        </p>
+      ) : null}
       {studio?.protection.message ? (
         <p className="px-6 pt-2 text-sm text-ink" role="status" data-testid="protect-message">
           {studio.protection.message}
@@ -255,14 +269,14 @@ export function CapitalStudio({
         </p>
       ) : null}
 
-      <div className="px-6 pt-2">
-        {selected ? (
+      <div className="px-6 pt-1">
+        {studio && studio.diagram.length > 0 ? (
           <FundingDiagram
             strategy={selected}
-            goalCents={studio?.goalCents ?? 0}
+            nodes={studio.diagram}
+            goalCents={studio.goalCents}
             onSelectSource={setSourceId}
-            proposalNote={studio?.proposedNote ?? null}
-            lockedNote={lockedNote}
+            proposalNote={studio.proposedNote}
           />
         ) : (
           <p className="text-base text-muted" role="status">
@@ -285,12 +299,23 @@ export function CapitalStudio({
       ) : null}
 
       <div
-        className="mt-2 flex flex-wrap items-center gap-2 px-6"
+        className="mt-1 flex flex-wrap items-center gap-2 px-6"
         role="group"
-        aria-label="Protect this investment"
+        aria-label="Constraints"
         data-testid="protect-controls"
       >
-        <p className="text-sm font-medium text-ink">Protect this investment</p>
+        <p className="text-sm font-medium text-ink">Constraints</p>
+        <button
+          type="button"
+          aria-pressed={excludeBorrowing}
+          data-testid="constraint-no-borrow"
+          onClick={toggleBorrowing}
+          className={`rounded-full border px-3 py-1.5 text-sm font-medium focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-forest ${
+            excludeBorrowing ? "border-ink bg-ink text-canvas" : "border-line bg-surface text-ink"
+          }`}
+        >
+          Don&apos;t borrow (no securities line)
+        </button>
         {(studio?.holdings ?? []).map((holding) => {
           const locked = lockedSymbol === holding.symbol;
           return (
@@ -312,7 +337,7 @@ export function CapitalStudio({
         })}
       </div>
 
-      <footer className="mt-auto flex items-center gap-4 px-6 py-3">
+      <footer className="mt-auto flex items-center gap-4 px-6 py-1">
         <Button
           variant={stressOn ? "primary" : "secondary"}
           onClick={toggleStress}
@@ -339,8 +364,8 @@ export function CapitalStudio({
         >
           {stressLine(studio)}
         </p>
-        <p className="shrink-0 text-sm text-muted">
-          Fictional demo. Nothing on this screen moves money.
+        <p className="shrink-0 text-sm text-muted" data-testid="approval-note">
+          Fictional demo. {studio?.approvalNote ?? "Nothing on this screen pays the tuition."}
           {studio ? ` Needed by ${studio.goalDueLabel}.` : ""}
         </p>
       </footer>
@@ -350,6 +375,8 @@ export function CapitalStudio({
           screen: "ishayu",
           protectedSymbols: lockedSymbol ? [lockedSymbol] : [],
           marketShockPct: stressOn ? -25 : 0,
+          excludeBorrowing,
+          ...(selected ? { selectedSpecId: selected.specId } : {}),
         }}
         suggestions={PLAN_CHAT_SUGGESTIONS.ishayu}
       />

@@ -132,16 +132,19 @@ export function DetailsDialog({
           </button>
         </div>
         <p className="mt-2 text-sm leading-snug">{studio.proposedNote}</p>
-        {studio.stress.active ? (
-          <p className="mt-3 text-sm leading-snug" data-testid="stress-reading">
-            {studio.stress.outcome === "reranked"
-              ? "Reranked. The engine chose a different mix under the drop."
-              : "Informational. This is the same recommendation with stressed prices."}{" "}
-            {studio.stress.note}
-          </p>
-        ) : (
-          <p className="mt-3 text-sm leading-snug">{studio.stress.note}</p>
-        )}
+        <p className="mt-3 text-sm leading-snug" data-testid="stress-reading">
+          {studio.stress.active ? "The engine reran with the 25% marks. " : ""}
+          {studio.stress.note}
+        </p>
+        {studio.stress.investments.length > 0 ? (
+          <ul className="mt-3 space-y-1" data-testid="investment-marks">
+            {studio.stress.investments.map((mark) => (
+              <li key={mark.id} className="text-sm leading-snug">
+                {mark.label} {usdWhole(mark.beforeCents)} before, {usdWhole(mark.afterCents)} after.
+              </li>
+            ))}
+          </ul>
+        ) : null}
         {studio.protection.message ? (
           <p className="mt-3 text-sm leading-snug">{studio.protection.message}</p>
         ) : null}

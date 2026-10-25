@@ -33,6 +33,10 @@ export type PlanChatContext =
       screen: "ishayu";
       protectedSymbols?: string[];
       marketShockPct?: 0 | -25;
+      /** When true, the studio ranked again with the securities line excluded. */
+      excludeBorrowing?: boolean;
+      /** Spec id of the plan on screen. The server ignores an unknown id. */
+      selectedSpecId?: string;
     }
   | {
       screen: "custom";

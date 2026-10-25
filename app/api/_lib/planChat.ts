@@ -84,6 +84,14 @@ const bodySchema = z.discriminatedUnion("screen", [
       history: historySchema.optional(),
       protectedSymbols: z.array(symbolSchema).max(4).optional(),
       marketShockPct: z.union([z.literal(0), z.literal(-25)]).optional(),
+      excludeBorrowing: z.boolean().optional(),
+      selectedSpecId: z
+        .string()
+        .trim()
+        .min(1)
+        .max(80)
+        .regex(/^[a-z0-9-]+$/)
+        .optional(),
     })
     .strict(),
   z
@@ -215,9 +223,10 @@ function buildLines(body: ChatBody): string[] {
     const result = analyzeCapitalStudio({
       ...(body.protectedSymbols === undefined ? {} : { protectedSymbols: body.protectedSymbols }),
       ...(body.marketShockPct === undefined ? {} : { marketShockPct: body.marketShockPct }),
+      ...(body.excludeBorrowing === undefined ? {} : { excludeBorrowing: body.excludeBorrowing }),
     });
     if (!result.ok) throw new RouteFailure("INVALID_INPUT", result.error);
-    return linesFromStudio(result.studio);
+    return linesFromStudio(result.studio, body.selectedSpecId);
   }
   const described = describeCustomPlan({
     situation: body.situation,
