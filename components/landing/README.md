@@ -27,7 +27,7 @@ the anchors on this page.
 `Hero` takes `HeroFigures`: checking, savings, savings floor, paycheck, paycheck label, statement.
 The card is captioned as an illustration. It is not a live ledger.
 
-`ScenarioCards` takes `ScenarioFacts`: Jeronimo's invested balance and party amount, plus Jordan's
+`ScenarioCards` takes `ScenarioFacts`: Jeronimo's invested balance and dinner amount, plus Jordan's
 need, horizon, and APR label. The APR string is formatted in `format.ts` from the decimal rate. Do
 not pass `9.5` when the oracle says `0.095`. The cards link to `/demo` and `/demo?studio=jordan`.
 

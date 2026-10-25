@@ -30,6 +30,8 @@ export function priceTargetAt(
 
 /**
  * Highlights price-like elements and blocks other clicks from reaching the page.
+ * The shield does not take pointer events, so the click target stays the price.
+ * The capture-phase listener still stops that click before the store page acts on it.
  *
  * @param document - The tab document. A shadow host is appended and removed on pick or cancel.
  * @param onPick - Called with the element the person clicked. Not called for Esc or Cancel.
@@ -59,7 +61,7 @@ export function mountPriceSelectOverlay(
   const shadow = host.attachShadow({ mode: "open" });
   const style = document.createElement("style");
   style.textContent = `
-    .shield { position: fixed; inset: 0; z-index: 2147483646; background: transparent; }
+    .shield { position: fixed; inset: 0; z-index: 2147483646; background: transparent; pointer-events: none; }
     .banner {
       position: fixed; top: 12px; left: 12px; right: 12px; z-index: 2147483647;
       display: flex; gap: 12px; align-items: center; justify-content: space-between;

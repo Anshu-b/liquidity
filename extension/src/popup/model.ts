@@ -14,13 +14,46 @@ export type AnalyzeState = "idle" | "loading" | "result" | "error";
 /** Review state kept in memory. A stored draft is not an analysis. */
 export interface PopupReview {
   paired: boolean;
-  personaId: "alex" | "jordan" | null;
+  personaId: string | null;
   draft: PurchaseDraft | null;
   analyzeState: AnalyzeState;
   result: PurchaseImpactResult | null;
   errorMessage: string | null;
   /** True only after the person clicks Analyze. Reopen sets this back to false. */
   pendingAnalyze: boolean;
+}
+
+/** Retired demo names. Popup copy must not show either word. */
+const RETIRED_PERSONA = /\balex\b|\bjordan\b/i;
+
+const PAIRING_LABELS: Record<string, string> = {
+  alex: "Jeronimo's sample workspace",
+  jeronimo: "Jeronimo's sample workspace",
+  jordan: "Ishayu",
+  ishayu: "Ishayu",
+  custom: "Your situation",
+  judge: "Your situation",
+};
+
+/**
+ * Name shown for the paired workspace.
+ *
+ * @param personaId - Server persona id. `alex` and `jordan` stay the seeded ids. Not a dollar amount.
+ * @param displayName - Name from the pair response when the server sends one. A label that says Alex or Jordan is ignored.
+ * @returns Jeronimo's sample workspace, Ishayu, Your situation, or another label that does not use the retired names. Does not throw.
+ * Side effects: none.
+ */
+export function personaName(personaId: string, displayName?: string | null): string {
+  const named = displayName?.trim();
+  if (named && !RETIRED_PERSONA.test(named)) return named;
+  const mapped = PAIRING_LABELS[personaId.trim().toLowerCase()];
+  if (mapped) return mapped;
+  const titled = personaId
+    .trim()
+    .replace(/[_-]+/g, " ")
+    .replace(/\b[a-z]/g, (letter) => letter.toUpperCase());
+  if (!titled || RETIRED_PERSONA.test(titled)) return "Your situation";
+  return titled;
 }
 
 /**
@@ -34,7 +67,7 @@ export interface PopupReview {
  */
 export function reopenPopup(saved: {
   paired: boolean;
-  personaId: "alex" | "jordan" | null;
+  personaId: string | null;
   draft: PurchaseDraft | null;
 }): PopupReview {
   return {

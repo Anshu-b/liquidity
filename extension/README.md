@@ -6,21 +6,26 @@ move money. The website stays three pages. Pairing starts from **Connect Chrome 
 
 ## Install the unpacked extension
 
-From the repository root:
-
-```bash
-pnpm install
-pnpm ext:build
-```
-
-`pnpm ext:build` writes `extension/dist`. It does not run the Next.js build.
+The archive for this revision is
+[`extension/dist/liquidity-extension.zip`](dist/liquidity-extension.zip). Unzip it, then:
 
 1. Open `chrome://extensions`.
 2. Turn on Developer mode.
-3. Choose **Load unpacked** and select the `extension/dist` folder.
+3. Choose **Load unpacked** and select the unzipped folder, the one that contains `manifest.json`.
 4. Pin **Liquidity Everywhere**.
 
-Reload the unpacked extension after the next build.
+To rebuild that archive from this checkout:
+
+```bash
+pnpm install
+node scripts/build-extension-zip.mjs
+```
+
+The script bundles the extension and writes `extension/dist/liquidity-extension.zip`. It does not
+call a zip program. A second run with the same sources writes the same bytes. It packages the
+extension source as it is at build time, so a later pairing persona is included on the next run.
+`pnpm ext:build` still writes only the unpacked folder. That command clears `extension/dist`,
+including the archive, until the zip script runs again. Neither command runs the Next.js build.
 
 ## Stable extension id
 
@@ -61,9 +66,11 @@ pnpm dev
 Open `http://127.0.0.1:3000/demo` and choose **Connect Chrome extension**. The same control is on
 Capital Studio, including `?studio=ishayu`. Type the code into the popup within about five minutes.
 The code is single-use. The site popover describes the sample accounts and does not name a persona.
-The API `personaId` is still the seeded session. The popup then holds a bearer token in
-`chrome.storage.session` for about one hour. That token can call purchase impact for that fictional
-workspace. It cannot call approve, reset, plan, or any other mutating route.
+The API `personaId` is still the seeded session. The popup says paired to Jeronimo's sample
+workspace for that seed, and paired to Ishayu for the Capital Studio seed. It does not say Alex or
+Jordan. The popup then holds a bearer token in `chrome.storage.session` for about one hour. That
+token can call purchase impact for that fictional workspace. It cannot call approve, reset, plan, or
+any other mutating route.
 
 Production pairing also needs the Convex functions in `convex/extension.ts` on the deployment the
 site uses. This package does not deploy them. Until they are pushed, the live pair route fails
@@ -83,8 +90,8 @@ CVV, or passwords. It does not send the page to a model.
 
 ## Using the popup
 
-1. On the Liquidity demo, open `/demo`, open **Developer details**, and choose **Connect
-   extension**.
+1. On the Liquidity demo, open `/demo` and choose **Connect Chrome extension**. The control sits in
+   the page footer, beside Developer details.
 2. Type that code into the popup within about five minutes. Production uses
    `https://liquidity-app.biz`, or the earlier Vercel address if that host does not answer. **This
    computer** uses `http://127.0.0.1:3000`.

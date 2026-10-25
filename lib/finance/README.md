@@ -178,12 +178,12 @@ There is no cost oracle. These are the numbers `optimizeFunding` returns for the
 sit on their floors, so no cash action is priced. The high-yield savings APY is 4.3% and is not
 drawn. The tuition gap is $40,000.
 
-| Candidate                      |         Modeled cost | What the cents are                                                        |
-| ------------------------------ | -------------------: | ------------------------------------------------------------------------- |
-| Securities line alone (chosen) | $1,873.97 (`187397`) | 9.5% simple interest on a $40,000 draw for 180 days                       |
-| Hybrid: half sold, half drawn  | $1,992.99 (`199299`) | $936.99 interest on a $20,000 draw plus $1,056.00 short-term tax on lot B |
-| Cash and lot B                 | $2,112.00 (`211200`) | 22% tax on the $9,600 short-term gain in a $40,000 sale of lot B          |
-| Highest-tax lot A              | $4,840.00 (`484000`) | 22% tax on the $22,000 short-term gain in a $40,000 sale of lot A         |
+| Candidate                     |         Modeled cost | What the cents are                                                        |
+| ----------------------------- | -------------------: | ------------------------------------------------------------------------- |
+| Securities line (chosen)      | $1,873.97 (`187397`) | 9.5% simple interest on a $40,000 draw for 180 days                       |
+| Hybrid: half sold, half drawn | $1,992.99 (`199299`) | $936.99 interest on a $20,000 draw plus $1,056.00 short-term tax on lot B |
+| Lot B sale                    | $2,112.00 (`211200`) | 22% tax on the $9,600 short-term gain in a $40,000 sale of lot B          |
+| Highest-tax lot A             | $4,840.00 (`484000`) | 22% tax on the $22,000 short-term gain in a $40,000 sale of lot A         |
 
 The line wins because $1,873.97 of interest is less than $2,112.00 of tax on the cheaper lot, and
 less than the blend. Risk flags (`variable_rate`, `collateral_call_risk`) are not a cost. Under a

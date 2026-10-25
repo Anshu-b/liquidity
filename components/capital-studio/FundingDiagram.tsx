@@ -6,7 +6,7 @@
 
 import { motion, useReducedMotion } from "framer-motion";
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
-import { usd } from "@/components/capital-studio/money";
+import { usdWhole } from "@/components/capital-studio/money";
 import type { StudioSource, StudioStrategy } from "@/lib/demo/capitalStudio/types";
 
 const KIND_COLOR: Record<StudioSource["kind"], string> = {
@@ -157,42 +157,59 @@ export function FundingDiagram({
       data-testid="funding-diagram"
       data-funded={funded ? "true" : "false"}
     >
-      <div className="grid h-full w-full grid-cols-[minmax(15rem,18rem)_minmax(4rem,1fr)_minmax(12rem,16rem)] items-center gap-3">
-        <ul className="col-start-1 flex h-full min-h-0 flex-col justify-center gap-2">
-          {sources.map((source) => (
-            <li key={source.id}>
-              <button
-                type="button"
-                ref={(node) => {
-                  if (node) buttons.current.set(source.id, node);
-                  else buttons.current.delete(source.id);
-                }}
-                className="w-full rounded-2xl border border-line bg-surface px-3 py-2 text-left hover:border-forest focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-forest"
-                onClick={() => onSelectSource(source.id)}
-                data-testid="source-node"
-                data-source={source.sourceId}
-              >
-                <span className="flex items-baseline justify-between gap-3">
-                  <span className="text-sm font-medium text-ink">{source.label}</span>
-                  <span
-                    className="font-mono text-sm tabular-nums text-ink"
-                    data-testid="source-amount"
-                  >
-                    {usd(source.amountCents)}
+      <div className="grid h-full w-full grid-cols-[minmax(20rem,24rem)_minmax(4rem,1fr)_minmax(12rem,16rem)] items-center gap-3">
+        <ul className="col-start-1 flex min-h-0 flex-col justify-center gap-3">
+          {sources.map((source) => {
+            const lone = sources.length === 1;
+            return (
+              <li key={source.id}>
+                <button
+                  type="button"
+                  ref={(node) => {
+                    if (node) buttons.current.set(source.id, node);
+                    else buttons.current.delete(source.id);
+                  }}
+                  className={`w-full rounded-3xl border border-line bg-surface text-left hover:border-forest focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-forest ${
+                    lone ? "px-5 py-8" : "px-4 py-3"
+                  }`}
+                  onClick={() => onSelectSource(source.id)}
+                  data-testid="source-node"
+                  data-source={source.sourceId}
+                >
+                  <span className="flex items-baseline justify-between gap-3">
+                    <span className="text-base font-medium text-ink" data-testid="source-label">
+                      {source.label}
+                    </span>
+                    <span
+                      className="shrink-0 font-mono text-base tabular-nums text-ink"
+                      data-testid="source-amount"
+                    >
+                      {usdWhole(source.amountCents)}
+                    </span>
                   </span>
-                </span>
-                <span className="mt-2 block h-2 overflow-hidden rounded-full bg-canvas">
                   <span
-                    className="block h-full rounded-full"
-                    style={{
-                      background: KIND_COLOR[source.kind],
-                      width: `${goalCents > 0 ? Math.min(100, (source.amountCents / goalCents) * 100) : 0}%`,
-                    }}
-                  />
-                </span>
-              </button>
-            </li>
-          ))}
+                    className={`block overflow-hidden rounded-full bg-canvas ${lone ? "mt-4 h-4" : "mt-2 h-3"}`}
+                  >
+                    <span
+                      className="block h-full rounded-full"
+                      style={{
+                        background: KIND_COLOR[source.kind],
+                        width: `${goalCents > 0 ? Math.min(100, (source.amountCents / goalCents) * 100) : 0}%`,
+                      }}
+                    />
+                  </span>
+                  {lone && source.context ? (
+                    <span
+                      className="mt-3 block text-base leading-snug text-ink"
+                      data-testid="source-context"
+                    >
+                      {source.context}
+                    </span>
+                  ) : null}
+                </button>
+              </li>
+            );
+          })}
           {lockedNote ? (
             <li>
               <p
@@ -218,13 +235,13 @@ export function FundingDiagram({
               className="mt-1 font-serif text-3xl font-semibold tabular-nums text-ink"
               data-testid="goal-amount"
             >
-              {usd(goalCents)}
+              {usdWhole(goalCents)}
             </p>
             <p className="mt-2 text-sm text-ink" data-testid="goal-state">
               {funded ? "Proposed mix covers the goal" : "Does not fund the goal"}
             </p>
             {strategy && !funded ? (
-              <p className="mt-1 text-sm text-copper">Short {usd(strategy.shortfallCents)}</p>
+              <p className="mt-1 text-sm text-copper">Short {usdWhole(strategy.shortfallCents)}</p>
             ) : null}
             {proposalNote ? (
               <p className="mt-2 text-sm leading-snug text-muted">{proposalNote}</p>
