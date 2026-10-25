@@ -16,6 +16,10 @@ pnpm ext:build
 ```
 
 That writes an unpacked folder at `extension/dist` (popup bundle, page scripts, manifest, icons).
+`node scripts/build-extension-zip.mjs` (`pnpm ext:zip`) runs that build and writes
+`extension/dist/liquidity-extension.zip`. The archive is committed. A second run with the same
+sources writes the same bytes. The script packages the extension source as it stands, so a later
+pairing persona is included on the next run. Install steps are in `extension/README.md`.
 `pnpm typecheck` runs `tsc --noEmit` for the Next app and `tsc -p extension`. The root
 `tsconfig.json` excludes `extension/` so the Next program does not compile the popup. `next build`
 does not bundle the extension. Install steps, the stable id, and the permission rationale are in

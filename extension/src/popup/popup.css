@@ -260,11 +260,67 @@ input[type="search"] {
   font-weight: 650;
 }
 
+.shortfall {
+  margin: 0;
+  font-weight: 650;
+}
+
+.option {
+  margin: 0;
+  padding: 8px 10px;
+  border-radius: 12px;
+  background: var(--canvas);
+}
+
+.bars {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.bar-row {
+  display: grid;
+  grid-template-columns: 48px minmax(0, 1fr) auto;
+  gap: 8px;
+  align-items: center;
+  font-size: 12px;
+}
+
+.bar-track {
+  height: 10px;
+  border-radius: 999px;
+  background: var(--line);
+  overflow: hidden;
+}
+
+.bar-fill {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: var(--forest);
+}
+
+.bar-fill.after {
+  background: var(--copper);
+}
+
+.card p,
+.shortfall,
+.option p {
+  overflow-wrap: break-word;
+}
+
 .spark {
   width: 100%;
-  height: 96px;
+  height: 128px;
   border-radius: 10px;
   background: var(--canvas);
+}
+
+.spark text {
+  fill: var(--muted);
+  font-size: 10px;
+  font-family: "Segoe UI", "Helvetica Neue", ui-sans-serif, sans-serif;
 }
 
 summary {

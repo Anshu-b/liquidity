@@ -52,12 +52,38 @@ function readMetaPrices(document: Document): PriceCandidate[] {
   return found;
 }
 
+/**
+ * Reads one USD amount from itemprop price text.
+ *
+ * @param text - Visible text or a `content` fallback such as `Now $99.00` or `$3.97`. Cents are integers.
+ * @returns The only USD amount, in cents. Null when the text is empty, a range, a financing phrase,
+ *   or holds two different amounts (`Was $129 Now $99`). A repeated single amount is that amount.
+ *   Does not throw.
+ * Side effects: none. Does not read input values.
+ */
+export function itemPropAmountCents(text: string): number | null {
+  const trimmed = text.replace(/\s+/g, " ").trim();
+  if (!trimmed || isPriceRange(trimmed) || isFinancingPhrase(trimmed)) return null;
+  const direct = dollarsToCents(trimmed);
+  if (direct !== null) return direct;
+  const amounts = [
+    ...new Set(
+      findMoneyTokens(trimmed)
+        .filter((token) => token.currency === "USD")
+        .map((token) => token.amountCents),
+    ),
+  ];
+  if (amounts.length !== 1) return null;
+  return amounts[0] ?? null;
+}
+
 function readItemPropPrices(document: Document): PriceCandidate[] {
   const found: PriceCandidate[] = [];
   for (const node of document.querySelectorAll("[itemprop='price']")) {
     if (isFormControl(node) || hiddenContainer(node)) continue;
-    const raw = node.getAttribute("content")?.trim() || (node.textContent ?? "");
-    const cents = dollarsToCents(raw);
+    const content = node.getAttribute("content")?.trim() ?? "";
+    const cents =
+      (content ? dollarsToCents(content) : null) ?? itemPropAmountCents(node.textContent ?? "");
     if (cents === null) continue;
     const currency = itemCurrency(node);
     found.push(structuredCandidate(cents, currency, "itemprop price"));

@@ -30,6 +30,25 @@ function page(): JSDOM {
 }
 
 describe("price select overlay", () => {
+  it("lets the price receive the click by ignoring pointer events on the shield", () => {
+    const { window } = page();
+    const document = window.document;
+    const price = document.querySelector(".price");
+    expect(price).not.toBeNull();
+    let pageClick = false;
+    document.addEventListener("click", () => {
+      pageClick = true;
+    });
+    mountPriceSelectOverlay(document, () => undefined);
+    const host = document.getElementById("liquidity-price-select");
+    const css = host?.shadowRoot?.querySelector("style")?.textContent ?? "";
+    expect(css).toMatch(/\.shield\s*\{[^}]*pointer-events:\s*none/);
+    expect(host?.shadowRoot?.querySelector(".shield")).not.toBeNull();
+    price?.dispatchEvent(new window.MouseEvent("click", { bubbles: true, composed: true }));
+    expect(pageClick).toBe(false);
+    expect(document.getElementById("liquidity-price-select")).toBeNull();
+  });
+
   it("highlights a visible price and skips form controls", () => {
     const { window } = page();
     const targets = collectPriceTargets(window.document);
