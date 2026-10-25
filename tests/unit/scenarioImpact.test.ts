@@ -209,6 +209,9 @@ describe("open card cycle", () => {
     expect(impact.purchase?.paymentTiming.timingConfidence).toBe("confirmed");
     expect(impact.purchase?.immediate.debitCashDeltaCents).toBeUndefined();
     expect(impact.assumptions.some((row) => row.id === "estimated-card-cycle-30-days")).toBe(false);
+    if (jeronimoCardPurchase.type !== "purchase") {
+      throw new Error("Jeronimo card purchase fixture is not a purchase change.");
+    }
     const later = {
       ...jeronimoCardPurchase,
       purchase: { ...jeronimoCardPurchase.purchase, intendedPurchaseOn: isoDate("2026-10-29") },

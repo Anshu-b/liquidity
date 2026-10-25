@@ -11,6 +11,10 @@ The app shell, shared types, design tokens, and demo fixtures are in place. `/`,
 `lib/finance`, it does not persist a session, and it does not call Claude, CREAO, Nessie, or any
 other provider. Nothing here moves real money.
 
+The public demo is <https://liquidity-app.biz>. The worked examples are at
+<https://liquidity-app.biz/demo>. `https://www.liquidity-app.biz` redirects to that apex.
+<https://liquidity-ten-eosin.vercel.app> is the same Vercel deployment and remains a fallback.
+
 The product specification is [`docs/PLAN.md`](docs/PLAN.md). Decisions that depart from that plan
 are in [`docs/DECISIONS.md`](docs/DECISIONS.md). Who may edit which files is in
 [`docs/PARALLEL_WORK.md`](docs/PARALLEL_WORK.md).
@@ -172,8 +176,8 @@ and it locks the same oracle figures.
 - [`docs/CONTRACTS.md`](docs/CONTRACTS.md) — every shared type.
 - [`docs/PARALLEL_WORK.md`](docs/PARALLEL_WORK.md) — file ownership for the agents who build on this
   PR.
-- [`docs/DEPLOY.md`](docs/DEPLOY.md) — Vercel and Convex runbook. Plan only. Do not deploy from this
-  branch.
+- [`docs/DEPLOY.md`](docs/DEPLOY.md) — live host <https://liquidity-app.biz>. Runbook, not
+  permission to deploy.
 - [`docs/DECISIONS.md`](docs/DECISIONS.md) — where this scaffold chose a simpler reading of the
   plan.
 - [`AGENTS.md`](AGENTS.md) — rules for coding agents in this repo.

@@ -895,7 +895,31 @@ arithmetic is in `lib/finance/README.md`. No contract type was added.
      does not fetch a product URL, read a form value, or submit a checkout. An unpacked extension
      built before this field will reject the new body until it is rebuilt.
 
-122. **A shortfall before the earliest settlement is repaired later and still infeasible.** An
+122. **Jordan's Capital Studio screen is a read-only view on the existing optimizer.**
+     `POST /api/capital-studio` calls `optimizeFunding` on the committed Jordan seed. It does not
+     accept balances or a persona id, and it does not store a plan. `marketShockPct: -25` is
+     `stressMarketDrop: 0.25`. A protected symbol becomes a `never_sell` policy for that call only.
+     Costs on the screen are `estimatedCostCents`. A plan with status `infeasible`, a null cost, or
+     actions that do not cover the purchase is not labeled funded. The screen lives in
+     `components/capital-studio`. `/demo?studio=jordan` mounts it on its own. The capital section of
+     `/demo` mounts the same screen and still toggles the existing 25% control. Alex's routes and
+     the finance engine's formulas are unchanged. The layout shows the question, the snapshot, the
+     goal, three funded strategies, and the composition diagram. Rankings, lots, borrowing,
+     property, and provenance open on top of that screen.
+
+123. **The extension calls `https://liquidity-app.biz` and keeps the Vercel origin as a fallback.**
+     `extension/manifest.json` allows `https://liquidity-app.biz/*` and
+     `https://www.liquidity-app.biz/*`, and still allows `https://liquidity-ten-eosin.vercel.app/*`,
+     `http://127.0.0.1:3000/*`, and `http://localhost:3000/*`. `www` redirects to the apex, so both
+     hosts are permitted. Calls use the apex. A production choice probes that origin and, if it does
+     not answer, calls the Vercel origin. A network failure on a production request retries the
+     Vercel origin once. An HTTP error does not, because the host answered. Localhost never falls
+     back. The popup says when the earlier address is in use. No secret is added. The root README,
+     `docs/DEPLOY.md`, and `components/demo/README.md` name `https://liquidity-app.biz` as the
+     public demo, including `/demo`. `www` redirects there. Those docs keep the Vercel host as the
+     fallback address. This change does not edit `app/api` or `lib/finance`, and it does not deploy.
+
+124. **A shortfall before the earliest settlement is repaired later and still infeasible.** An
      upcoming bill on the as-of date can drop checking under the floor before savings can settle
      (Saturday 2026-10-24 expense, earliest savings credit Tuesday 2026-10-27). Those cents are
      scheduled onto the first settleable date instead of being dropped, which had left checking at
@@ -909,7 +933,7 @@ arithmetic is in `lib/finance/README.md`. No contract type was added.
      is that headline. Alex $1,519 / $3,709 and Jordan's $170 are unchanged. No contract field was
      added.
 
-123. **An open card cycle keeps its due date.** `cardPayable` used `dueDate + 30` whenever an unpaid
+125. **An open card cycle keeps its due date.** `cardPayable` used `dueDate + 30` whenever an unpaid
      statement obligation existed, so Jeronimo's 2026-10-26 purchase (close 2026-10-28) was payable
      2026-12-18. A purchase on or before `statementCloseDate` is now payable on that cycle's due
      date, 2026-11-18. The issued statement amount is still not increased. A purchase after the
