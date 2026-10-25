@@ -146,20 +146,23 @@ async function studioLayout(page: Page) {
       }
     }
     const mode = document.querySelector("[data-testid='demo-mode-switch']");
-    if (mode instanceof HTMLElement) {
+    const studioHeader = document.querySelector("[data-testid='studio-header']");
+    if (!(mode instanceof HTMLElement) || !(studioHeader instanceof HTMLElement)) {
+      overlaps.push("mode switch missing from the header");
+    } else if (!studioHeader.contains(mode)) {
+      overlaps.push("mode switch is outside the header");
+    } else {
       const modeBox = mode.getBoundingClientRect();
-      const covered = [
+      const blocked = [
         ...document.querySelectorAll<HTMLElement>(
-          "[data-testid='capital-studio'] p, [data-testid='capital-studio'] button, [data-testid='capital-studio'] h1, [data-testid='capital-studio'] a",
+          "[data-testid='strategy-option'], [data-testid='stress-banner'], [data-testid='stress-toggle'], [data-testid='source-node'], [data-testid='goal-node'], [data-snapshot], [data-testid='safe-to-spend'], [data-testid='protect-holding']",
         ),
       ];
-      for (const node of covered) {
-        if (node.closest("[data-testid='demo-mode-switch']")) continue;
-        if (node.childElementCount > 0) continue;
-        const text = node.textContent?.trim() ?? "";
-        if (!text) continue;
+      for (const node of blocked) {
         if (intersects(modeBox, node.getBoundingClientRect())) {
-          overlaps.push(`mode switch | ${text.slice(0, 40)}`);
+          overlaps.push(
+            `mode switch | ${(node.textContent ?? "").replace(/\s+/g, " ").slice(0, 48)}`,
+          );
         }
       }
     }
@@ -246,6 +249,7 @@ test("header text stays apart and each flow meets its card and the goal", async 
       "after 25% drop",
     );
     await expect(page.locator("[data-snapshot='jordan-crypto']")).toContainText("after 25% drop");
+    await expect(page.locator("[data-snapshot='jordan-sbloc']")).toContainText("$54,375 available");
     const stressed = await studioLayout(page);
     expect(stressed.overlaps, `stressed ${JSON.stringify(viewport)}`).toEqual([]);
     expect(stressed.clipped, `stressed ${JSON.stringify(viewport)}`).toBe(false);
@@ -257,6 +261,7 @@ test("header text stays apart and each flow meets its card and the goal", async 
     await expect(page.getByTestId("stress-toggle")).toHaveText("Simulate 25% market drop");
     await expect(page.locator("[data-snapshot='jordan-brokerage']")).toContainText("two purchases");
     await expect(page.locator("[data-snapshot='jordan-crypto']")).toContainText("sample prices");
+    await expect(page.locator("[data-snapshot='jordan-sbloc']")).toContainText("$60,000 available");
     await expect(page.locator("[data-snapshot='jordan-brokerage']")).not.toContainText(
       "after 25% drop",
     );
@@ -335,7 +340,13 @@ test("one click applies the 25% drop and shows the reranked mix", async ({ page 
   await page.keyboard.press("Enter");
   await expect(toggle).toHaveText("Clear 25% drop");
   await expect(page.getByTestId("stress-banner")).toContainText("Reranked to the $0.00 mix");
-  await expect(page.getByTestId("stress-banner")).toContainText("Borrowing room $60,000 → $54,375");
+  await expect(page.getByTestId("stress-banner")).toContainText(
+    "Borrowing room drops from $60,000 to $54,375.",
+  );
+  await expect(page.getByTestId("stress-banner")).not.toContainText("→");
+  const line = page.locator("[data-snapshot='jordan-sbloc']");
+  await expect(line).toContainText("$54,375 available");
+  await expect(line).not.toContainText("$60,000 available");
   await expect(page.locator("[data-spec='cash-and-tax-lot-sale']")).toHaveAttribute(
     "aria-checked",
     "true",
@@ -402,6 +413,8 @@ test("one click applies the 25% drop and shows the reranked mix", async ({ page 
   await expect(crypto).toContainText(`${calmCrypto} · sample prices`);
   await expect(stocks).not.toContainText("after 25% drop");
   await expect(crypto).not.toContainText("after 25% drop");
+  await expect(line).toContainText("$60,000 available");
+  await expect(line).not.toContainText("$54,375");
   const restored = await studioLayout(page);
   expect(restored.clipped).toBe(false);
   expect(restored.overlaps).toEqual([]);

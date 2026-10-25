@@ -187,7 +187,11 @@ function present(input: {
     goalCents: goal,
     goalDueLabel: formatScenarioDate(purchaseDue()),
     proposedNote: "Proposed funding. Nothing is sold, borrowed, or transferred.",
-    snapshot: snapshotRows(property?.equityCents ?? null, input.shock),
+    snapshot: snapshotRows(
+      property?.equityCents ?? null,
+      input.shock,
+      collateral.capacityAfterCents,
+    ),
     safeToSpendCents: safe.amountCents,
     safeToSpendNote:
       safe.amountCents === null
@@ -652,7 +656,11 @@ function marksByAccount(shock: boolean): ReadonlyMap<string, number> {
   return totals;
 }
 
-function snapshotRows(equityCents: number | null, shock: boolean): StudioView["snapshot"] {
+function snapshotRows(
+  equityCents: number | null,
+  shock: boolean,
+  borrowingRoomCents: number,
+): StudioView["snapshot"] {
   const marks = shock ? marksByAccount(true) : null;
   const rows: StudioView["snapshot"] = [];
   for (const account of jordanPersona.accounts) {
@@ -691,7 +699,7 @@ function snapshotRows(equityCents: number | null, shock: boolean): StudioView["s
       rows.push({
         id: account.id,
         label: "Securities line",
-        amountCents: account.availableCreditCents,
+        amountCents: shock ? borrowingRoomCents : account.availableCreditCents,
         note: drawn === undefined ? "Available" : `${wholeUsd(drawn)} drawn today`,
       });
     }

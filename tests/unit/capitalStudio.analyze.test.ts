@@ -190,6 +190,14 @@ describe("Capital Studio adapter", () => {
     expect(cryptoRow?.note).toBe("after 25% drop");
     expect(stockRow?.amountCents).toBe(stressed.stress.securitiesAfterCents);
 
+    const lineAccount = jordanPersona.accounts.find((account) => account.kind === "line_of_credit");
+    const calmLine = view.snapshot.find((row) => row.id === lineAccount?.id);
+    const stressedLine = stressed.snapshot.find((row) => row.id === lineAccount?.id);
+    expect(calmLine?.amountCents).toBe(lineAccount?.availableCreditCents);
+    expect(stressedLine?.amountCents).toBe(stressed.stress.capacityAfterCents);
+    expect(stressedLine?.amountCents).toBeLessThan(calmLine?.amountCents ?? 0);
+    expect(stressedLine?.note).toBe(calmLine?.note);
+
     const locked = studio({ marketShockPct: -25, protectedSymbols: ["SCN-B"] });
     expect(locked.snapshot.find((row) => row.id === brokerage?.id)?.amountCents).toBe(
       stressedStocks,
@@ -198,7 +206,11 @@ describe("Capital Studio adapter", () => {
       stressedCrypto,
     );
 
-    for (const id of ["jordan-checking", "jordan-savings", "jordan-sbloc", "property-equity"]) {
+    expect(locked.snapshot.find((row) => row.id === lineAccount?.id)?.amountCents).toBe(
+      stressed.stress.capacityAfterCents,
+    );
+
+    for (const id of ["jordan-checking", "jordan-savings", "property-equity"]) {
       expect(stressed.snapshot.find((row) => row.id === id)?.amountCents).toBe(
         view.snapshot.find((row) => row.id === id)?.amountCents,
       );
