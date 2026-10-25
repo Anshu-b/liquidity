@@ -22,11 +22,13 @@ const purchase = {
 };
 
 test("Jeronimo's popover describes the sample card workspace", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
   const paired = await pairFrom(page, "/demo", "jeronimo");
   await expect(page.getByTestId("extension-pair-note")).toHaveText(
     "Uses a sample workspace. It has checking, savings, a card, and a brokerage account. Your real accounts are never connected.",
   );
   expect(paired.personaId).toBe("alex");
+  expect(await overlappingCopy(page)).toEqual([]);
   await shot(page, "pair-jeronimo");
 });
 
@@ -50,7 +52,32 @@ test("Ishayu's screen posts its own screen and shows the sample studio workspace
   await expect(page.getByTestId("extension-pair-note")).not.toContainText("Jordan");
   expect(paired.personaId).toBe("jordan");
   expect(await popoverOverlaps(page)).toEqual([]);
+  expect(await overlappingCopy(page)).toEqual([]);
   await shot(page, "pair-ishayu");
+});
+
+const RETIRED_COPY = [
+  { label: "Alex", pattern: /\bAlex\b/ },
+  { label: "Jordan", pattern: /\bJordan\b/ },
+  { label: "BJ's Wholesale", pattern: /BJ['’]s Wholesale/i },
+  { label: "party supplies", pattern: /party supplies/i },
+] as const;
+
+test("landing and demo copy omit retired names and the old party story", async ({ page }) => {
+  test.setTimeout(90_000);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const surfaces = ["/", "/demo", "/demo?studio=ishayu"] as const;
+  for (const path of surfaces) {
+    await page.goto(path);
+    if (path !== "/") {
+      await page.getByRole("button", { name: "Connect Chrome extension" }).click();
+      await expect(page.getByTestId("extension-pair-note")).toBeVisible();
+    }
+    const copy = await visibleCopy(page);
+    for (const banned of RETIRED_COPY) {
+      expect(copy, `${path} contains ${banned.label}`).not.toMatch(banned.pattern);
+    }
+  }
 });
 
 async function pairFrom(page: Page, path: string, screen: string): Promise<{ personaId?: string }> {
@@ -96,8 +123,56 @@ async function pairFrom(page: Page, path: string, screen: string): Promise<{ per
 }
 
 async function shot(page: Page, name: string): Promise<void> {
+  await page.addStyleTag({ content: "nextjs-portal { display: none !important; }" });
   mkdirSync("/opt/cursor/artifacts", { recursive: true });
   await page.screenshot({ path: `/opt/cursor/artifacts/${name}.png` });
+}
+
+/** Text a reader can see, including the open pairing popover and its accessible name. */
+async function visibleCopy(page: Page): Promise<string> {
+  return page.evaluate(() => {
+    const labeled = [...document.querySelectorAll("[aria-label], [alt], [title]")]
+      .map((element) =>
+        ["aria-label", "alt", "title"]
+          .map((name) => element.getAttribute(name) ?? "")
+          .filter((value) => value.length > 0)
+          .join("\n"),
+      )
+      .join("\n");
+    return `${document.body.innerText}\n${labeled}`;
+  });
+}
+
+/** Visible text outside the pairing card must not sit under the card. */
+async function overlappingCopy(page: Page): Promise<string[]> {
+  return page.evaluate(() => {
+    const popover = document.querySelector("[data-testid='extension-pair-popover']");
+    if (!(popover instanceof HTMLElement)) return ["missing popover"];
+    const box = popover.getBoundingClientRect();
+    const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    const hits: string[] = [];
+    let node = walker.nextNode();
+    while (node) {
+      const current = node;
+      node = walker.nextNode();
+      if (popover.contains(current)) continue;
+      const text = current.textContent?.replace(/\s+/g, " ").trim() ?? "";
+      if (!text) continue;
+      const range = document.createRange();
+      range.selectNodeContents(current);
+      for (const rect of range.getClientRects()) {
+        const overlaps =
+          rect.width > 1 &&
+          rect.height > 1 &&
+          rect.left < box.right - 1 &&
+          rect.right > box.left + 1 &&
+          rect.top < box.bottom - 1 &&
+          rect.bottom > box.top + 1;
+        if (overlaps) hits.push(text.slice(0, 80));
+      }
+    }
+    return hits;
+  });
 }
 
 /** Headline and account chips must stay clear of the pairing card at the caller's viewport. */
