@@ -39,6 +39,7 @@ test("Jeronimo explain refuses off-topic and sensitive questions", async ({ page
   await expect(page.getByTestId("capital-flow")).toBeVisible();
   await page.getByTestId("stage-explain").click();
   await expectCurrentCopy(page);
+  await expectOneDemoSwitch(page, "header");
   await expectClosedButtonClear(page);
   await askBoth(page);
 });
@@ -51,6 +52,7 @@ test("Ishayu studio refuses off-topic and sensitive questions", async ({ page })
   await expect(page.getByTestId("capital-studio")).toContainText("Index fund, lot A (stock)");
   await expect(page.getByTestId("capital-studio")).toContainText("Tech stock, lot B (stock)");
   await expectCurrentCopy(page);
+  await expectOneDemoSwitch(page, "persona");
   await expectClosedButtonClear(page);
   await askBoth(page);
 });
@@ -65,7 +67,12 @@ test("Jeronimo reveal and stress test keep the closed button clear", async ({ pa
   await page.getByTestId("stage-reveal").click();
   await expect(page.getByTestId("jeronimo-stage")).toHaveAttribute("data-stage", "reveal");
   await expect(page.getByTestId("reveal-stage")).toBeVisible();
+  await expect(page.getByTestId("capital-flow")).toHaveAttribute("data-settled", "true");
+  await expect(page.locator("[data-column=checkout]")).toContainText("BJ's Brewhouse");
+  await expect(page.locator("[data-column=later]")).toContainText("Card statement");
+  await expect(page.locator("[data-column=source][data-dimmed=true]")).toHaveCount(0);
   await expectCurrentCopy(page);
+  await expectOneDemoSwitch(page, "header");
   await expectClosedButtonClear(page);
   await askBoth(page);
   await expect(page.getByTestId("plan-chat-chip")).toHaveCount(0);
@@ -75,6 +82,7 @@ test("Jeronimo reveal and stress test keep the closed button clear", async ({ pa
 
   await page.getByTestId("stage-stress").click();
   await expect(page.getByTestId("jeronimo-stage")).toHaveAttribute("data-stage", "stress");
+  await expectOneDemoSwitch(page, "header");
   await expectClosedButtonClear(page);
 });
 
@@ -90,11 +98,23 @@ test("custom sandbox refuses off-topic and sensitive questions", async ({ page }
   await expect(sandbox).toBeVisible();
   await expect(page.getByTestId("cost-breakdown")).toContainText("Cost of this plan");
   await expectCurrentCopy(page);
+  await expectOneDemoSwitch(page, "persona");
   await expectClosedButtonClear(page);
   await askBoth(page);
 });
 
 const STALE_COPY = ["BJ's Wholesale Club", "SCN-A", "SCN-B"];
+
+/** Jeronimo uses the small header switch. Ishayu and the sandbox use the persona switch. */
+async function expectOneDemoSwitch(
+  page: import("@playwright/test").Page,
+  which: "header" | "persona",
+): Promise<void> {
+  const header = page.getByTestId("demo-switcher");
+  const persona = page.getByTestId("demo-mode-switch");
+  await expect(header).toHaveCount(which === "header" ? 1 : 0);
+  await expect(persona).toHaveCount(which === "persona" ? 1 : 0);
+}
 
 async function expectCurrentCopy(page: import("@playwright/test").Page): Promise<void> {
   const text = await page.locator("body").innerText();
