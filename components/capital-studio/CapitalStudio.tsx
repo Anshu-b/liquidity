@@ -6,7 +6,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { usd } from "@/components/capital-studio/money";
+import { usd, usdWhole } from "@/components/capital-studio/money";
 import type { DemoPersonaId } from "@/lib/contracts";
 import { ScenarioLab } from "@/components/demo/scenario-lab/ScenarioLab";
 import { PortfolioGuardrails } from "@/components/demo/PortfolioGuardrails";
@@ -32,7 +32,7 @@ function stressLine(studio: StudioView | null): string {
   }
   const winner = studio.strategies.find((strategy) => strategy.recommended);
   const cost = winner && winner.funded && winner.costCents !== null ? usd(winner.costCents) : null;
-  const room = `Borrowing room ${usd(studio.stress.capacityBeforeCents)} → ${usd(studio.stress.capacityAfterCents)}.`;
+  const room = `Borrowing room ${usdWhole(studio.stress.capacityBeforeCents)} → ${usdWhole(studio.stress.capacityAfterCents)}.`;
   if (studio.stress.outcome === "reranked" && cost !== null) {
     return `Reranked to the ${cost} mix. ${room}`;
   }
@@ -201,27 +201,20 @@ export function CapitalStudio({
             data-testid={row.id === "property-equity" ? "heloc-excluded" : undefined}
           >
             <span className="font-medium">{row.label}</span>{" "}
-            {row.amountCents === null ? row.note : usd(row.amountCents)}
+            {row.amountCents === null ? row.note : usdWhole(row.amountCents)}
             <span className="text-muted"> · {row.note}</span>
-            {row.id === "property-equity" ? (
-              <span className="text-muted">
-                {" "}
-                · {studio?.helocDisclosure ?? "Home equity is not an existing facility."}
-              </span>
-            ) : null}
           </p>
         ))}
         <p
           className="rounded-full border border-line bg-surface px-3 py-1 text-sm text-ink"
           data-testid="safe-to-spend"
         >
-          <span className="font-medium">Spendable cash</span>{" "}
+          <span className="font-medium">Cash above reserves:</span>{" "}
           {studio
             ? studio.safeToSpendCents === null
               ? "not computed"
-              : usd(studio.safeToSpendCents)
+              : usdWhole(studio.safeToSpendCents)
             : "…"}
-          <span className="text-muted"> · Without a sale</span>
         </p>
       </div>
 
@@ -302,6 +295,7 @@ export function CapitalStudio({
           onClick={toggleStress}
           data-testid="stress-toggle"
           className="shrink-0 motion-reduce:transition-none"
+          style={stressOn ? { backgroundColor: "var(--ink)", color: "var(--canvas)" } : undefined}
         >
           {stressOn ? "Clear 25% drop" : "Simulate 25% market drop"}
         </Button>

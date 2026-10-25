@@ -16,6 +16,8 @@ import {
 } from "@/lib/contracts";
 import type { UnitRatio } from "@/lib/contracts";
 import { jordanPersona } from "@/lib/demo/personas";
+import { formatAnnualRate } from "@/components/landing/format";
+import { fundingMixTitle, plainHoldingName } from "@/components/jeronimo/state/plainCopy";
 import type { CapitalStudioRequest } from "@/lib/demo/capitalStudio/schema";
 import type {
   StudioLotRow,
@@ -155,11 +157,11 @@ function present(input: {
   const unstressedBySpec = new Map(
     input.unstressed.decision.candidates.map((plan) => [specIdOf(plan.id), signature(plan)]),
   );
+  const collateral = collateralQuote();
   const strategies = input.displayed.decision.candidates.map((plan) =>
-    toStrategy(plan, input.displayed, goal, unstressedBySpec, input.shock),
+    toStrategy(plan, input.displayed, goal, unstressedBySpec, input.shock, collateral),
   );
   const featured = strategies.filter((strategy) => strategy.funded).slice(0, 3);
-  const collateral = collateralQuote();
   const safe = assessSafeToSpend(input.displayed.input);
   const property = jordanPersona.properties[0]
     ? estimatePropertyValue(jordanPersona.properties[0])
@@ -187,8 +189,8 @@ function present(input: {
     safeToSpendCents: safe.amountCents,
     safeToSpendNote:
       safe.amountCents === null
-        ? "Spendable cash was not computed because verified checking data is missing."
-        : "Cash that can leave checking without a sale and still keep the reserves.",
+        ? "Cash above reserves was not computed because verified checking data is missing."
+        : "Cash above the checking and savings reserves. It is not those balances.",
     helocDisclosure: heloc?.reason ?? "Not an existing facility—requires application",
     property: {
       valueCents: property?.estimatedValueCents ?? null,
@@ -239,6 +241,7 @@ function toStrategy(
   goal: number,
   unstressedBySpec: ReadonlyMap<string, string>,
   shock: boolean,
+  collateral: CollateralQuote,
 ): StudioStrategy {
   const summary = summarizeFundingPlanSales(run.snapshot, plan);
   const taxByLot = new Map((summary?.lots ?? []).map((lot) => [lot.lotId, lot]));
@@ -262,9 +265,16 @@ function toStrategy(
     costCents: plan.estimatedCostCents,
     taxCents: tax === undefined ? null : tax,
     interestCents: interest === undefined ? null : interest,
-    title: titleFor(specId),
+    title: fundingMixTitle(
+      plan.actions.map((action) => {
+        const kind = kindFor(action);
+        return { label: sourceLabel(action, symbolFor(action.sourceId), kind) };
+      }),
+    ),
     tradeoff: tradeoff(plan, funded, plan.id === run.decision.plan.id),
-    sources: plan.actions.map((action) => toSource(action, taxByLot.get(action.sourceId) ?? null)),
+    sources: plan.actions.map((action) =>
+      toSource(action, taxByLot.get(action.sourceId) ?? null, shock, collateral),
+    ),
     raisedCents: raised,
     shortfallCents: shortfall,
     unchangedUnderStress: shock && unchanged,
@@ -278,6 +288,8 @@ function toSource(
     estimatedTaxCents: number | null;
     realizedGainCents: number | null;
   } | null,
+  shock: boolean,
+  collateral: CollateralQuote,
 ): StudioSource {
   const kind = kindFor(action);
   const symbol = symbolFor(action.sourceId);
@@ -288,6 +300,7 @@ function toSource(
     symbol,
     label,
     kind,
+    context: sourceContext(action, kind, lot, shock, collateral),
     amountCents: action.amountCents,
     settlesOn: action.expectedSettlementOn,
     settlement: settlementLabel(action),
@@ -295,6 +308,16 @@ function toSource(
     gainCents: lot?.realizedGainCents ?? null,
     risks: risksFor(kind),
   };
+}
+
+/**
+ * @param amount - Integer cents.
+ * @returns Dollars with a trailing `.00` removed. Non-zero cents stay.
+ * Side effects: none.
+ */
+function wholeUsd(amount: number): string {
+  const text = formatUsd(cents(amount));
+  return text.endsWith(".00") ? text.slice(0, -3) : text;
 }
 
 function tradeoff(plan: FundingPlan, funded: boolean, winner: boolean): string {
@@ -325,33 +348,31 @@ function tradeoff(plan: FundingPlan, funded: boolean, winner: boolean): string {
     return `${lead} ${taxLine}`;
   }
   if (draw > 0 && stock > 0) {
-    return `Borrows ${formatUsd(cents(draw))} and sells ${formatUsd(cents(stock))} of stock. ${formatUsd(cents(interest))} is interest that would still be owed. ${taxLine} Collateral can be pressured if markets fall.`;
+    return `Borrows ${wholeUsd(draw)} and sells ${wholeUsd(stock)} of stock. ${formatUsd(cents(interest))} is interest that would still be owed. ${taxLine} Collateral can be pressured if markets fall.`;
   }
   if (draw > 0) {
-    return `Borrows ${formatUsd(cents(draw))} instead of selling investments. ${formatUsd(cents(interest))} is interest that would still be owed. The rate can change, and a market drop can tighten the line.`;
+    return `Borrows ${wholeUsd(draw)} instead of selling investments. ${formatUsd(cents(interest))} is interest that would still be owed. The rate can change, and a market drop can tighten the line.`;
   }
   return `Modeled cash cost is ${formatUsd(cents(plan.estimatedCostCents))}. ${taxLine}`.trim();
 }
 
-function titleFor(specId: string): string {
-  switch (specId) {
-    case "cash-crypto-and-lots":
-      return "Cash, crypto, and a small stock sale";
-    case "cash-and-tax-lot-sale":
-      return "Cash and a stock lot";
-    case "sale-highest-tax-lot":
-      return "Cash and the higher-gain lot";
-    case "hybrid-cash-sale-line":
-      return "Sell some and borrow the rest";
-    case "hybrid-cash-line":
-      return "Cash and borrowing";
-    case "existing-line-and-cash":
-      return "Cash and the securities line";
-    case "existing-line":
-      return "Securities line alone";
-    default:
-      return "Cash on hand only";
+function sourceContext(
+  action: FundingAction,
+  kind: StudioSourceKind,
+  lot: { estimatedTaxCents: number | null } | null,
+  shock: boolean,
+  collateral: CollateralQuote,
+): string | null {
+  if (kind === "credit") {
+    const line = jordanPersona.accounts.find((account) => account.id === action.sourceId);
+    const room = wholeUsd(shock ? collateral.capacityAfterCents : collateral.capacityBeforeCents);
+    const rate = line?.apr === undefined ? null : formatAnnualRate(line.apr);
+    return rate === null ? `Room ${room}` : `Borrowed at ${rate} · room ${room}`;
   }
+  if ((kind === "security" || kind === "crypto") && lot && lot.estimatedTaxCents !== null) {
+    return `Illustrative tax ${formatUsd(cents(lot.estimatedTaxCents))}`;
+  }
+  return null;
 }
 
 function kindFor(action: FundingAction): StudioSourceKind {
@@ -387,10 +408,7 @@ function sourceLabel(action: FundingAction, symbol: string | null, kind: StudioS
 }
 
 function holdingLabel(symbol: string, kind: StudioSourceKind | "security" | "crypto"): string {
-  if (symbol === "BTC") return "Bitcoin";
-  if (symbol === "ETH") return "Ether";
-  if (kind === "crypto") return symbol;
-  return `Stock ${symbol}`;
+  return plainHoldingName(symbol, kind === "crypto" ? "crypto" : "security");
 }
 
 function settlementLabel(action: FundingAction): string {
@@ -427,8 +445,8 @@ function stressNote(
   collateral: CollateralQuote,
   strategies: readonly StudioStrategy[],
 ): string {
-  const before = formatUsd(cents(collateral.capacityBeforeCents));
-  const after = formatUsd(cents(collateral.capacityAfterCents));
+  const before = wholeUsd(collateral.capacityBeforeCents);
+  const after = wholeUsd(collateral.capacityAfterCents);
   if (!shock) {
     return `Today's marks are in the ranking. Borrowing room at those marks is ${before}. After a 25% drop in the pledged stocks it would be ${after}. That drop is not applied until you turn it on.`;
   }
@@ -450,7 +468,7 @@ function protectionMessage(
   changed: boolean,
 ): string | null {
   if (symbols.length === 0) return null;
-  const names = symbols.join(", ");
+  const names = symbols.map((symbol) => plainHoldingName(symbol)).join(", ");
   const used = new Set(symbolsIn(unlocked.decision.plan));
   const inWinner = symbols.filter((symbol) => used.has(symbol));
   const cost = displayed.decision.plan.estimatedCostCents;
@@ -464,7 +482,7 @@ function protectionMessage(
   if (inWinner.length === 0) {
     return `${names} was not in the recommended mix. Other options changed, and the recommendation is now ${costLabel}.`;
   }
-  return `${inWinner.join(", ")} was in the recommended mix and is now locked. The optimizer ran again. The new recommendation costs ${costLabel}.`;
+  return `${inWinner.map((symbol) => plainHoldingName(symbol)).join(", ")} was in the recommended mix and is now locked. The optimizer ran again. The new recommendation costs ${costLabel}.`;
 }
 
 function symbolsIn(plan: FundingPlan): string[] {
@@ -506,7 +524,7 @@ function rejectedRows(
 }
 
 function borrowingNote(collateral: CollateralQuote): string {
-  return `The securities line is priced at 9.5% simple interest for the six-month comparison. Available credit is ${formatUsd(cents(collateral.limitCents))}. At today's pledged-stock marks the collateral room is ${formatUsd(cents(collateral.capacityBeforeCents))}. After a 25% drop it is ${formatUsd(cents(collateral.capacityAfterCents))}. Crypto is not collateral. A draw on this screen is proposed, not funded.`;
+  return `The securities line is priced at 9.5% simple interest for the six-month comparison. Available credit is ${wholeUsd(collateral.limitCents)}. At today's pledged-stock marks the collateral room is ${wholeUsd(collateral.capacityBeforeCents)}. After a 25% drop it is ${wholeUsd(collateral.capacityAfterCents)}. Crypto is not collateral. A draw on this screen is proposed, not funded.`;
 }
 
 function concentrationNote(book: { hhi: number | null } | null): string {
@@ -649,7 +667,7 @@ function snapshotRows(equityCents: number | null): StudioView["snapshot"] {
     id: "property-equity",
     label: "Home equity",
     amountCents: equityCents,
-    note: "Not spendable",
+    note: "not used",
   });
   return rows;
 }
