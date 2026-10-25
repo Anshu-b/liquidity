@@ -23,7 +23,7 @@ const purchase = {
 test("Jeronimo's popover describes the sample card workspace", async ({ page }) => {
   const paired = await pairFrom(page, "/demo", "jeronimo");
   await expect(page.getByTestId("extension-pair-note")).toHaveText(
-    "Pairs a sample workspace: checking, savings, a card, and a brokerage account. Your real accounts are never connected.",
+    "Uses a sample workspace. It has checking, savings, a card, and a brokerage account. Your real accounts are never connected.",
   );
   expect(paired.personaId).toBe("alex");
 });
@@ -31,7 +31,7 @@ test("Jeronimo's popover describes the sample card workspace", async ({ page }) 
 test("Capital Studio's popover describes the sample studio workspace", async ({ page }) => {
   const paired = await pairFrom(page, "/demo?studio=jordan", "jordan");
   await expect(page.getByTestId("extension-pair-note")).toHaveText(
-    "Pairs a sample workspace: checking, savings, a brokerage account, crypto, and a line of credit. Your real accounts are never connected.",
+    "Uses a sample workspace. It has checking, savings, a brokerage account, crypto, and a line of credit. Your real accounts are never connected.",
   );
   expect(paired.personaId).toBe("jordan");
 });

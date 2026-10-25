@@ -27,9 +27,9 @@ export interface PairingWorkspace {
  * The words do not include a persona name. `personaId` stays on the API.
  */
 const SAMPLE_WORKSPACE: Record<DemoPersonaId, string> = {
-  alex: "Pairs a sample workspace: checking, savings, a card, and a brokerage account. Your real accounts are never connected.",
+  alex: "Uses a sample workspace. It has checking, savings, a card, and a brokerage account. Your real accounts are never connected.",
   jordan:
-    "Pairs a sample workspace: checking, savings, a brokerage account, crypto, and a line of credit. Your real accounts are never connected.",
+    "Uses a sample workspace. It has checking, savings, a brokerage account, crypto, and a line of credit. Your real accounts are never connected.",
 };
 
 /**

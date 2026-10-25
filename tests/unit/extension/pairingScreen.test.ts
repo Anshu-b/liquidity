@@ -22,9 +22,9 @@ describe("pairing screen", () => {
 
   it("describes the sample accounts and does not name a persona", () => {
     const card =
-      "Pairs a sample workspace: checking, savings, a card, and a brokerage account. Your real accounts are never connected.";
+      "Uses a sample workspace. It has checking, savings, a card, and a brokerage account. Your real accounts are never connected.";
     const studio =
-      "Pairs a sample workspace: checking, savings, a brokerage account, crypto, and a line of credit. Your real accounts are never connected.";
+      "Uses a sample workspace. It has checking, savings, a brokerage account, crypto, and a line of credit. Your real accounts are never connected.";
     expect(pairingNote("jeronimo", "alex")).toBe(card);
     expect(pairingNote("custom", "alex")).toBe(card);
     expect(pairingNote("jordan", "alex")).toBe(card);
