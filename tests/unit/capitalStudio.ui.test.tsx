@@ -71,9 +71,10 @@ describe("Capital Studio screen", () => {
       root.render(<CapitalStudio />);
     });
     await flush();
-    expect(container.textContent).toContain("$170.00");
-    expect(container.textContent).toContain("$350.00");
-    expect(container.textContent).toContain("$994.86");
+    expect(container.textContent).toContain("$1,873.97");
+    expect(container.textContent).toContain("$1,992.99");
+    expect(container.textContent).toContain("$2,112.00");
+    expect(container.textContent).toContain("Ishayu");
     expect(container.textContent).not.toMatch(/optimizeFunding|forecastHash/);
 
     const stock = container.querySelector<HTMLButtonElement>('[data-spec="cash-and-tax-lot-sale"]');
@@ -87,7 +88,7 @@ describe("Capital Studio screen", () => {
     expect(ids).toContain("jordan-lot-b");
     expect(ids).not.toContain("jordan-lot-btc");
     const lot = sources.find((node) => node.dataset.source === "jordan-lot-b");
-    expect(lot?.textContent).toContain("$35,000.00");
+    expect(lot?.textContent).toContain("$40,000.00");
     expect(
       container.querySelector("[data-testid='funding-diagram']")?.getAttribute("data-funded"),
     ).toBe("true");
@@ -116,11 +117,9 @@ describe("Capital Studio screen", () => {
         ?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
     });
     expect(container.querySelector("[role='dialog']")).toBeNull();
-    const recommended = container.querySelector<HTMLButtonElement>(
-      '[data-spec="cash-crypto-and-lots"]',
-    );
+    const recommended = container.querySelector<HTMLButtonElement>('[data-spec="existing-line"]');
     expect(recommended?.getAttribute("aria-checked")).toBe("true");
-    expect(container.textContent).toContain("Bitcoin");
+    expect(container.textContent).toContain("Securities line");
   });
 
   it("stresses the book from the control and does not fund cash alone", async () => {
@@ -157,10 +156,10 @@ describe("Capital Studio screen", () => {
     expect(container.querySelector("[data-testid='stress-toggle']")?.textContent).toContain(
       "Simulate 25% market drop",
     );
-    expect(container.textContent).toContain("$170.00");
+    expect(container.textContent).toContain("$1,873.97");
   });
 
-  it("locks SCN-B, reruns the optimizer, and morphs the diagram", async () => {
+  it("locks SCN-B without moving the line, and the sale card switches lots", async () => {
     await act(async () => {
       root.render(<CapitalStudio />);
     });
@@ -175,17 +174,16 @@ describe("Capital Studio screen", () => {
       "true",
     );
     const message = container.querySelector("[data-testid='protect-message']")?.textContent ?? "";
-    expect(message).toMatch(/SCN-B was in the recommended mix/i);
-    expect(message).toContain("$910.71");
+    expect(message).toMatch(/not in the recommended mix/i);
+    expect(message).toMatch(/unchanged/i);
     const recommended = container.querySelector("[role='radio'][aria-checked='true']");
-    expect(recommended?.textContent).toContain("$910.71");
+    expect(recommended?.getAttribute("data-spec")).toBe("existing-line");
+    expect(recommended?.textContent).toContain("$1,873.97");
+    const sale = container.querySelector("[data-spec='cash-and-tax-lot-sale']");
+    expect(sale?.textContent).toContain("$4,840.00");
     const sources = [...container.querySelectorAll<HTMLElement>("[data-testid='source-node']")];
-    const ids = sources.map((node) => node.dataset.source);
-    expect(ids).toContain("jordan-lot-a");
-    expect(ids).not.toContain("jordan-lot-b");
-    expect(container.querySelector("[data-testid='locked-out']")?.textContent).toMatch(
-      /Stock SCN-B is locked/,
-    );
+    expect(sources.map((node) => node.dataset.source)).toContain("jordan-sbloc");
+    expect(sources.map((node) => node.dataset.source)).not.toContain("jordan-lot-b");
   });
 
   it("says SCN-A was not in the mix and leaves the picture unchanged", async () => {
@@ -214,8 +212,8 @@ describe("Capital Studio screen", () => {
     ).toBe("cash-and-tax-lot-sale");
     const sources = [...container.querySelectorAll<HTMLElement>("[data-testid='source-node']")];
     expect(sources.map((node) => node.dataset.source)).toContain("jordan-lot-b");
-    expect(container.querySelector("[data-spec='cash-crypto-and-lots']")?.textContent).toContain(
-      "$170.00",
+    expect(container.querySelector("[data-spec='existing-line']")?.textContent).toContain(
+      "$1,873.97",
     );
   });
 });

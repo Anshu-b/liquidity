@@ -53,8 +53,9 @@ known. The portfolio response sets `saleComparisonFundsNetOfTax` to true. See de
 `nearLongTermInsights` publishes a sentence only when a lot is still short-term, the long-term date
 is inside 90 calendar days, and the unrealized gain at the current mark is positive. The savings are
 today's short-term tax minus today's long-term tax on a full sale at that mark. The mark is not a
-forecast. Ninety days is a planning window, not a statute. Jordan's seed lots are already long-term
-on 2026-10-24, so the demo book does not show the sentence. The engine still computes it.
+forecast. Ninety days is a planning window, not a statute. Ishayu's seed lots were acquired in 2026
+and are still short-term on 2026-10-24, and none of them reaches the one-year mark inside 90 days,
+so the demo book does not show the sentence. The engine still computes it.
 
 ## Contract
 

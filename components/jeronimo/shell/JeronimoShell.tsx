@@ -79,8 +79,8 @@ export function JeronimoShell({ demo }: { demo: JeronimoController }) {
           <StageRail stage={demo.stage} onSelect={demo.goTo} />
         </div>
         <div className="flex shrink-0 items-center gap-3 text-sm">
-          <Link href="/demo?persona=jordan" className="text-muted">
-            Jordan
+          <Link href="/demo?persona=ishayu" className="text-muted">
+            Ishayu
           </Link>
           <Button variant="secondary" data-testid="reset-demo" onClick={demo.reset}>
             Reset demo
