@@ -98,6 +98,43 @@ export interface ImpactViewModel {
   assumptions: { id: string; label: string }[];
   /** Other server options, in plain words. Empty when the body has no comparison. */
   alternatives: string[];
+  /**
+   * Translated infeasible candidates, such as a savings transfer that is still short.
+   * Dollars are the engine's safe-to-spend gap. Empty when that gap was not returned.
+   */
+  candidateNotes: string[];
+  /** Candidate labels that are not sentences. Hidden behind developer details. */
+  developerNotes: string[];
+  /** Bills already on the calendar. Dates are `Mon D`. Amounts are dollar strings. */
+  bills: { id: string; line: string }[];
+  /**
+   * False when this preview is a debit shortfall or the engine marked the path infeasible.
+   * The popup must not title a section "Recommended way to pay" in that case.
+   */
+  recommendPay: boolean;
+  /**
+   * True when the engine marked this path feasible and the debit does not exceed cash set aside.
+   * An infeasible path is false. Unknown data is false.
+   */
+  feasiblePath: boolean;
+  /** True when {@link recommendPay} is false because the engine cannot cover this path. */
+  infeasible: boolean;
+  /**
+   * Plain-dollar gap from `safeToSpend.afterCents` or incremental funding.
+   * Null when the engine did not return that figure.
+   */
+  whatItWouldTake: string | null;
+  /**
+   * Best feasible alternative the engine returned for an infeasible path.
+   * Null when every returned candidate is infeasible.
+   */
+  betterOption: string | null;
+  /** Modeled cost of {@link betterOption}, in cents. Null when the engine omitted a cost. */
+  betterOptionCostCents: number | null;
+  /** Feasible plan label from the engine. Null when this path is not feasible. */
+  recommendedLabel: string | null;
+  /** Modeled cost of {@link recommendedLabel}, in cents. Null when no cost was returned. */
+  recommendedCostCents: number | null;
   timeline: TimelinePoint[];
 }
 
@@ -115,6 +152,7 @@ export function presentReason(text: string): string {
   const words = /^[a-z0-9_]+$/.test(base) ? sentenceFromCode(base) : base;
   return words
     .replace(/(-?\d+) cents\b/g, (_, digits: string) => formatCents(Number(digits)))
+    .replace(/\b(\d{4}-\d{2}-\d{2})\b/g, (iso: string) => formatPopupDate(iso))
     .replace(/\ba item\b/g, "an item");
 }
 
@@ -126,14 +164,116 @@ export function presentReason(text: string): string {
  * Side effects: none.
  */
 export function decisionText(view: ImpactViewModel): string {
+  return openDecisionCopy(view);
+}
+
+/**
+ * The decision block the popup shows before Evidence.
+ *
+ * @param view - Display fields from {@link viewPurchaseImpact}. Amounts are already dollar strings.
+ * @returns Verdict, shortfall, and either a feasible recommendation or a better option.
+ *   An infeasible view does not include "Recommended way to pay".
+ *   Does not throw.
+ * Side effects: none.
+ */
+export function openDecisionCopy(view: ImpactViewModel): string {
+  const lines = [view.verdict, view.affordAnswer, view.whatItWouldTake, view.betterOption];
+  if (view.recommendPay) {
+    lines.push("Recommended way to pay", view.checkoutLabel, view.sourceOfFunds, view.payAnswer);
+  }
+  return lines.filter((line): line is string => Boolean(line)).join("\n");
+}
+
+/**
+ * Evidence sentences, with dates already written as `Mon D` and amounts as dollars.
+ *
+ * @param view - Display fields from {@link viewPurchaseImpact}.
+ * @returns Notes, bills, and candidate sentences. Does not throw.
+ * Side effects: none.
+ */
+export function evidenceCopy(view: ImpactViewModel): string {
   return [
-    view.verdict,
-    view.affordAnswer,
-    view.checkoutLabel,
-    view.sourceOfFunds,
-    view.payAnswer,
+    view.safeNote,
+    view.fundingNote,
     view.timingAnswer,
+    ...view.candidateNotes,
+    ...view.developerNotes,
+    ...view.bills.map((bill) => bill.line),
+    ...visibleNotes(view),
+    ...view.timeline.map((point) => forecastPointLabel(point)),
   ].join("\n");
+}
+
+/**
+ * Drops disclaimer and tax lines that the review card already shows.
+ *
+ * @param view - Display fields from {@link viewPurchaseImpact}.
+ * @returns The notes worth listing under Evidence. Does not throw.
+ * Side effects: none.
+ */
+export function visibleNotes(view: ImpactViewModel): string[] {
+  return unique(
+    [...view.reasons, ...view.assumptions.map((item) => item.label)].filter(
+      (line) => !isRepeatedPreviewNote(line),
+    ),
+  );
+}
+
+/**
+ * One forecast row for the collapsed list.
+ *
+ * @param point - Engine cents and an ISO date.
+ * @returns `Mon D` plus dollar amounts. Does not throw. An unreadable date is left unchanged.
+ * Side effects: none.
+ */
+export function forecastPointLabel(point: TimelinePoint): string {
+  return `${formatPopupDate(point.date)}: before ${formatCents(point.beforeCents)}, after ${formatCents(point.afterCents)}`;
+}
+
+/**
+ * True when a second purchase-impact call should compare the other checkout method.
+ *
+ * @param result - Parsed purchase-impact body. Cents stay integers.
+ * @param extras - Adapter fields. Missing extras use the current body.
+ * @returns True when this path is infeasible. A feasible path returns false. Does not throw.
+ * Side effects: none.
+ */
+export function needsAlternatePreview(
+  result: PurchaseImpactResult,
+  extras: ImpactExtras = EMPTY_EXTRAS,
+): boolean {
+  return viewPurchaseImpact(result, extras).infeasible;
+}
+
+/**
+ * Keeps a feasible other checkout when the selected path is infeasible.
+ *
+ * @param primary - View for the checkout the person selected.
+ * @param alternate - View for the other checkout, or null when that call did not return a preview.
+ * @returns The primary view. `betterOption` becomes the alternate when that path is feasible and
+ *   its modeled cost is lower, or when the primary has no feasible alternative.
+ *   An infeasible alternate is ignored. Does not throw.
+ * Side effects: none.
+ */
+export function withAlternateOption(
+  primary: ImpactViewModel,
+  alternate: ImpactViewModel | null,
+): ImpactViewModel {
+  if (primary.recommendPay || !alternate?.feasiblePath) return primary;
+  const option = alternateCheckoutOption(alternate);
+  if (!option) return primary;
+  if (
+    primary.betterOption &&
+    primary.betterOptionCostCents !== null &&
+    (option.costCents === null || primary.betterOptionCostCents <= option.costCents)
+  ) {
+    return primary;
+  }
+  return {
+    ...primary,
+    betterOption: option.text,
+    betterOptionCostCents: option.costCents,
+  };
 }
 
 /**
@@ -192,22 +332,42 @@ export function viewPurchaseImpact(
     [
       ...result.rejectionReasons,
       ...result.warningCodes,
-      ...result.candidateSummaries.map((row) => row.title),
+      ...result.candidateSummaries
+        .filter((row) => isHypotheticalTitle(row.title))
+        .map((row) => row.title),
     ].map(presentReason),
   );
-  const afford = analysis
-    ? analysisAfford(analysis.status, shortfall && analysis.status !== "feasible")
-    : affordCopy(result, shortfall, blocked);
+  const infeasible = pathIsInfeasible(result, analysis, shortfall, blocked);
+  const recommendPay = !infeasible;
+  const feasiblePath =
+    recommendPay &&
+    (analysis ? analysis.status === "feasible" : allowsSuccessLanguage(result, extras));
+  const afford = shortfall
+    ? affordCopy(result, true, false)
+    : analysis
+      ? analysisAfford(analysis.status, false)
+      : affordCopy(result, false, blocked);
   const payment = analysis
-    ? paymentFromAnalysis(analysis, result, mode)
-    : paymentCopy(result, mode, extras, allowSuccess);
+    ? paymentFromAnalysis(analysis, result, mode, recommendPay)
+    : paymentCopy(result, mode, extras, allowSuccess && recommendPay);
+  const shortfallCents = shortfall && after !== null ? Math.abs(after) : null;
+  const noted = candidateNotesFor(result, analysis, shortfallCents);
+  const better = pickBetterOption(analysis, result, extras, infeasible);
+  const recommended = feasiblePath
+    ? recommendedFacts(analysis, result, extras)
+    : emptyRecommendation();
+  const optionLines = analysis
+    ? analysisAlternatives(analysis, shortfallCents, better?.id ?? null)
+    : alternatives(extras.strategyComparison, allowSuccess);
   return {
     verdict: afford.verdict,
     verdictTone: afford.tone,
     affordAnswer: afford.answer,
     checkoutLabel: payment.checkoutLabel,
     sourceOfFunds: payment.sourceOfFunds,
-    payAnswer: payment.payAnswer,
+    payAnswer: recommendPay
+      ? payment.payAnswer
+      : payment.payAnswer.replace(/Recommended way to pay: [^.]+\.?\s*/g, "").trim(),
     timingAnswer: analysis
       ? timingFromAnalysis(analysis, result, mode)
       : timingAnswer(result, mode),
@@ -215,17 +375,29 @@ export function viewPurchaseImpact(
     safeBeforeCents: before,
     safeAfterCents: after,
     safeToSpendMode: mode,
-    figureLabel: allowSuccess ? "Safe to spend" : "Cash set aside for bills",
-    safeNote: safeNote(mode, before, after, allowSuccess),
+    figureLabel: allowSuccess && recommendPay ? "Safe to spend" : "Cash set aside for bills",
+    safeNote: safeNote(mode, before, after, allowSuccess && recommendPay),
     details: cardDetails(result, mode),
     fundingNote: describeFunding(result),
     reasons,
     assumptions: result.assumptions
       .map((item) => ({ id: item.id, label: presentReason(item.label) }))
       .filter((item) => !reasons.includes(item.label)),
-    alternatives: analysis
-      ? analysisAlternatives(analysis)
-      : alternatives(extras.strategyComparison, allowSuccess),
+    alternatives: optionLines.filter((line) => !noted.notes.some((note) => line.includes(note))),
+    candidateNotes: noted.notes,
+    developerNotes: noted.developer,
+    bills: result.existingObligations.map((item) => ({
+      id: item.id,
+      line: `${item.title} · ${formatCents(item.amountCents)} · ${formatPopupDate(item.dueDate)}`,
+    })),
+    recommendPay,
+    feasiblePath,
+    infeasible,
+    whatItWouldTake: infeasible ? describeWhatItWouldTake(result, shortfall) : null,
+    betterOption: better?.text ?? null,
+    betterOptionCostCents: better?.costCents ?? null,
+    recommendedLabel: recommended.label,
+    recommendedCostCents: recommended.costCents,
     timeline,
   };
 }
@@ -246,6 +418,243 @@ export function allowsSuccessLanguage(result: PurchaseImpactResult, extras: Impa
   if (conditional) return false;
   if (result.candidateSummaries.some((row) => row.feasible)) return true;
   return result.affordability === "covered";
+}
+
+function pathIsInfeasible(
+  result: PurchaseImpactResult,
+  analysis: FundingAnalysis | null,
+  shortfall: boolean,
+  blocked: boolean,
+): boolean {
+  if (shortfall || blocked) return true;
+  if (analysis) return analysis.status === "infeasible";
+  if (result.affordability === "not_safely_funded") return true;
+  return (
+    result.candidateSummaries.length > 0 && result.candidateSummaries.every((row) => !row.feasible)
+  );
+}
+
+function isHypotheticalTitle(title: string): boolean {
+  return /^hypothetical plan is\b/i.test(title.trim());
+}
+
+function isRepeatedPreviewNote(text: string): boolean {
+  return (
+    /tax and shipping/i.test(text) ||
+    /does not buy, transfer, or sell/i.test(text) ||
+    /does not sell investments or transfer funds/i.test(text) ||
+    /does not save a plan, approve a transfer, or move money/i.test(text) ||
+    /does not move the money/i.test(text) ||
+    /not feasible under the current constraints/i.test(text) ||
+    /no money moved or purchase placed/i.test(text) ||
+    /a feasible plan is on file/i.test(text)
+  );
+}
+
+function describeWhatItWouldTake(result: PurchaseImpactResult, shortfall: boolean): string | null {
+  const after = result.safeToSpend.afterCents;
+  if (shortfall && after !== null && after < 0) {
+    const amount = formatCents(Math.abs(after));
+    const date = friendlyDate(
+      result.paymentTiming.projectedPurchasePayableOn ??
+        result.firstPotentialShortfallOn ??
+        result.purchase.intendedPurchaseOn,
+    );
+    return date
+      ? `You're ${amount} short of what you need for bills by ${date}.`
+      : `You're ${amount} short of what you need for bills.`;
+  }
+  const extra = result.incrementalFundingNeededCents;
+  if (extra !== null && extra > 0) {
+    const amount = formatCents(extra);
+    const date = friendlyDate(result.firstPotentialShortfallOn);
+    return date ? `You would need ${amount} more by ${date}.` : `You would need ${amount} more.`;
+  }
+  return null;
+}
+
+function friendlyDate(iso: string | undefined): string | null {
+  if (!iso) return null;
+  const formatted = formatPopupDate(iso);
+  if (/^\d{4}-\d{2}-\d{2}$/.test(formatted)) return null;
+  return formatted;
+}
+
+function infeasibleCandidateSentence(title: string, shortfallCents: number | null): string | null {
+  if (shortfallCents === null || shortfallCents <= 0) return null;
+  const amount = formatCents(shortfallCents);
+  const key = title.trim().toLowerCase().replace(/\.$/, "");
+  if (key.includes("savings then checking")) {
+    return `Moving savings into checking first would still leave you ${amount} short.`;
+  }
+  if (key.includes("checking then savings")) {
+    return `Using checking before savings would still leave you ${amount} short.`;
+  }
+  if (key === "checking and savings") {
+    return `Using checking and savings would still leave you ${amount} short.`;
+  }
+  return null;
+}
+
+function candidateNotesFor(
+  result: PurchaseImpactResult,
+  analysis: FundingAnalysis | null,
+  shortfallCents: number | null,
+): { notes: string[]; developer: string[] } {
+  const notes: string[] = [];
+  const developer: string[] = [];
+  const seen = new Set<string>();
+  const add = (title: string, feasible: boolean) => {
+    if (isHypotheticalTitle(title)) return;
+    const sentence = feasible ? null : infeasibleCandidateSentence(title, shortfallCents);
+    if (sentence) {
+      if (seen.has(sentence)) return;
+      seen.add(sentence);
+      notes.push(sentence);
+      return;
+    }
+    if (feasible) return;
+    const plain = presentReason(title);
+    if (!plain || seen.has(plain) || isRepeatedPreviewNote(plain)) return;
+    seen.add(plain);
+    developer.push(plain);
+  };
+  for (const row of result.candidateSummaries) add(row.title, row.feasible);
+  if (analysis) {
+    for (const candidate of analysis.candidates) add(candidate.label, candidate.feasible);
+  }
+  return { notes, developer };
+}
+
+interface BetterOptionPick {
+  id: string | null;
+  text: string;
+  costCents: number | null;
+}
+
+function pickBetterOption(
+  analysis: FundingAnalysis | null,
+  result: PurchaseImpactResult,
+  extras: ImpactExtras,
+  infeasible: boolean,
+): BetterOptionPick | null {
+  if (!infeasible) return null;
+  if (analysis) {
+    const feasible = analysis.candidates.filter((candidate) => candidate.feasible);
+    const picked =
+      feasible.find((candidate) => candidate.id === analysis.recommendedCandidateId) ??
+      cheapest(feasible, (candidate) => candidate.costs.totalCents);
+    if (picked) {
+      return {
+        id: picked.id,
+        costCents: picked.costs.totalCents,
+        text: describeOption(picked.label, picked.costs.totalCents, picked.checkoutMethod),
+      };
+    }
+  }
+  const comparison = extras.strategyComparison;
+  if (comparison && !comparison.infeasible && comparison.eligible.length > 0) {
+    const picked =
+      comparison.eligible.find((row) => row.candidateId === comparison.recommendedId) ??
+      cheapest(comparison.eligible, (row) => row.estimatedCostCents);
+    if (picked) {
+      return {
+        id: picked.candidateId,
+        costCents: picked.estimatedCostCents,
+        text: describeOption(picked.label, picked.estimatedCostCents, null),
+      };
+    }
+  }
+  const rows = result.candidateSummaries.filter(
+    (row) => row.feasible && !isHypotheticalTitle(row.title),
+  );
+  const picked = cheapest(rows, (row) => row.estimatedCostCents);
+  if (!picked) return null;
+  return {
+    id: picked.id,
+    costCents: picked.estimatedCostCents,
+    text: describeOption(picked.title, picked.estimatedCostCents, null),
+  };
+}
+
+function cheapest<T>(rows: readonly T[], costOf: (row: T) => number | null): T | null {
+  if (rows.length === 0) return null;
+  return (
+    [...rows].sort((left, right) => {
+      const leftCost = costOf(left);
+      const rightCost = costOf(right);
+      if (leftCost === null && rightCost === null) return 0;
+      if (leftCost === null) return 1;
+      if (rightCost === null) return -1;
+      return leftCost - rightCost;
+    })[0] ?? null
+  );
+}
+
+function describeOption(
+  label: string,
+  costCents: number | null,
+  checkout: "card" | "debit" | null,
+): string {
+  const how =
+    checkout === "card"
+      ? "Pay by credit card."
+      : checkout === "debit"
+        ? "Debit from checking."
+        : null;
+  const name = label.trim().replace(/\.$/, "");
+  const cost = costCents === null ? null : `Modeled cost ${formatCents(costCents)}.`;
+  return joinSentences([how, `${name}.`, cost]);
+}
+
+function emptyRecommendation(): { label: string | null; costCents: number | null } {
+  return { label: null, costCents: null };
+}
+
+function recommendedFacts(
+  analysis: FundingAnalysis | null,
+  result: PurchaseImpactResult,
+  extras: ImpactExtras,
+): { label: string | null; costCents: number | null } {
+  if (analysis) {
+    const picked = recommendedCandidate(analysis);
+    if (!picked) return emptyRecommendation();
+    return { label: picked.label, costCents: picked.costs.totalCents };
+  }
+  const comparison = extras.strategyComparison;
+  if (comparison?.recommendedId && !comparison.infeasible) {
+    const picked = comparison.eligible.find((row) => row.candidateId === comparison.recommendedId);
+    if (picked) return { label: picked.label, costCents: picked.estimatedCostCents };
+  }
+  const summary = result.candidateSummaries.find(
+    (row) => row.feasible && !isHypotheticalTitle(row.title),
+  );
+  if (!summary) return emptyRecommendation();
+  return { label: summary.title, costCents: summary.estimatedCostCents };
+}
+
+function alternateCheckoutOption(view: ImpactViewModel): {
+  text: string;
+  costCents: number | null;
+} | null {
+  if (!view.feasiblePath) return null;
+  const how =
+    view.safeToSpendMode === "card"
+      ? "Pay by credit card."
+      : view.safeToSpendMode === "debit"
+        ? "Debit from checking."
+        : null;
+  if (!how) return null;
+  const label = view.recommendedLabel?.trim().replace(/\.$/, "");
+  const cost = view.recommendedCostCents;
+  return {
+    costCents: cost,
+    text: joinSentences([
+      how,
+      label ? `${label}.` : null,
+      cost !== null ? `Modeled cost ${formatCents(cost)}.` : null,
+    ]),
+  };
 }
 
 function analysisAfford(
@@ -281,6 +690,7 @@ function paymentFromAnalysis(
   analysis: FundingAnalysis,
   result: PurchaseImpactResult,
   mode: SafeToSpendMode,
+  recommendPay: boolean,
 ): { checkoutLabel: string; sourceOfFunds: string; payAnswer: string } {
   const recommended = recommendedCandidate(analysis);
   const shown = shownMode(analysis, result, mode);
@@ -294,7 +704,7 @@ function paymentFromAnalysis(
         : "A later card bill. The card is only how you pay at checkout.",
       payAnswer: joinSentences([
         cardCheckoutSentence(result),
-        analysisRecommendation(analysis, recommended, "card"),
+        analysisRecommendation(analysis, recommended, "card", recommendPay),
       ]),
     };
   }
@@ -302,8 +712,8 @@ function paymentFromAnalysis(
     checkoutLabel: "Debit from checking",
     sourceOfFunds: "Checking. How you pay and where the money comes from are the same.",
     payAnswer: joinSentences([
-      "A checking debit takes the money from checking now. This preview does not sell investments or transfer funds.",
-      analysisRecommendation(analysis, recommended, "debit"),
+      "A checking debit takes the money from checking now.",
+      analysisRecommendation(analysis, recommended, "debit", recommendPay),
     ]),
   };
 }
@@ -330,8 +740,11 @@ function analysisRecommendation(
   analysis: FundingAnalysis,
   recommended: FundingAnalysisCandidate | null,
   mode: "debit" | "card",
+  recommendPay: boolean,
 ): string {
-  if (analysis.status === "infeasible" || !recommended) return NO_FEASIBLE_STRATEGY;
+  if (!recommendPay || analysis.status === "infeasible" || !recommended) {
+    return analysis.status === "feasible" ? "" : NO_FEASIBLE_STRATEGY;
+  }
   const lead =
     mode === "card" || recommended.kind === "card_then_fund"
       ? `Recommended way to cover the later bill: ${recommended.label}.`
@@ -367,7 +780,7 @@ function describeFlows(analysis: FundingAnalysis, candidate: FundingAnalysisCand
     const from = nodes.get(flow.fromNode);
     const to = nodes.get(flow.toNode);
     if (!from || !to) continue;
-    const when = formatMonthDay(flow.date);
+    const when = formatPopupDate(flow.date);
     const amount = formatCents(flow.amountCents);
     if (flow.phase === "checkout") {
       lines.push(
@@ -399,10 +812,18 @@ function laterSourceLabels(
   return unique(labels);
 }
 
-function analysisAlternatives(analysis: FundingAnalysis): string[] {
+function analysisAlternatives(
+  analysis: FundingAnalysis,
+  shortfallCents: number | null,
+  skipId: string | null,
+): string[] {
   const lines: string[] = [];
   for (const candidate of analysis.candidates) {
-    if (candidate.id === analysis.recommendedCandidateId) continue;
+    if (candidate.id === skipId) continue;
+    if (candidate.id === analysis.recommendedCandidateId && candidate.feasible) continue;
+    if (!candidate.feasible && infeasibleCandidateSentence(candidate.label, shortfallCents)) {
+      continue;
+    }
     if (candidate.feasible) {
       lines.push(`Another option: ${candidate.label}.`);
       continue;
@@ -410,7 +831,7 @@ function analysisAlternatives(analysis: FundingAnalysis): string[] {
     const text = candidate.rejectionReasons
       .map((reason) => plainRejection(reason.text))
       .find((reason): reason is string => reason !== null);
-    lines.push(text ? `Not used: ${candidate.label}. ${text}` : `Not used: ${candidate.label}.`);
+    if (text) lines.push(text);
   }
   return lines.slice(0, 4);
 }
@@ -453,15 +874,15 @@ export function describeFunding(result: PurchaseImpactResult): string {
   const date = result.firstPotentialShortfallOn;
   if (extra === null && !date) return "Additional funding: not calculated.";
   if (extra === null && date) {
-    return `Without new funding, checking first goes under its floor on ${formatMonthDay(date)}.`;
+    return `Without new funding, checking first goes under its floor on ${formatPopupDate(date)}.`;
   }
   if (extra === 0 && !date) return "No additional funding beyond the current plan.";
   if (extra === 0 && date) {
-    return `No additional funding beyond the current plan. Without new funding, checking first goes under its floor on ${formatMonthDay(date)}.`;
+    return `No additional funding beyond the current plan. Without new funding, checking first goes under its floor on ${formatPopupDate(date)}.`;
   }
   if (extra === null) return "Additional funding: not calculated.";
   const amount = formatCents(extra);
-  const when = date ? formatMonthDay(date) : null;
+  const when = date ? formatPopupDate(date) : null;
   const prior = date ? baselineShortOnOrBefore(result.baselineForecast, date) : null;
   const debit = result.immediate.debitCashDeltaCents;
   const covered =
@@ -471,7 +892,7 @@ export function describeFunding(result: PurchaseImpactResult): string {
     result.safeToSpend.afterCents !== null &&
     result.safeToSpend.afterCents >= 0;
   if (prior && extra > 0) {
-    return `Your forecast is already short on ${formatMonthDay(prior)}; this purchase adds ${amount} to the gap.`;
+    return `Your forecast is already short on ${formatPopupDate(prior)}; this purchase adds ${amount} to the gap.`;
   }
   if (covered && when && date && fundedDayHolds(result, date)) {
     return `The unfunded forecast is short on ${when}; this purchase adds ${amount} to that gap. The cash set aside for bills above still covers this debit.`;
@@ -520,12 +941,20 @@ const MONTHS = [
   "Dec",
 ] as const;
 
-function formatMonthDay(iso: string): string {
+/**
+ * Formats a scenario date for the popup.
+ *
+ * @param iso - `YYYY-MM-DD`. No timezone is applied.
+ * @returns `Mon D`, such as `Oct 25` or `Nov 2`. An unreadable string is returned unchanged.
+ *   Does not throw.
+ * Side effects: none.
+ */
+export function formatPopupDate(iso: string): string {
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso);
   if (!match?.[2] || !match[3]) return iso;
   const month = MONTHS[Number(match[2]) - 1];
   const day = Number(match[3]);
-  if (!month || day < 1) return iso;
+  if (!month || day < 1 || day > 31) return iso;
   return `${month} ${day}`;
 }
 
@@ -573,7 +1002,7 @@ function paymentCopy(
       checkoutLabel: "Debit from checking",
       sourceOfFunds: "Checking. How you pay and where the money comes from are the same.",
       payAnswer: joinSentences([
-        "A checking debit takes the money from checking now. This preview does not sell investments or transfer funds.",
+        "A checking debit takes the money from checking now.",
         recommendationSentence(result, extras, allowSuccess, "debit"),
       ]),
     };
@@ -607,7 +1036,7 @@ function recommendationSentence(
   if (comparison?.infeasible) return NO_FEASIBLE_STRATEGY;
   const fromServer = usableProse(extras.recommendation, allowSuccess);
   if (fromServer) return fromServer;
-  if (comparison && comparison.recommendedId) {
+  if (comparison && comparison.recommendedId && allowSuccess) {
     const picked = comparison.eligible.find((row) => row.candidateId === comparison.recommendedId);
     if (picked) {
       const fact = picked.facts.map((item) => usableProse(item, allowSuccess)).find(Boolean);
@@ -649,7 +1078,7 @@ function timingAnswer(result: PurchaseImpactResult, mode: SafeToSpendMode): stri
     const delta = result.immediate.debitCashDeltaCents;
     const when =
       result.paymentTiming.projectedPurchasePayableOn ?? result.purchase.intendedPurchaseOn;
-    const date = formatMonthDay(when);
+    const date = formatPopupDate(when);
     if (delta === undefined) return "Checking does not show a change for this preview.";
     const amount = formatCents(Math.abs(delta));
     const move =
@@ -673,7 +1102,7 @@ function timingAnswer(result: PurchaseImpactResult, mode: SafeToSpendMode): stri
   const payable = result.paymentTiming.projectedPurchasePayableOn;
   if (payable) {
     lines.push(
-      `The charge lands on the next statement and is due ${formatMonthDay(payable)}. ${confidenceSentence(result.paymentTiming.timingConfidence)} It becomes a bill you still have to cover.`,
+      `The charge lands on the next statement and is due ${formatPopupDate(payable)}. ${confidenceSentence(result.paymentTiming.timingConfidence)} It becomes a bill you still have to cover.`,
     );
   } else {
     lines.push("No statement date is on file, so this preview does not invent one.");
@@ -766,12 +1195,13 @@ function safeNote(
     return "This figure was not computed. Verified checking data is missing.";
   }
   if (mode === "debit" && after !== null && after < 0) {
-    return `A negative amount is how far this debit exceeds the ${figure}. It is not a balance on the chart.`;
+    return `This is how far the debit exceeds the ${figure}. It is not an account balance.`;
   }
   if (mode === "card") {
-    return `Checking is unchanged today. This figure is ${figure}, not the lowest line on the chart.`;
+    return "Checking is unchanged today.";
   }
-  return `This figure is ${figure} from the server. It is not the lowest line on the chart.`;
+  if (allowSuccess) return "This is the server's safe to spend after the purchase.";
+  return `This is the ${figure} from the server.`;
 }
 
 function cardDetails(result: PurchaseImpactResult, mode: SafeToSpendMode): string[] {
@@ -793,7 +1223,7 @@ function cardDetails(result: PurchaseImpactResult, mode: SafeToSpendMode): strin
   }
   if (result.paymentTiming.projectedPurchasePayableOn) {
     lines.push(
-      `The charge is due ${formatMonthDay(result.paymentTiming.projectedPurchasePayableOn)}. ${confidenceSentence(result.paymentTiming.timingConfidence)}`,
+      `The charge is due ${formatPopupDate(result.paymentTiming.projectedPurchasePayableOn)}. ${confidenceSentence(result.paymentTiming.timingConfidence)}`,
     );
   } else {
     lines.push("No due date is on file for this card.");

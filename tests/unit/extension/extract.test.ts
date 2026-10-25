@@ -12,6 +12,7 @@ import {
   extractPurchase,
   manualDraft,
 } from "../../../extension/src/extract/pipeline";
+import { itemPropAmountCents } from "../../../extension/src/extract/structured";
 
 const fixtures = path.join(
   path.dirname(fileURLToPath(import.meta.url)),
@@ -24,6 +25,38 @@ function load(name: string): Document {
   const html = readFileSync(path.join(fixtures, name), "utf8");
   return new JSDOM(html, { url: PAGE }).window.document;
 }
+
+describe("itemprop prices", () => {
+  it("reads one USD amount from sale text and rejects two different amounts", () => {
+    expect(itemPropAmountCents("Now $99.00")).toBe(9_900);
+    expect(itemPropAmountCents("$3.97")).toBe(397);
+    expect(itemPropAmountCents("Was $129 Now $99")).toBeNull();
+    expect(itemPropAmountCents("Was $129.00 Now $99.00")).toBeNull();
+  });
+
+  it("grounds Now $99.00 from itemprop and does not guess a was/now pair", () => {
+    const now = new Date("2026-10-25T15:04:00.000Z");
+    const page = "https://www.walmart.com/ip/airpods/1";
+    const single = new JSDOM(
+      `<!doctype html><body><h1>AirPods</h1><span itemprop="price">Now $99.00</span></body>`,
+      { url: page },
+    ).window.document;
+    expect(extractPurchase(single, page, now).draft?.amountCents).toBe(9_900);
+    const plain = new JSDOM(
+      `<!doctype html><body><h1>Item</h1><span itemprop="price">$3.97</span></body>`,
+      { url: page },
+    ).window.document;
+    expect(extractPurchase(plain, page, now).draft?.amountCents).toBe(397);
+    const both = new JSDOM(
+      `<!doctype html><body><h1>AirPods</h1><span itemprop="price">Was $129 Now $99</span></body>`,
+      { url: page },
+    ).window.document;
+    const rejected = extractPurchase(both, page, now);
+    expect(rejected.draft).toBeNull();
+    expect(rejected.draft?.amountCents).not.toBe(12_900);
+    expect(rejected.draft?.amountCents).not.toBe(9_900);
+  });
+});
 
 describe("purchase extraction", () => {
   it("T12 grounds a JSON-LD product and drops the tracking query", () => {
