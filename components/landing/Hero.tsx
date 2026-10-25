@@ -18,7 +18,7 @@ export interface HeroFigures {
 /**
  * Above-the-fold story.
  *
- * @param props - Illustration figures, in cents, from the fixtures.
+ * @param props - Illustration figures, in cents, from the fixtures. The caption does not name a persona.
  * @returns The headline, calls to action, and the labeled illustration.
  * Side effects: none.
  */

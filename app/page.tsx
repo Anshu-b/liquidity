@@ -25,7 +25,7 @@ export const metadata: Metadata = {
 /**
  * Landing page.
  *
- * @returns The product story. The illustration quotes fixture cents as whole dollars.
+ * @returns The product story. The illustration quotes fixture cents as whole dollars and does not name a persona.
  * Side effects: none.
  */
 export default function HomePage() {
