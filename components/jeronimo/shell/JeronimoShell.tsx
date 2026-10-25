@@ -9,6 +9,7 @@
 import { useEffect, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { DemoSwitcher } from "@/components/demo/DemoSwitcher";
 import { ExtensionConnect } from "@/components/demo/ExtensionConnect";
+import { PLAN_CHAT_SUGGESTIONS, PlanChat } from "@/components/plan-chat/PlanChat";
 import { Button } from "@/components/ui";
 import { DeveloperDrawer } from "@/components/jeronimo/shell/DeveloperDrawer";
 import { EvidenceLayer } from "@/components/jeronimo/shell/EvidenceLayer";
@@ -167,6 +168,20 @@ export function JeronimoShell({ demo }: { demo: JeronimoController }) {
           <p className="text-xs text-muted">Arrow keys move between stages.</p>
         ) : null}
       </footer>
+      {demo.stage === "reveal" || demo.stage === "stress" || demo.stage === "explain" ? (
+        <PlanChat
+          context={{
+            screen: "jeronimo",
+            stage: demo.stage,
+            purchaseAmountCents: demo.twist.purchaseAmountCents,
+            paycheckDate: demo.twist.paycheckDate,
+            protectNvda: demo.twist.protectNvda,
+            marketShock: demo.twist.marketShock,
+            reserveFloorCents: demo.twist.reserveFloorCents,
+          }}
+          suggestions={PLAN_CHAT_SUGGESTIONS.jeronimo}
+        />
+      ) : null}
     </div>
   );
 }

@@ -18,7 +18,7 @@ export interface HeroFigures {
 /**
  * Above-the-fold story.
  *
- * @param props - Illustration figures from a fixture. The caption does not name a persona.
+ * @param props - Illustration figures, in cents, from the fixtures. The caption does not name a persona.
  * @returns The headline, calls to action, and the labeled illustration.
  * Side effects: none.
  */
@@ -116,7 +116,7 @@ function Illustration({ figures }: { figures: HeroFigures }) {
         Wait — no transfer needed today
       </p>
       <p className="mt-3 text-xs text-muted">
-        Product illustration using fixture numbers. Not a live balance and not a bank feed.
+        Product illustration using fictional sample numbers. Not a live balance and not a bank feed.
       </p>
     </figure>
   );

@@ -3,7 +3,9 @@
  * Landing date, rate, and illustration labels.
  * Copied in spirit from the demo formatters so this feature does not import the demo.
  * Dates are calendar dates, not local-timezone instants.
- * Money stays integer cents until `formatIllustrationUsd`.
+ * Money stays integer cents until a formatter runs. The homepage uses
+ * `formatIllustrationUsd`, which drops a trailing `.00` and keeps a remainder.
+ * `formatWholeDollars` drops leftover cents and does not throw.
  */
 import { cents, formatUsd } from "@/lib/contracts";
 
@@ -40,6 +42,24 @@ export function formatShortDate(iso: string): string {
   }
   const utc = new Date(Date.UTC(year, month - 1, day));
   return `${WEEKDAYS[utc.getUTCDay()]} ${MONTHS[month - 1]} ${day}`;
+}
+
+/**
+ * Formats integer cents as whole dollars for the landing illustration.
+ *
+ * @param amountCents - Integer cents. `180000` is one thousand eight hundred dollars.
+ *   A leftover cent is dropped. A non-finite value has no dollar amount.
+ * @returns `$1,800` with grouping and no cents, or `-$625` when negative. `$0` when
+ *   `amountCents` is not finite. Does not throw.
+ * Side effects: none.
+ */
+export function formatWholeDollars(amountCents: number): string {
+  if (!Number.isFinite(amountCents)) return "$0";
+  const negative = amountCents < 0;
+  const dollars = Math.trunc(Math.abs(amountCents) / 100);
+  const grouped = dollars.toString().replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+  const text = `$${grouped}`;
+  return negative ? `-${text}` : text;
 }
 
 /**

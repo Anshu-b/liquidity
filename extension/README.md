@@ -64,12 +64,14 @@ pnpm dev
 ```
 
 Open `http://127.0.0.1:3000/demo` and choose **Connect Chrome extension**. The same control is on
-Capital Studio. Type the code into the popup within about five minutes. The code is single-use.
-Jeronimo's code opens the sample purchase workspace, and the popup says paired to Jeronimo's sample
-workspace. Ishayu's code opens the Capital Studio books, and the popup says paired to Ishayu. Your
-situation says paired to Your situation. The popup then holds a bearer token in
-`chrome.storage.session` for about one hour. That token can call purchase impact for that fictional
-workspace. It cannot call approve, reset, plan, or any other mutating route.
+Capital Studio, including `?studio=ishayu`. Type the code into the popup within about five minutes.
+The code is single-use. The site popover describes the sample accounts and does not name a persona.
+The API `personaId` is still the seeded session. Jeronimo's code opens the sample purchase
+workspace, and the popup says paired to Jeronimo's sample workspace. Ishayu's code opens the Capital
+Studio books, and the popup says paired to Ishayu. Your situation says paired to Your situation. The
+popup then holds a bearer token in `chrome.storage.session` for about one hour. That token can call
+purchase impact for that fictional workspace. It cannot call approve, reset, plan, or any other
+mutating route.
 
 Production pairing also needs the Convex functions in `convex/extension.ts` on the deployment the
 site uses. This package does not deploy them. Until they are pushed, the live pair route fails

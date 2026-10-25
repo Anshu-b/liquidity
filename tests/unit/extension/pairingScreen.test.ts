@@ -4,6 +4,7 @@
  */
 import { describe, expect, it } from "vitest";
 import {
+  formatPairExpiry,
   pairingNote,
   pairingWorkspaceForScreen,
   parsePairingScreen,
@@ -20,15 +21,33 @@ describe("pairing screen", () => {
     expect(parsePairingScreen("jeronimo")).toBe("jeronimo");
   });
 
-  it("names the screen when the code uses another workspace", () => {
-    expect(pairingNote("jordan", "jordan")).toBe("Scoped to Jordan's fictional workspace.");
-    expect(pairingNote("jeronimo", "alex")).toContain("Jeronimo has no pairing workspace");
-    expect(pairingNote("jeronimo", "alex")).toContain("Alex's fictional workspace");
-    expect(pairingNote("ishayu", "jordan")).toContain("Ishayu has no pairing workspace");
-    expect(pairingNote("ishayu", "jordan")).toContain("Jordan's fictional workspace");
-    expect(pairingNote("custom", "alex")).toContain("no pairing workspace yet");
-    expect(pairingNote("jordan", "alex")).toBe(
-      "This screen is Jordan. This code is for Alex's fictional workspace.",
+  it("names the screen and does not name Alex or Jordan", () => {
+    const jeronimo =
+      "Jeronimo's sample workspace. It has checking, savings, a card, and a brokerage account. Your real accounts are never connected.";
+    const ishayu =
+      "Ishayu's sample workspace. It has checking, savings, a brokerage account, crypto, and a line of credit. Your real accounts are never connected.";
+    const sandbox =
+      "Your sandbox. It has checking, savings, a card, and a brokerage account. Your real accounts are never connected.";
+    expect(pairingNote("jeronimo", "alex")).toBe(jeronimo);
+    expect(pairingNote("alex", "alex")).toBe(jeronimo);
+    expect(pairingNote("ishayu", "jordan")).toBe(ishayu);
+    expect(pairingNote("jordan", "jordan")).toBe(ishayu);
+    expect(pairingNote("custom", "alex")).toBe(sandbox);
+    for (const screen of ["alex", "jordan", "jeronimo", "ishayu", "custom"] as const) {
+      expect(pairingNote(screen, "alex")).not.toMatch(/\bAlex\b|\bJordan\b/);
+      expect(pairingNote(screen, "jordan")).not.toMatch(/\bAlex\b|\bJordan\b/);
+    }
+  });
+
+  it("states minutes left and not a clock time", () => {
+    const now = Date.parse("2026-10-25T10:00:00.000Z");
+    expect(formatPairExpiry("2026-10-25T10:10:00.000Z", now)).toBe("in 10 min");
+    expect(formatPairExpiry("2026-10-25T10:05:00.000Z", now)).toBe("in 5 min");
+    expect(formatPairExpiry("2026-10-25T10:01:00.000Z", now)).toBe("in 1 min");
+    expect(formatPairExpiry("2026-10-25T09:59:00.000Z", now)).toBe("in 1 min");
+    expect(formatPairExpiry("not-a-time", now)).toBe("soon");
+    expect(formatPairExpiry("2026-10-25T10:10:00.000Z", now)).not.toMatch(
+      /\d{1,2}:\d{2}|AM|PM|minutes/,
     );
   });
 });

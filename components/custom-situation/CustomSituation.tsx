@@ -7,6 +7,7 @@
 
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { DemoModeSwitch } from "@/components/custom-situation/DemoModeSwitch";
+import { PLAN_CHAT_SUGGESTIONS, PlanChat } from "@/components/plan-chat/PlanChat";
 import { ExtensionConnect } from "@/components/demo/ExtensionConnect";
 import { SituationForm } from "@/components/custom-situation/SituationForm";
 import { SituationResults } from "@/components/custom-situation/SituationResults";
@@ -82,7 +83,7 @@ export function CustomSituation({
   const [stress, setStress] = useState(false);
   const [view, setView] = useState<CustomView | null>(null);
   const [viewKey, setViewKey] = useState<string | null>(null);
-  const [pending, setPending] = useState(false);
+  const [pending, setPending] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [serverIssues, setServerIssues] = useState<FieldIssue[]>([]);
   if (client && !seeded) {
@@ -172,7 +173,17 @@ export function CustomSituation({
   function apply(next: CustomSituation) {
     setServerIssues([]);
     setStress(false);
+    setError(null);
+    setPending(true);
     setSituation(next);
+  }
+
+  /** Drops the saved edit, then plans the preset situation. */
+  function resetToDefaults() {
+    window.localStorage.removeItem(CUSTOM_SITUATION_STORAGE_KEY);
+    storedRaw = null;
+    storedValue = null;
+    apply(defaultSituation());
   }
 
   return (
@@ -201,7 +212,7 @@ export function CustomSituation({
             setSituation(next);
           }}
           onPreset={(id) => apply(presetSituation(id))}
-          onReset={() => apply(defaultSituation())}
+          onReset={resetToDefaults}
         />
         <SituationResults
           view={shownView}
@@ -211,6 +222,14 @@ export function CustomSituation({
           onToggleStress={() => setStress((value) => !value)}
         />
       </div>
+      <PlanChat
+        context={{
+          screen: "custom",
+          situation,
+          marketShock: stress ? 0.25 : 0,
+        }}
+        suggestions={PLAN_CHAT_SUGGESTIONS.custom}
+      />
     </section>
   );
 }

@@ -9,7 +9,6 @@
 import type { Metadata } from "next";
 import { CapitalStudioMount } from "@/app/demo/CapitalStudioMount";
 import { CustomSituation } from "@/components/custom-situation/CustomSituation";
-import { DemoModeSwitch } from "@/components/custom-situation/DemoModeSwitch";
 import { JeronimoDemo } from "@/components/jeronimo/JeronimoDemo";
 import { decodeSituation, defaultSituation } from "@/lib/custom/situation";
 
@@ -53,19 +52,9 @@ export default async function DemoPage({
     );
   }
   if (ishayu || persona === "jordan" || studio === "jordan") {
-    return (
-      <>
-        <CapitalStudioMount screen={ishayu ? "ishayu" : "jordan"} />
-        <DemoModeSwitch current="ishayu" placement="floating" />
-      </>
-    );
+    return <CapitalStudioMount screen={ishayu ? "ishayu" : "jordan"} />;
   }
-  return (
-    <>
-      <JeronimoDemo initialPresentation={present} />
-      <DemoModeSwitch current="jeronimo" placement="floating" />
-    </>
-  );
+  return <JeronimoDemo initialPresentation={present} />;
 }
 
 function firstParam(value: string | string[] | undefined): string | undefined {

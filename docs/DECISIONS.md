@@ -1071,16 +1071,16 @@ arithmetic is in `lib/finance/README.md`. No contract type was added.
      Jordan alias, and with `screen="ishayu"` when the URL asked for Ishayu. A sandbox can mount it
      with `screen="custom"`. The click posts `{ screen }` to `POST /api/extension/pair/start`. The
      server opens the mapped seed and sets the demo cookie. `alex` and `jordan` use their own seeds.
-     Jeronimo has no session seed. The closest seeded session is Alex: checking, savings, a card,
-     and a brokerage, rather than the $40,000 studio. Ishayu's display name is not a second seed, so
-     that screen's code is the `jordan` Capital Studio workspace. The custom sandbox has no seed
-     yet, so the code is Alex's purchase-preview workspace. The popover shows the code, the expiry,
-     Copy code, and names the screen when it differs from the workspace. The extension still
-     exchanges the code at `POST /api/extension/pair/complete`. The site never receives the bearer
-     token. A body with no `screen` still requires the demo cookie. The homepage Jeronimo card links
-     to `/demo`. The Capital Studio card links to `/demo?studio=jordan`. Neither card says
-     Autopilot. The `/how-built` redesign names Ishayu on the Capital Studio route and keeps
-     `?persona=jordan` as the alias. It does not link to the retired Alex studio.
+     Jeronimo has no session seed. The closest seeded session is the card-and-brokerage books:
+     checking, savings, a card, and a brokerage, rather than the $40,000 studio. Ishayu's display
+     name is not a second seed, so that screen's code is the Capital Studio workspace. The custom
+     sandbox has no seed yet, so the code is the card-and-brokerage purchase-preview workspace. The
+     popover shows the code, the expiry, and Copy code. The extension still exchanges the code at
+     `POST /api/extension/pair/complete`. The site never receives the bearer token. A body with no
+     `screen` still requires the demo cookie. The homepage Jeronimo card links to `/demo`. The
+     Capital Studio card links to `/demo?studio=jordan`. Neither card says Autopilot. The
+     `/how-built` redesign names Ishayu on the Capital Studio route and keeps `?persona=jordan` as
+     the alias. It does not link to the retired Alex studio.
 
 137. **Ishayu's tuition seed makes the securities line the cheapest funded plan.** The display name
      is Ishayu. The seed id stays `jordan`. `?persona=ishayu` and `?studio=ishayu` open Capital
@@ -1142,3 +1142,52 @@ arithmetic is in `lib/finance/README.md`. No contract type was added.
      restates the balance sheet with stock, ETF, and crypto marks haircut by the engine's cent
      rounding. The results stay at full opacity and keep bottom padding equal to the stress bar.
      Dollar inputs show a `$` prefix. The header mounts `ExtensionConnect` with `screen="custom"`.
+
+140. **The pairing popover names the screen on display.** Jeronimo, and the `alex` screen, say
+     "Jeronimo's sample workspace" and list checking, savings, a card, and a brokerage account.
+     Ishayu, and the `jordan` screen, say "Ishayu's sample workspace" and list checking, savings, a
+     brokerage account, crypto, and a line of credit. The custom sandbox says "Your sandbox" and
+     lists checking, savings, a card, and a brokerage account. Each sentence ends with "Your real
+     accounts are never connected." The popover does not contain Alex or Jordan. `personaId` on the
+     pair routes stays `alex` or `jordan`. `screen="custom"` still opens the card-and-brokerage
+     seed. `?studio=ishayu` and `?persona=ishayu` mount `ExtensionConnect` with `screen="ishayu"`.
+     `?studio=jordan` keeps `screen="jordan"`. `?studio=custom` and `?persona=judge` mount it with
+     `screen="custom"`. On Jeronimo the card is fixed in the right gutter, off the balance bars. On
+     Ishayu and the custom sandbox the card sits in the header under Connect Chrome extension, so
+     the page moves down instead of sitting under the card. At 1440×900 it stays off the balance
+     bars, the diagram nodes, the strategy cards, the funding line, the snapshot chips, and the
+     header persona switch. The expiry reads `Expires in N min.` A failed copy is muted helper text.
+     Jeronimo and Ishayu do not mount a floating persona switch. Ishayu's switch sits in the studio
+     header beside Details and Reset. The header switch on the custom sandbox stays. Reset to
+     defaults clears the saved edit and plans the preset again, including the name Judge and
+     checking of $8,500. The landing illustration shows whole dollars, and its caption says it uses
+     fictional sample numbers. `app/favicon.ico` answers `/favicon.ico`.
+
+141. **Ishayu's stressed balance chips use the optimizer's sale marks.** `Simulate 25% market drop`
+     sends the same `stressMarketDrop: 0.25` the ranking already uses. The Stocks and Crypto chips
+     then show the sum of `enumerateFundingSources` lot values for that input, and the note reads
+     `after 25% drop`. Clear runs the unstressed input again and restores the seed balances. Those
+     notes read `two purchases` and `sample prices`. A lock is not applied to the chip sum, so
+     protecting a symbol does not pretend the account disappeared. Checking, savings, and home
+     equity stay on their seed figures. The securities-line chip shows available credit at today's
+     marks. Under the drop it shows the same borrowing room the banner quotes, `capacityAfterCents`
+     from `quoteExistingDraw`, and Clear restores available credit. The banner says that room drops
+     from the earlier figure to the stressed one. The persona switch sits in the studio header
+     beside Details and Reset. No funding formula changed. Balances stay whole dollars. Costs and
+     taxes still show cents.
+
+141. **Ask about this plan explains the model. It does not plan.** `POST /api/plan-chat` takes
+     `screen` of `jeronimo`, `ishayu`, or `custom`, a question of at most 500 characters, and at
+     most six earlier turns. Jeronimo, Ishayu, and the custom sandbox are recomputed on the server.
+     The client may send the knobs the screen already uses. It may not send a balance or a cost. The
+     model sees that recomputed text in the dollars and names already on screen: whole dollars when
+     the screen drops `.00`, cents when the screen keeps them, and plain names such as
+     `Index fund, lot A (stock)`. A withheld-code list in the same prompt names `SCN-A`, `SCN-B`,
+     and the old merchant name so those strings are not treated as facts. No key, fixture mode, or a
+     provider error shows "Assistant unavailable right now" and no template answer. Account numbers,
+     credentials, and prompt injection are refused before the model runs. On Jeronimo the drawer is
+     available on Reveal, Stress test, and Explain, and the prompt names that stage. Suggestion
+     chips stay up until the first question, then collapse. The thread scrolls to the newest
+     message. Open, the panel is a right-side drawer over a dimmed backdrop. The closed button sits
+     above the footer and does not cover Connect, a footer, or a card. Each demo shows one persona
+     switch. `devIndicators` is false so the Next.js badge does not cover the demo.
