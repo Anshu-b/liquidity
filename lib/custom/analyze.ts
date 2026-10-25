@@ -9,7 +9,9 @@
 import type { FundingPlan } from "@/lib/contracts";
 import { evaluateFeasibility, optimizeFunding } from "@/lib/finance";
 import { FinanceError } from "@/lib/finance/errors";
-import { compileSituation, type SourceLabel } from "@/lib/custom/compile";
+import { normalizeSnapshot } from "@/lib/finance/snapshot";
+import { paymentDate } from "@/lib/finance/simulate";
+import { compileSituation, type CompiledSituation, type SourceLabel } from "@/lib/custom/compile";
 import {
   customSituationSchema,
   customViewSchema,
@@ -137,7 +139,8 @@ function plan(situation: CustomSituation, marketShock: 0 | 0.25): CustomView {
     : [];
   const addedCents = feasible ? decision.plan.estimatedCostCents : null;
   const totalCents = feasible && addedCents !== null ? compiled.purchaseCents + addedCents : null;
-  const flows = groupFlows(decision.plan, compiled.labels);
+  const legs = movementLegs(decision.plan, compiled, feasible, conditional);
+  const label = mixLabel(decision.plan);
   return {
     requestId: decision.plan.id,
     personaName: name,
@@ -145,16 +148,18 @@ function plan(situation: CustomSituation, marketShock: 0 | 0.25): CustomView {
     idle: false,
     feasible,
     conditional,
-    headline: headline(name, feasible, usesSale, usesBorrowing, shortfallCents),
+    headline: headline(name, feasible, conditional, usesSale, usesBorrowing, shortfallCents),
     recommendation: recommendation({
       feasible,
       conditional,
       purchaseCents: compiled.purchaseCents,
+      netWorthCents: compiled.netWorthCents,
       shortfallCents,
       addedCents,
       usesSale,
       usesBorrowing,
       usesCash,
+      income: legs.some((leg) => leg.kind === "income"),
     }),
     purchaseCents: compiled.purchaseCents,
     netWorthCents: compiled.netWorthCents,
@@ -162,13 +167,14 @@ function plan(situation: CustomSituation, marketShock: 0 | 0.25): CustomView {
     addedCosts,
     addedCents,
     totalCents,
-    flows,
-    timeline: timeline(decision.plan, compiled.labels),
+    flows: toFlows(legs),
+    timeline: toTimeline(legs),
     alternatives: alternatives(decision.candidates, decision.plan),
     stressActive: marketShock === 0.25,
     stressNote: null,
     usesSale,
     usesBorrowing,
+    mixLabel: label,
     disclaimer: "Proposed only. Nothing on this screen moves money.",
     developer: {
       status: decision.plan.status,
@@ -220,6 +226,7 @@ function idleView(name: string, netWorthCents: number, stressActive: boolean): C
     stressNote: null,
     usesSale: false,
     usesBorrowing: false,
+    mixLabel: "Cash only",
     disclaimer: "Proposed only. Nothing on this screen moves money.",
     developer: { status: "idle", planId: "custom-idle", facts: [] },
   };
@@ -236,6 +243,7 @@ function shortfall(uncovered: number | null, purchaseCents: number, plan: Fundin
 function headline(
   name: string,
   feasible: boolean,
+  conditional: boolean,
   usesSale: boolean,
   usesBorrowing: boolean,
   shortfallCents: number | null,
@@ -244,7 +252,11 @@ function headline(
     const gap = shortfallCents !== null ? ` The shortfall is ${wholeDollars(shortfallCents)}.` : "";
     return `${name} cannot cover this.${gap}`;
   }
-  if (!usesSale && !usesBorrowing) return `${name} can pay this from cash.`;
+  if (!usesSale && !usesBorrowing) {
+    return conditional
+      ? `${name} can pay this from cash and income that has not arrived.`
+      : `${name} can pay this from cash.`;
+  }
   if (usesBorrowing && !usesSale) return `${name} can cover this by borrowing against assets.`;
   if (usesSale && !usesBorrowing) return `${name} can cover this by selling investments.`;
   return `${name} can cover this with cash, a sale, and borrowing.`;
@@ -254,29 +266,33 @@ function recommendation(input: {
   feasible: boolean;
   conditional: boolean;
   purchaseCents: number;
+  netWorthCents: number;
   shortfallCents: number | null;
   addedCents: number | null;
   usesSale: boolean;
   usesBorrowing: boolean;
   usesCash: boolean;
+  income: boolean;
 }): string {
   if (!input.feasible) {
-    const gap =
-      input.shortfallCents !== null
-        ? ` The shortfall is ${wholeDollars(input.shortfallCents)}.`
-        : "";
-    return `This cannot be covered.${gap}`;
+    const available = Math.max(0, input.netWorthCents);
+    const unpaid = input.shortfallCents ?? input.purchaseCents;
+    return `Everything available, ${wholeDollars(available)}, would still leave ${wholeDollars(unpaid)} unpaid.`;
   }
   const extra =
     input.addedCents === null
       ? ""
       : ` The modeled extra cost is ${wholeDollars(input.addedCents)}.`;
-  const depend = input.conditional ? " This depends on income that has not arrived." : "";
+  const depend =
+    input.conditional && input.income && (input.usesSale || input.usesBorrowing)
+      ? " Part of this is income that has not arrived."
+      : "";
   if (!input.usesSale && !input.usesBorrowing) {
-    return `Pay ${wholeDollars(input.purchaseCents)} from cash. Leave investments and borrowing alone.${extra}${depend}`;
+    const source = input.income ? "cash on hand and from income that has not arrived" : "cash";
+    return `Pay ${wholeDollars(input.purchaseCents)} from ${source}. Leave investments and borrowing alone.${extra}`;
   }
   const bits = [
-    input.usesCash ? "cash" : null,
+    input.usesCash || input.income ? "cash" : null,
     input.usesSale ? "a sale of investments" : null,
     input.usesBorrowing ? "borrowing against assets" : null,
   ].filter((bit): bit is string => bit !== null);
@@ -284,76 +300,306 @@ function recommendation(input: {
   return `Use ${via} to cover ${wholeDollars(input.purchaseCents)}.${extra}${depend}`;
 }
 
-function groupFlows(plan: FundingPlan, labels: Record<string, SourceLabel>): CustomView["flows"] {
-  const grouped = new Map<string, CustomView["flows"][number]>();
+interface Leg {
+  id: string;
+  label: string;
+  amountCents: number;
+  kind: "cash" | "sale" | "borrow" | "income";
+  iso: string;
+}
+
+/**
+ * Explicit engine actions, plus the checking and income the winner uses when
+ * those dollars never become a transfer action.
+ */
+function movementLegs(
+  plan: FundingPlan,
+  compiled: CompiledSituation,
+  feasible: boolean,
+  conditional: boolean,
+): Leg[] {
+  const explicit = explicitLegs(plan, compiled.labels);
+  if (!feasible) return explicit;
+  const raised = explicit.reduce((sum, leg) => sum + leg.amountCents, 0);
+  const gap = compiled.purchaseCents - raised;
+  if (gap <= 0) return explicit;
+  return [...explicit, ...coverGap(compiled, gap, conditional)];
+}
+
+function explicitLegs(plan: FundingPlan, labels: Record<string, SourceLabel>): Leg[] {
+  const legs: Leg[] = [];
   for (const action of plan.actions) {
     if (action.amountCents <= 0) continue;
     const known = labels[action.sourceId];
     const kind = known?.kind ?? kindFromAction(action.kind);
     if (!kind) continue;
-    const label = known?.label ?? fallbackLabel(action.kind);
-    const current = grouped.get(label);
-    if (current) {
-      current.amountCents += action.amountCents;
-      continue;
-    }
-    grouped.set(label, { id: action.sourceId, label, amountCents: action.amountCents, kind });
+    legs.push({
+      id: action.id,
+      label: known?.label ?? fallbackLabel(action.kind),
+      amountCents: action.amountCents,
+      kind,
+      iso: action.expectedSettlementOn,
+    });
   }
-  return [...grouped.values()].slice(0, 8);
+  return legs;
 }
 
-function timeline(plan: FundingPlan, labels: Record<string, SourceLabel>): CustomView["timeline"] {
-  return plan.actions
-    .filter((action) => action.amountCents > 0)
-    .map((action) => ({
-      id: action.id,
-      date: formatScenarioDate(action.expectedSettlementOn),
-      label: labels[action.sourceId]?.label ?? fallbackLabel(action.kind),
-      amountCents: action.amountCents,
+/**
+ * Assigns cents the winner covers without a transfer.
+ * Checking surplus is spent first. Unverified income is used only when the
+ * plan is conditional, and only up to the remaining gap.
+ */
+function coverGap(compiled: CompiledSituation, gapCents: number, conditional: boolean): Leg[] {
+  const snapshot = normalizeSnapshot(compiled.input);
+  const timing = { paymentTiming: "buffer" as const };
+  const payments = snapshot.obligations
+    .filter(
+      (obligation) =>
+        snapshot.obligationIds.includes(obligation.id) && obligation.status !== "paid",
+    )
+    .map((obligation) => ({
+      id: obligation.id,
+      cents: obligation.amountCents,
+      iso: paymentDate(snapshot, obligation, timing),
     }))
-    .slice(0, 24);
+    .sort((left, right) => left.iso.localeCompare(right.iso) || left.id.localeCompare(right.id));
+  const checking = snapshot.accounts.find((account) => account.kind === "checking");
+  let checkingLeft = Math.max(
+    0,
+    (checking?.balanceCents ?? 0) - snapshot.policy.checkingFloorCents,
+  );
+  const inflows = snapshot.inflows
+    .map((inflow) => ({
+      id: inflow.id,
+      label: inflow.title,
+      iso: inflow.receivedOn ?? inflow.expectedOn,
+      verified: inflow.verified || inflow.receivedOn !== undefined,
+      left: Number(inflow.amountCents),
+    }))
+    .filter((inflow) => inflow.iso >= snapshot.asOfDate && (conditional || inflow.verified))
+    .sort((left, right) => left.iso.localeCompare(right.iso) || left.id.localeCompare(right.id));
+
+  let remaining = gapCents;
+  const checkingLegs: Leg[] = [];
+  const usedInflows: { id: string; label: string; cents: number; iso: string }[] = [];
+
+  for (const payment of payments) {
+    if (remaining <= 0) break;
+    let need = Math.min(remaining, payment.cents);
+    const fromChecking = Math.min(need, checkingLeft);
+    if (fromChecking > 0) {
+      checkingLeft -= fromChecking;
+      need -= fromChecking;
+      remaining -= fromChecking;
+      checkingLegs.push({
+        id: `checking-${payment.id}`,
+        label: "Checking",
+        amountCents: fromChecking,
+        kind: "cash",
+        iso: payment.iso,
+      });
+    }
+    for (const inflow of inflows) {
+      if (need <= 0 || remaining <= 0) break;
+      if (inflow.iso > payment.iso || inflow.left <= 0) continue;
+      const take = Math.min(need, inflow.left, remaining);
+      inflow.left -= take;
+      need -= take;
+      remaining -= take;
+      const existing = usedInflows.find((row) => row.id === inflow.id);
+      if (existing) existing.cents += take;
+      else usedInflows.push({ id: inflow.id, label: inflow.label, cents: take, iso: inflow.iso });
+    }
+  }
+
+  if (remaining > 0 && conditional) {
+    for (const inflow of inflows) {
+      if (remaining <= 0) break;
+      if (inflow.left <= 0) continue;
+      const take = Math.min(remaining, inflow.left);
+      inflow.left -= take;
+      remaining -= take;
+      const existing = usedInflows.find((row) => row.id === inflow.id);
+      if (existing) existing.cents += take;
+      else usedInflows.push({ id: inflow.id, label: inflow.label, cents: take, iso: inflow.iso });
+    }
+  }
+  if (remaining > 0 && !conditional) {
+    const iso = payments[0]?.iso ?? snapshot.asOfDate;
+    const existing = checkingLegs.find((leg) => leg.iso === iso);
+    if (existing) existing.amountCents += remaining;
+    else {
+      checkingLegs.push({
+        id: "checking-on-hand",
+        label: "Checking",
+        amountCents: remaining,
+        kind: "cash",
+        iso,
+      });
+    }
+  }
+
+  const legs: Leg[] = [...checkingLegs];
+  for (const inflow of usedInflows) {
+    if (inflow.cents <= 0) continue;
+    legs.push({
+      id: `income-${inflow.id}`,
+      label: inflow.label,
+      amountCents: inflow.cents,
+      kind: "income",
+      iso: inflow.iso,
+    });
+  }
+  return legs;
+}
+
+function toFlows(legs: readonly Leg[]): CustomView["flows"] {
+  const grouped: { leg: Leg; end: string }[] = [];
+  for (const leg of legs) {
+    const current = grouped.find((row) => row.leg.label === leg.label && row.leg.kind === leg.kind);
+    if (!current) {
+      grouped.push({ leg: { ...leg }, end: leg.iso });
+      continue;
+    }
+    current.leg.amountCents += leg.amountCents;
+    if (leg.iso < current.leg.iso) current.leg.iso = leg.iso;
+    if (leg.iso > current.end) current.end = leg.iso;
+  }
+  return grouped.slice(0, 8).map(({ leg, end }) => ({
+    id: leg.id.slice(0, 80),
+    label: leg.label,
+    amountCents: leg.amountCents,
+    kind: leg.kind,
+    date: end === leg.iso ? formatScenarioDate(leg.iso) : rangedDate(leg.iso, end),
+  }));
+}
+
+function rangedDate(start: string, end: string): string {
+  const startLabel = formatScenarioDate(start).replace(/, \d{4}$/, "");
+  return `${startLabel}–${formatScenarioDate(end)}`;
+}
+
+function toTimeline(legs: readonly Leg[]): CustomView["timeline"] {
+  return [...legs]
+    .sort((left, right) => left.iso.localeCompare(right.iso) || left.id.localeCompare(right.id))
+    .slice(0, 24)
+    .map((leg) => ({
+      id: leg.id.slice(0, 80),
+      date: formatScenarioDate(leg.iso),
+      label: leg.label,
+      amountCents: leg.amountCents,
+    }));
 }
 
 function alternatives(
   candidates: readonly FundingPlan[],
   winner: FundingPlan,
 ): CustomView["alternatives"] {
-  const winnerSignature = signature(winner);
+  const winnerLegs = legSignature(winner);
+  const winnerMix = mixLabel(winner);
   const rows: CustomView["alternatives"] = [];
-  const seen = new Set<string>();
+  const seenLegs = new Set<string>();
+  const seenTitles = new Set<string>();
   for (const plan of candidates) {
     if (rows.length >= 3) break;
-    if (signature(plan) === winnerSignature) continue;
-    const title = titleFor(plan);
-    if (seen.has(title)) continue;
-    seen.add(title);
+    const legs = legSignature(plan);
+    if (legs === winnerLegs || seenLegs.has(legs)) continue;
+    if (sameMixAndCost(plan, winner)) continue;
+    seenLegs.add(legs);
+    let title = titleFor(plan, winner);
+    if (seenTitles.has(title)) {
+      const hasSavings = plan.actions.some(
+        (action) => action.kind === "savings_transfer" && action.amountCents > 0,
+      );
+      title = hasSavings ? `${title} and savings` : `${title} without savings`;
+    }
+    if (seenTitles.has(title) || title === winnerMix) continue;
+    seenTitles.add(title);
     rows.push({ title, reason: reasonFor(plan, winner) });
   }
   return rows;
 }
 
-function signature(plan: FundingPlan): string {
+function legSignature(plan: FundingPlan): string {
   return plan.actions
+    .filter((action) => action.amountCents > 0)
     .map((action) => `${action.kind}:${action.sourceId}:${action.amountCents}`)
+    .sort()
     .join("|");
 }
 
-function titleFor(plan: FundingPlan): string {
-  const kinds = new Set(plan.actions.map((action) => action.kind));
-  const sale = [...kinds].some((kind) => kind.startsWith("sell_"));
-  const borrow = kinds.has("existing_credit_line") || kinds.has("existing_heloc");
+function sameMixAndCost(plan: FundingPlan, winner: FundingPlan): boolean {
+  if (plan.estimatedCostCents === null || winner.estimatedCostCents === null) return false;
+  return (
+    mixLabel(plan) === mixLabel(winner) && plan.estimatedCostCents === winner.estimatedCostCents
+  );
+}
+
+function mixLabel(plan: FundingPlan): string {
+  const sale = plan.actions.some(
+    (action) => action.kind.startsWith("sell_") && action.amountCents > 0,
+  );
+  const borrow = plan.actions.some(
+    (action) =>
+      (action.kind === "existing_credit_line" || action.kind === "existing_heloc") &&
+      action.amountCents > 0,
+  );
   if (sale && borrow) return "Selling and borrowing";
   if (sale) return "Selling investments";
   if (borrow) return "Borrowing against assets";
-  if (kinds.size === 0) return "No transfer";
   return "Cash only";
 }
 
-function reasonFor(plan: FundingPlan, winner: FundingPlan): string {
-  if (plan.status === "infeasible" || plan.estimatedCostCents === null) {
-    return "It leaves a gap, so it is not the recommendation.";
+function titleFor(plan: FundingPlan, winner: FundingPlan): string {
+  const natural = mixLabel(plan);
+  if (natural !== mixLabel(winner)) return natural;
+  const savings = sumKind(plan, "savings_transfer");
+  const winnerSavings = sumKind(winner, "savings_transfer");
+  const borrowed = sumBorrowed(plan);
+  if (winnerSavings > 0 && savings === 0 && borrowed > 0) return "Leaving savings in place";
+  if (borrowed > 0 && borrowed !== sumBorrowed(winner)) {
+    return `Borrowing ${wholeDollars(borrowed)}`;
   }
-  if (winner.estimatedCostCents !== null && plan.estimatedCostCents > winner.estimatedCostCents) {
+  if (savings > 0 && savings !== winnerSavings)
+    return `Moving ${wholeDollars(savings)} from savings`;
+  const checking = sumKind(plan, "checking_cash");
+  if (checking > 0 && checking !== sumKind(winner, "checking_cash")) {
+    return `Paying ${wholeDollars(checking)} from checking`;
+  }
+  if (natural === "Borrowing against assets") return "A different borrowing mix";
+  if (natural === "Selling investments" || natural === "Selling and borrowing") {
+    return "A different sale";
+  }
+  return "Another mix";
+}
+
+function sumKind(plan: FundingPlan, kind: FundingPlan["actions"][number]["kind"]): number {
+  return plan.actions
+    .filter((action) => action.kind === kind)
+    .reduce((sum, action) => sum + action.amountCents, 0);
+}
+
+function sumBorrowed(plan: FundingPlan): number {
+  return plan.actions
+    .filter((action) => action.kind === "existing_credit_line" || action.kind === "existing_heloc")
+    .reduce((sum, action) => sum + action.amountCents, 0);
+}
+
+function reasonFor(plan: FundingPlan, winner: FundingPlan): string {
+  const winnerInfeasible = winner.status === "infeasible" || winner.estimatedCostCents === null;
+  const planInfeasible = plan.status === "infeasible" || plan.estimatedCostCents === null;
+  if (winnerInfeasible) {
+    const difference = raisedCents(winner) - raisedCents(plan);
+    if (difference > 0) return `It raises ${wholeDollars(difference)} less toward the bill.`;
+    if (difference === 0) return "It does not reduce the shortfall.";
+    return "It still leaves the bill unpaid.";
+  }
+  if (planInfeasible) return "It leaves a gap, so it is not the recommendation.";
+  if (
+    winner.estimatedCostCents !== null &&
+    plan.estimatedCostCents !== null &&
+    plan.estimatedCostCents > winner.estimatedCostCents
+  ) {
     return `The modeled extra cost is ${wholeDollars(plan.estimatedCostCents - winner.estimatedCostCents)} higher.`;
   }
   const sale = plan.actions.some((action) => action.kind.startsWith("sell_"));
@@ -362,7 +608,14 @@ function reasonFor(plan: FundingPlan, winner: FundingPlan): string {
   );
   if (sale) return "It sells investments the recommendation keeps.";
   if (borrow) return "It borrows against assets the recommendation leaves alone.";
-  return "It uses more steps for the same bills.";
+  if (plan.actions.length > winner.actions.length) {
+    return "It uses more steps for the same bills.";
+  }
+  return "The modeled cost matches, and the ranking prefers the other mix.";
+}
+
+function raisedCents(plan: FundingPlan): number {
+  return plan.actions.reduce((sum, action) => sum + Math.max(0, action.amountCents), 0);
 }
 
 function kindFromAction(kind: string): "cash" | "sale" | "borrow" | null {

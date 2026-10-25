@@ -58,7 +58,7 @@ export function SituationResults({
             animate={{ opacity: 1, y: 0 }}
             transition={reduced ? { duration: 0 } : { duration: 0.35, ease: [0.22, 1, 0.36, 1] }}
           >
-            <p className="text-sm text-muted">
+            <p className="text-sm text-ink">
               {view.personaName} · {view.asOfLabel} · Fictional sandbox
             </p>
             <h1
@@ -73,11 +73,12 @@ export function SituationResults({
               data-testid="recommendation"
               data-uses-sale={view.usesSale ? "true" : "false"}
               data-uses-borrowing={view.usesBorrowing ? "true" : "false"}
+              data-mix-label={view.mixLabel}
               aria-live="polite"
             >
               {view.recommendation}
             </p>
-            <p className="mt-2 text-sm text-muted" data-testid="net-worth">
+            <p className="mt-2 text-sm text-ink" data-testid="net-worth">
               Balance sheet today {wholeDollars(view.netWorthCents)}
             </p>
             {view.idle ? null : (
@@ -105,7 +106,7 @@ export function SituationResults({
         <p className="min-w-0 flex-1 text-sm text-ink" role="status" data-testid="stress-note">
           {view?.stressNote ?? "One click reruns the engine with a 25% drop in investment value."}
         </p>
-        <p className="shrink-0 text-sm text-muted">{view?.disclaimer ?? "Nothing moves."}</p>
+        <p className="shrink-0 text-sm text-ink">{view?.disclaimer ?? "Nothing moves."}</p>
       </footer>
     </div>
   );
@@ -155,7 +156,9 @@ function Diagram({ view }: { view: CustomView }) {
         {view.feasible ? "How the money would move" : "Closest mix"}
       </p>
       {view.flows.length === 0 ? (
-        <p className="mt-2 text-sm text-muted">No mix covers this amount.</p>
+        view.feasible ? null : (
+          <p className="mt-2 text-sm text-ink">No mix covers this amount.</p>
+        )
       ) : (
         <div className="mt-2 flex items-stretch gap-3">
           <ul className="flex min-w-0 flex-1 flex-col gap-2">
@@ -165,12 +168,13 @@ function Diagram({ view }: { view: CustomView }) {
                 className="rounded-2xl border border-line bg-surface px-3 py-2"
                 data-testid="flow-node"
               >
-                <p className="text-sm text-muted">{flow.label}</p>
+                <p className="text-sm text-ink">{flow.label}</p>
                 <p className="font-serif text-xl text-ink">{wholeDollars(flow.amountCents)}</p>
+                <p className="text-sm text-ink">{flow.date}</p>
               </li>
             ))}
           </ul>
-          <div className="flex items-center text-muted" aria-hidden="true">
+          <div className="flex items-center text-ink" aria-hidden="true">
             →
           </div>
           <div className="flex w-44 shrink-0 flex-col justify-center rounded-2xl bg-ink px-4 py-3 text-canvas">
@@ -183,7 +187,7 @@ function Diagram({ view }: { view: CustomView }) {
       )}
       {view.timeline.length > 0 ? (
         <ol className="mt-3 flex flex-wrap gap-2" data-testid="funding-timeline">
-          {view.timeline.slice(0, 6).map((event) => (
+          {view.timeline.slice(0, 8).map((event) => (
             <li
               key={event.id}
               className="rounded-full border border-line bg-surface px-3 py-1 text-sm text-ink"
@@ -199,21 +203,21 @@ function Diagram({ view }: { view: CustomView }) {
 
 function WhyNot({ view }: { view: CustomView }) {
   return (
-    <div className="mt-4" data-testid="why-not">
-      <p className="text-sm font-medium text-ink">Why not</p>
-      {view.alternatives.length === 0 ? (
-        <p className="mt-1 text-sm text-muted">No other mix was enumerated.</p>
-      ) : (
-        <ul className="mt-1 space-y-1">
-          {view.alternatives.map((row, index) => (
-            <li key={`${row.title}-${index}`} className="text-sm text-ink">
-              <span className="font-medium">{row.title}.</span> {row.reason}
-            </li>
-          ))}
-        </ul>
-      )}
+    <div className="mt-4">
+      {view.alternatives.length > 0 ? (
+        <div data-testid="why-not">
+          <p className="text-sm font-medium text-ink">Why not</p>
+          <ul className="mt-1 space-y-1">
+            {view.alternatives.map((row, index) => (
+              <li key={`${row.title}-${index}`} className="text-sm text-ink">
+                <span className="font-medium">{row.title}.</span> {row.reason}
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
       <details className="mt-3">
-        <summary className="cursor-pointer text-sm text-muted" data-testid="developer-details">
+        <summary className="cursor-pointer text-sm text-ink" data-testid="developer-details">
           Developer details
         </summary>
         <pre className="mt-2 max-h-36 overflow-auto rounded-xl bg-canvas p-3 text-sm text-ink">

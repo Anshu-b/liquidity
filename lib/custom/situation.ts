@@ -564,7 +564,8 @@ const flowSchema = z
     id: z.string().min(1).max(80),
     label: z.string().min(1).max(80),
     amountCents: z.number().int(),
-    kind: z.enum(["cash", "sale", "borrow"]),
+    kind: z.enum(["cash", "sale", "borrow", "income"]),
+    date: z.string().min(1).max(40),
   })
   .strict();
 
@@ -622,6 +623,8 @@ export const customViewSchema = z
     stressNote: z.string().min(1).max(160).nullable(),
     usesSale: z.boolean(),
     usesBorrowing: z.boolean(),
+    /** Short name of the recommended mix. Rejected alternatives must not reuse it. */
+    mixLabel: z.string().min(1).max(80),
     disclaimer: z.string().min(1).max(160),
     developer: z
       .object({

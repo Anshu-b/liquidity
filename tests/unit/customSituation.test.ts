@@ -49,7 +49,23 @@ describe("custom situation planner", () => {
     expect(view.usesSale).toBe(false);
     expect(view.usesBorrowing).toBe(false);
     expect(view.recommendation).toContain("from cash");
+    expect(view.recommendation).not.toContain("has not arrived");
+    expect(view.flows.some((flow) => flow.kind === "cash" && flow.label === "Checking")).toBe(true);
     expect(view.flows.every((flow) => flow.kind === "cash")).toBe(true);
+    expect(view.flows.reduce((sum, flow) => sum + flow.amountCents, 0)).toBe(2_500);
+    expect(view.alternatives.map((row) => row.title)).not.toContain(view.mixLabel);
+    expect(publicText(view)).not.toMatch(BANNED);
+  });
+
+  it("shows the cash and income legs for the default situation", () => {
+    const view = viewOf(defaultSituation());
+    expect(view.feasible).toBe(true);
+    expect(view.conditional).toBe(true);
+    expect(view.flows.some((flow) => flow.kind === "cash" && flow.label === "Checking")).toBe(true);
+    expect(view.flows.some((flow) => flow.kind === "income")).toBe(true);
+    expect(view.recommendation).toContain("income that has not arrived");
+    expect(view.alternatives.map((row) => row.title)).not.toContain(view.mixLabel);
+    expect(view.alternatives.every((row) => row.reason.length > 0)).toBe(true);
     expect(publicText(view)).not.toMatch(BANNED);
   });
 
@@ -62,9 +78,16 @@ describe("custom situation planner", () => {
     expect(view.shortfallCents).not.toBeNull();
     expect(view.shortfallCents ?? 0).toBeGreaterThan(500_000_000);
     expect(view.totalCents).toBeNull();
-    expect(view.recommendation).toContain("cannot be covered");
-    expect(view.recommendation).toContain("$");
-    expect(view.headline).toContain("shortfall");
+    expect(view.headline).toContain("The shortfall is $9,999,000");
+    expect(view.recommendation).toContain("Everything available, $1,000,");
+    expect(view.recommendation).toContain("would still leave $9,999,000 unpaid");
+    expect(view.recommendation).not.toContain("shortfall");
+    expect(view.flows.map((flow) => flow.date)).toEqual([
+      "October 24, 2026",
+      "November 17, 2026",
+      "November 17, 2026",
+    ]);
+    expect(view.alternatives.map((row) => row.title)).not.toContain(view.mixLabel);
     expect(new Set(view.alternatives.map((row) => row.title)).size).toBe(view.alternatives.length);
     expect(publicText(view)).not.toMatch(BANNED);
   });
@@ -122,6 +145,8 @@ describe("custom situation planner", () => {
     expect(view.usesSale).toBe(false);
     expect(view.recommendation).toContain("borrowing");
     expect(view.conditional).toBe(false);
+    expect(view.flows.length).toBeGreaterThan(0);
+    expect(view.alternatives.map((row) => row.title)).not.toContain(view.mixLabel);
     expect(publicText(view)).not.toMatch(BANNED);
   });
 
