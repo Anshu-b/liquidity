@@ -77,10 +77,8 @@ export function diagramTone(
 export function diagramMessage(tone: DiagramTone): string {
   if (tone === "infeasible") return "No feasible funding strategy under these constraints.";
   if (tone === "empty") return "No movement was published for this result.";
-  if (tone === "needs_approval") {
-    return "This plan needs approval before anything moves. Forest lines settle at checkout. Copper lines settle later, on the date shown.";
-  }
-  return "Forest lines settle at checkout. Copper lines settle later, on the date shown.";
+  if (tone === "needs_approval") return "This plan needs approval before anything moves.";
+  return "";
 }
 
 /**

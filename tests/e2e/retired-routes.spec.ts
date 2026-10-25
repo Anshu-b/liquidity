@@ -18,9 +18,11 @@ test("retired Alex and presenter query strings open Jeronimo", async ({ page }) 
   }
 });
 
-test("the Ishayu header link opens Capital Studio", async ({ page }) => {
+test("the Ishayu switch opens Capital Studio", async ({ page }) => {
   await page.goto("/demo");
-  await page.getByRole("link", { name: "Ishayu" }).click();
+  const ishayu = page.getByTestId("demo-switcher").getByRole("link", { name: "Ishayu" });
+  await expect(ishayu).toHaveAttribute("href", "/demo?studio=ishayu");
+  await ishayu.click();
   await expect(page.getByTestId("capital-studio")).toBeVisible();
-  await expect(page).toHaveURL(/persona=ishayu/);
+  await expect(page).toHaveURL(/studio=ishayu/);
 });

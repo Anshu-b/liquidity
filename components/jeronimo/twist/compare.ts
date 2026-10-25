@@ -29,6 +29,34 @@ export interface TwistSummary {
   sentences: string[];
 }
 
+/**
+ * Why a published tax fell to zero.
+ *
+ * @param previous - The candidate already on screen. Null skips the sentence.
+ * @param next - The candidate that just arrived.
+ * @returns A sentence when the previous tax was positive, the next tax is zero, and the
+ *   engine published that a loss reduces the gain. The remainder is forgone yield when that
+ *   yield is the whole next total. It does not recompute the tax.
+ *   Null when the engine did not publish that note.
+ * Side effects: none.
+ */
+function taxFellToZero(
+  previous: ReturnType<typeof resolveCandidate>,
+  next: ReturnType<typeof resolveCandidate>,
+): string | null {
+  if (!previous || !next) return null;
+  if (previous.costs.combinedTaxCents === null || previous.costs.combinedTaxCents <= 0) return null;
+  if (next.costs.combinedTaxCents !== 0) return null;
+  const note = next.portfolioImpact.notes.find((line) => /loss reduces gain/i.test(line));
+  if (!note) return null;
+  const yieldCents = next.costs.forgoneYieldCents;
+  const remainder =
+    yieldCents > 0 && next.costs.totalCents === yieldCents
+      ? ` The ${formatCents(yieldCents)} that remains is forgone savings yield.`
+      : "";
+  return `The tax is zero because a loss reduces the gain, and a loss does not create a refund.${remainder}`;
+}
+
 function soldKeys(analysis: FundingAnalysis): string[] {
   return [...(resolveCandidate(analysis)?.portfolioImpact.soldInstrumentKeys ?? [])];
 }
@@ -83,6 +111,8 @@ export function describeTwist(previous: FundingAnalysis, next: FundingAnalysis):
       sentences.push(
         `Cost fell from ${formatCents(previousTotalCents)} to ${formatCents(nextTotalCents)}.`,
       );
+      const reason = taxFellToZero(previousCandidate, nextCandidate);
+      if (reason) sentences.push(reason);
     } else if (direction === "rose") {
       sentences.push(
         `Cost rose from ${formatCents(previousTotalCents)} to ${formatCents(nextTotalCents)}.`,
@@ -109,7 +139,8 @@ export function describeTwist(previous: FundingAnalysis, next: FundingAnalysis):
   for (const node of next.nodes) {
     const prior = previousLocks.get(node.id);
     if (!prior || prior.locked === node.locked) continue;
-    sentences.push(node.locked ? `${node.label} is locked.` : `${node.label} is no longer locked.`);
+    const name = plainTicker(node.label);
+    sentences.push(node.locked ? `${name} is locked.` : `${name} is no longer locked.`);
   }
 
   if (blocked) {

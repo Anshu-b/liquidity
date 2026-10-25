@@ -70,8 +70,26 @@ describe("CapitalFlowDiagram", () => {
     ).toBe(true);
     expect(later.every((button) => button.textContent?.includes("Later"))).toBe(true);
     expect(later.some((button) => button.getAttribute("aria-label")?.includes("DROP"))).toBe(true);
-    expect(later.some((button) => button.getAttribute("aria-label")?.includes("ORCH"))).toBe(true);
+    expect(
+      container.querySelector("[data-chip-only][data-flow-key='flow-orch-1215']")?.textContent,
+    ).toContain("ORCH");
     expect(container.querySelector("button[data-phase='checkout'][aria-label*='DROP']")).toBeNull();
+
+    const drawnPaths = [...container.querySelectorAll("g[data-from] path")].filter(
+      (path) => (path.getAttribute("d") ?? "").trim().length > 0,
+    );
+    expect(drawnPaths.length).toBeGreaterThan(0);
+    const bjsNodes = [...container.querySelectorAll("[data-node-id]")].filter((node) =>
+      (node.textContent ?? "").includes("BJ's"),
+    );
+    expect(bjsNodes).toHaveLength(1);
+    expect(bjsNodes[0]?.getAttribute("data-column")).toBe("checkout");
+    expect(container.textContent).toContain("Card statement");
+    expect(container.textContent).toContain("NVIDIA (stock)");
+    expect(container.textContent).not.toContain("NVDA (stock)");
+    expect(container.textContent).not.toMatch(/\bNVDA\b/);
+    expect(container.textContent).not.toMatch(/Wholesale/);
+    expect(container.textContent).not.toMatch(/party supplies/i);
   });
 
   it("opens the inspector from a click", async () => {
@@ -84,7 +102,7 @@ describe("CapitalFlowDiagram", () => {
     expect(onSelect).toHaveBeenCalledWith({ type: "node", id: "jeronimo-nvda" });
     expect(container.textContent).toContain("Protected. Excluded from funding.");
 
-    const later = container.querySelector("button[data-flow-key='flow-orch-1215']");
+    const later = container.querySelector("button[data-flow-key='flow-drop-1029']");
     await act(async () => {
       later?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
     });
@@ -109,7 +127,7 @@ describe("CapitalFlowDiagram", () => {
     ).toContain("A sale is not drawn at checkout.");
     expect(container.querySelector("button[data-phase='checkout']")).toBeNull();
     expect(container.textContent).toContain(
-      "A sale cannot settle before 2026-10-26. Equity settlement is T+1.",
+      "A sale cannot settle before Oct 26. Equity settlement is T+1.",
     );
     expect(container.textContent).toContain(
       "No feasible funding strategy under these constraints.",

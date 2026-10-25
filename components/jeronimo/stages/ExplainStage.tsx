@@ -27,11 +27,13 @@ export function ExplainStage({
   onSelect: (selection: { id: string; kind: "node" | "path" | "candidate" | "time" }) => void;
 }) {
   return (
-    <div className="h-full min-h-0" data-testid="explain-stage">
-      <HowWeChose
-        analysis={analysis}
-        onSelect={(candidateId) => onSelect({ id: candidateId, kind: "candidate" })}
-      />
+    <div className="flex h-full min-h-0 flex-col pt-4">
+      <div className="min-h-0 flex-1" data-testid="explain-stage">
+        <HowWeChose
+          analysis={analysis}
+          onSelect={(candidateId) => onSelect({ id: candidateId, kind: "candidate" })}
+        />
+      </div>
     </div>
   );
 }
