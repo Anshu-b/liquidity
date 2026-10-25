@@ -25,6 +25,8 @@ export const capitalStudioRequestSchema = z
     requestId: z.string().min(1).max(80).optional(),
     protectedSymbols: z.array(symbolSchema).max(4).optional(),
     marketShockPct: z.union([z.literal(0), z.literal(-25)]).optional(),
+    /** When true, the engine ranks again with borrowing disallowed. */
+    excludeBorrowing: z.boolean().optional(),
   })
   .strict();
 

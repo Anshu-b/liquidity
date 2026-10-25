@@ -14,6 +14,8 @@ export interface StudioQuery {
   marketShockPct: 0 | -25;
   /** Holding symbols locked out of sales. Empty is the default book. */
   protectedSymbols?: readonly string[];
+  /** When true, the engine ranks again with the securities line excluded. */
+  excludeBorrowing?: boolean;
 }
 
 /**
@@ -34,7 +36,8 @@ export function useCapitalStudio(query: StudioQuery): {
   const latestId = useRef("");
   const symbols = [...(query.protectedSymbols ?? [])].sort().join(",");
   const shock = query.marketShockPct;
-  const queryKey = `${shock}:${symbols}`;
+  const excludeBorrowing = query.excludeBorrowing === true;
+  const queryKey = `${shock}:${symbols}:${excludeBorrowing ? "1" : "0"}`;
   const [inflightKey, setInflightKey] = useState(queryKey);
   if (inflightKey !== queryKey) {
     setInflightKey(queryKey);
@@ -52,6 +55,7 @@ export function useCapitalStudio(query: StudioQuery): {
         requestId,
         marketShockPct: shock,
         protectedSymbols: symbols.length > 0 ? symbols.split(",") : [],
+        excludeBorrowing,
       }),
       signal: controller.signal,
     })
@@ -80,7 +84,7 @@ export function useCapitalStudio(query: StudioQuery): {
         if (latestId.current === requestId) setPending(false);
       });
     return () => controller.abort();
-  }, [shock, symbols]);
+  }, [shock, symbols, excludeBorrowing]);
 
   return { studio, pending, error };
 }

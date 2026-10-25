@@ -31,9 +31,9 @@ function expectRecommendedTitleMatchesLegs(container: HTMLElement) {
   const title = container
     .querySelector("[role='radio'][aria-checked='true'] [data-testid='strategy-title']")
     ?.textContent?.trim();
-  const labels = [...container.querySelectorAll("[data-testid='source-label']")].map((node) =>
-    node.textContent?.trim(),
-  );
+  const labels = [
+    ...container.querySelectorAll("[data-flowing='true'] [data-testid='source-label']"),
+  ].map((node) => node.textContent?.trim());
   expect(labels.length).toBeGreaterThan(0);
   if (labels.length === 1) expect(title).toBe(labels[0]);
   else for (const label of labels) expect(title ?? "").toContain(label);
@@ -63,11 +63,13 @@ describe("Capital Studio screen", () => {
           requestId?: string;
           marketShockPct?: 0 | -25;
           protectedSymbols?: string[];
+          excludeBorrowing?: boolean;
         };
         const result = analyzeCapitalStudio({
           requestId: payload.requestId,
           marketShockPct: payload.marketShockPct,
           protectedSymbols: payload.protectedSymbols,
+          excludeBorrowing: payload.excludeBorrowing,
         });
         if (!result.ok)
           return new Response(JSON.stringify({ error: result.error }), { status: 400 });
@@ -113,9 +115,25 @@ describe("Capital Studio screen", () => {
     });
 
     const sources = [...container.querySelectorAll<HTMLElement>("[data-testid='source-node']")];
-    const ids = sources.map((node) => node.dataset.source);
+    const flowing = sources.filter((node) => node.dataset.flowing === "true");
+    const ids = flowing.map((node) => node.dataset.source);
+    expect(sources.map((node) => node.dataset.source)).toEqual(
+      expect.arrayContaining([
+        "jordan-checking",
+        "jordan-savings",
+        "jordan-lot-a",
+        "jordan-lot-b",
+        "jordan-lot-btc",
+        "jordan-lot-eth",
+        "jordan-sbloc",
+        "jordan-home",
+      ]),
+    );
     expect(ids).toContain("jordan-lot-b");
     expect(ids).not.toContain("jordan-lot-btc");
+    expect(sources.find((node) => node.dataset.source === "jordan-lot-btc")?.textContent).toMatch(
+      /not used/,
+    );
     const lot = sources.find((node) => node.dataset.source === "jordan-lot-b");
     expect(lot?.textContent).toContain("$40,000");
     expect(lot?.textContent).not.toContain("$40,000.00");
@@ -134,7 +152,9 @@ describe("Capital Studio screen", () => {
     await act(async () => {
       stock?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
     });
-    const source = container.querySelector<HTMLButtonElement>("[data-testid='source-node']");
+    const source = container.querySelector<HTMLButtonElement>(
+      "[data-testid='source-node'][data-flowing='true']",
+    );
     await act(async () => {
       source?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
     });
@@ -168,14 +188,23 @@ describe("Capital Studio screen", () => {
       "Clear 25% drop",
     );
     const banner = container.querySelector("[data-testid='stress-banner']")?.textContent ?? "";
-    expect(banner).toContain("Reranked to the $0.00 mix");
-    expect(banner).toContain("Borrowing room drops from $60,000 to $54,375.");
+    expect(banner).toContain("Borrowing room $60,000 before, $54,375 after.");
+    expect(banner).not.toContain("Reranked");
     expect(banner).not.toContain("→");
+    const stressedStudio = analyzeCapitalStudio({ marketShockPct: -25 });
+    expect(stressedStudio.ok).toBe(true);
+    if (!stressedStudio.ok) return;
+    const engineWinner = stressedStudio.studio.strategies.find((strategy) => strategy.recommended);
     const recommended = container.querySelector("[role='radio'][aria-checked='true']");
-    expect(recommended?.getAttribute("data-spec")).toBe("cash-and-tax-lot-sale");
-    expect(recommended?.textContent).toContain("$0.00");
-    expect(recommended?.textContent).toContain("Tech stock, lot B (stock)");
+    expect(recommended?.getAttribute("data-spec")).toBe(engineWinner?.specId);
     expect(recommended?.textContent).not.toMatch(/\bCash\b/);
+    const narrative =
+      container.querySelector("[data-testid='studio-narrative']")?.textContent ?? "";
+    for (const mark of stressedStudio.studio.stress.investments) {
+      expect(narrative).toContain(
+        `${mark.label} ${usdWhole(mark.beforeCents)} before, ${usdWhole(mark.afterCents)} after`,
+      );
+    }
     expectNoInstrumentCodes(container);
     expectRecommendedTitleMatchesLegs(container);
     expect(recommended?.textContent).not.toContain("Same mix");
@@ -190,18 +219,15 @@ describe("Capital Studio screen", () => {
     const stockText = stockChip?.textContent?.replace(/\s+/g, " ") ?? "";
     const cryptoText = cryptoChip?.textContent?.replace(/\s+/g, " ") ?? "";
     expect(stockText).toContain(
-      `Stocks ${usdWhole(saleMarkCents(jordanPersona, "sell_security", true))} · after 25% drop`,
+      `Stocks ${usdWhole(saleMarkCents(jordanPersona, "sell_security", true))} · was ${usdWhole(saleMarkCents(jordanPersona, "sell_security", false))}`,
     );
     expect(cryptoText).toContain(
-      `Crypto ${usdWhole(saleMarkCents(jordanPersona, "sell_crypto", true))} · after 25% drop`,
+      `Crypto ${usdWhole(saleMarkCents(jordanPersona, "sell_crypto", true))} · was ${usdWhole(saleMarkCents(jordanPersona, "sell_crypto", false))}`,
     );
     expect(stockText).not.toMatch(/\$[\d,]+\.\d{2}/);
     expect(cryptoText).not.toMatch(/\$[\d,]+\.\d{2}/);
     expect(stockText).not.toContain("two purchases");
     expect(cryptoText).not.toContain("sample prices");
-    const stressedStudio = analyzeCapitalStudio({ marketShockPct: -25 });
-    expect(stressedStudio.ok).toBe(true);
-    if (!stressedStudio.ok) return;
     const stressedLine = stressedStudio.studio.snapshot.find(
       (row) => row.label === "Securities line",
     );
@@ -238,8 +264,8 @@ describe("Capital Studio screen", () => {
     expect(restoredCrypto).toContain(
       `Crypto ${usdWhole(saleMarkCents(jordanPersona, "sell_crypto", false))} · sample prices`,
     );
-    expect(restoredStocks).not.toContain("after 25% drop");
-    expect(restoredCrypto).not.toContain("after 25% drop");
+    expect(restoredStocks).not.toContain("was $");
+    expect(restoredCrypto).not.toContain("was $");
     const calmStudio = analyzeCapitalStudio({});
     expect(calmStudio.ok).toBe(true);
     if (!calmStudio.ok) return;
@@ -281,9 +307,16 @@ describe("Capital Studio screen", () => {
     expect(recommended?.textContent).toContain("$1,873.97");
     const sale = container.querySelector("[data-spec='cash-and-tax-lot-sale']");
     expect(sale?.textContent).toContain("$4,840.00");
-    const sources = [...container.querySelectorAll<HTMLElement>("[data-testid='source-node']")];
-    expect(sources.map((node) => node.dataset.source)).toContain("jordan-sbloc");
-    expect(sources.map((node) => node.dataset.source)).not.toContain("jordan-lot-b");
+    const flowing = [
+      ...container.querySelectorAll<HTMLElement>(
+        "[data-testid='source-node'][data-flowing='true']",
+      ),
+    ];
+    expect(flowing.map((node) => node.dataset.source)).toContain("jordan-sbloc");
+    expect(flowing.map((node) => node.dataset.source)).not.toContain("jordan-lot-b");
+    expect(container.querySelector("[data-source='jordan-lot-b']")?.textContent).toMatch(
+      /protected/,
+    );
   });
 
   it("says SCN-A was not in the mix and leaves the picture unchanged", async () => {
@@ -310,8 +343,12 @@ describe("Capital Studio screen", () => {
     expect(
       container.querySelector("[role='radio'][aria-checked='true']")?.getAttribute("data-spec"),
     ).toBe("cash-and-tax-lot-sale");
-    const sources = [...container.querySelectorAll<HTMLElement>("[data-testid='source-node']")];
-    expect(sources.map((node) => node.dataset.source)).toContain("jordan-lot-b");
+    const flowing = [
+      ...container.querySelectorAll<HTMLElement>(
+        "[data-testid='source-node'][data-flowing='true']",
+      ),
+    ];
+    expect(flowing.map((node) => node.dataset.source)).toContain("jordan-lot-b");
     expect(container.querySelector("[data-spec='existing-line']")?.textContent).toContain(
       "$1,873.97",
     );

@@ -6,15 +6,17 @@
 
 import { motion, useReducedMotion } from "framer-motion";
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
+import { composeDiagram, type DiagramRow } from "@/components/capital-studio/diagramModel";
 import { usdWhole } from "@/components/capital-studio/money";
-import type { StudioSource, StudioStrategy } from "@/lib/demo/capitalStudio/types";
+import type { StudioDiagramNode, StudioStrategy } from "@/lib/demo/capitalStudio/types";
 
-const KIND_COLOR: Record<StudioSource["kind"], string> = {
+const KIND_COLOR: Record<DiagramRow["kind"], string> = {
   checking: "var(--forest)",
   savings: "var(--forest)",
   crypto: "var(--copper)",
   security: "var(--ink)",
   credit: "var(--copper)",
+  equity: "var(--muted)",
 };
 
 type Anchor = {
@@ -93,27 +95,28 @@ function sameFrame(current: Frame | null, next: Frame): boolean {
  */
 export function FundingDiagram({
   strategy,
+  nodes,
   goalCents,
   onSelectSource,
   proposalNote = null,
-  lockedNote = null,
 }: {
   strategy: StudioStrategy | null;
+  /** Every asset. The selected strategy decides which rows flow. */
+  nodes: readonly StudioDiagramNode[];
   goalCents: number;
   onSelectSource: (sourceId: string) => void;
   /** Sentence attached to the goal, such as the proposal disclaimer. */
   proposalNote?: string | null;
-  /** Plain sentence when a locked holding was removed from this mix. */
-  lockedNote?: string | null;
 }) {
   const reduce = useReducedMotion();
-  const sources = useMemo(() => strategy?.sources ?? [], [strategy]);
+  const rows = useMemo(() => composeDiagram(nodes, strategy), [nodes, strategy]);
+  const flowing = useMemo(() => rows.filter((row) => row.flowCents !== null), [rows]);
   const funded = strategy?.funded === true;
   const rootRef = useRef<HTMLDivElement>(null);
   const goalRef = useRef<HTMLDivElement>(null);
   const buttons = useRef(new Map<string, HTMLButtonElement>());
   const [frame, setFrame] = useState<Frame | null>(null);
-  const sourceKey = sources.map((source) => `${source.id}:${source.amountCents}`).join("|");
+  const sourceKey = rows.map((row) => `${row.id}:${row.flowCents ?? "idle"}`).join("|");
 
   useLayoutEffect(() => {
     const root = rootRef.current;
@@ -123,19 +126,19 @@ export function FundingDiagram({
       const rootBox = root.getBoundingClientRect();
       const goalBox = goal.getBoundingClientRect();
       const anchors: Anchor[] = [];
-      for (const source of sources) {
-        const button = buttons.current.get(source.id);
-        if (!button) continue;
+      for (const row of flowing) {
+        const button = buttons.current.get(row.id);
+        if (!button || row.flowCents === null) continue;
         const box = button.getBoundingClientRect();
         anchors.push({
-          id: source.id,
-          sourceId: source.sourceId,
+          id: row.id,
+          sourceId: row.id,
           x1: box.right - rootBox.left,
           y1: box.top + box.height / 2 - rootBox.top,
           x2: goalBox.left - rootBox.left,
           y2: goalBox.top + goalBox.height / 2 - rootBox.top,
-          width: flowWidth(source.amountCents, goalCents),
-          color: KIND_COLOR[source.kind],
+          width: flowWidth(row.flowCents, goalCents),
+          color: KIND_COLOR[row.kind],
         });
       }
       const next = { width: rootBox.width, height: rootBox.height, anchors };
@@ -148,7 +151,7 @@ export function FundingDiagram({
     observer.observe(goal);
     for (const button of buttons.current.values()) observer.observe(button);
     return () => observer.disconnect();
-  }, [sourceKey, goalCents, sources]);
+  }, [sourceKey, goalCents, flowing]);
 
   return (
     <div
@@ -157,75 +160,67 @@ export function FundingDiagram({
       data-testid="funding-diagram"
       data-funded={funded ? "true" : "false"}
     >
-      <div className="grid w-full grid-cols-[minmax(20rem,24rem)_minmax(4rem,1fr)_minmax(12rem,16rem)] items-start gap-3">
-        <ul className="col-start-1 flex min-h-0 flex-col justify-center gap-3">
-          {sources.map((source) => {
-            const lone = sources.length === 1;
+      <div className="grid w-full grid-cols-[minmax(22rem,26rem)_minmax(4rem,1fr)_minmax(12rem,16rem)] items-center gap-3">
+        <ul className="col-start-1 flex min-h-0 flex-col justify-center gap-0.5">
+          {rows.map((row) => {
+            const flowingRow = row.flowCents !== null;
             return (
-              <li key={source.id}>
+              <li key={row.id}>
                 <button
                   type="button"
                   ref={(node) => {
-                    if (node) buttons.current.set(source.id, node);
-                    else buttons.current.delete(source.id);
+                    if (node) buttons.current.set(row.id, node);
+                    else buttons.current.delete(row.id);
                   }}
-                  className={`w-full rounded-3xl border border-line bg-surface text-left hover:border-forest focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-forest ${
-                    lone ? "px-5 py-8" : "px-4 py-3"
+                  className={`w-full rounded-xl border px-3 py-1 text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-forest ${
+                    flowingRow
+                      ? "border-line bg-surface hover:border-forest"
+                      : "border-line bg-canvas"
                   }`}
-                  onClick={() => onSelectSource(source.id)}
+                  onClick={() => {
+                    if (row.actionId) onSelectSource(row.actionId);
+                  }}
                   data-testid="source-node"
-                  data-source={source.sourceId}
+                  data-source={row.id}
+                  data-flowing={flowingRow ? "true" : "false"}
+                  data-flow-cents={flowingRow ? String(row.flowCents) : undefined}
                 >
                   <span className="flex items-baseline justify-between gap-3">
-                    <span className="text-base font-medium text-ink" data-testid="source-label">
-                      {source.label}
+                    <span
+                      className={`text-sm font-medium ${flowingRow ? "text-ink" : "text-muted"}`}
+                      data-testid="source-label"
+                    >
+                      {row.label}
                     </span>
                     <span
-                      className="shrink-0 font-mono text-base tabular-nums text-ink"
+                      className={`shrink-0 font-mono text-sm tabular-nums ${
+                        flowingRow ? "text-ink" : "text-muted"
+                      }`}
                       data-testid="source-amount"
                     >
-                      {usdWhole(source.amountCents)}
+                      {flowingRow
+                        ? usdWhole(row.flowCents ?? 0)
+                        : `${usdWhole(row.balanceCents)} · ${row.reason}`}
                     </span>
                   </span>
-                  <span
-                    className={`block overflow-hidden rounded-full bg-canvas ${lone ? "mt-4 h-4" : "mt-2 h-3"}`}
-                  >
+                  {flowingRow && row.context ? (
                     <span
-                      className="block h-full rounded-full"
-                      style={{
-                        background: KIND_COLOR[source.kind],
-                        width: `${goalCents > 0 ? Math.min(100, (source.amountCents / goalCents) * 100) : 0}%`,
-                      }}
-                    />
-                  </span>
-                  {lone && source.context ? (
-                    <span
-                      className="mt-3 block text-base leading-snug text-ink"
+                      className="mt-0.5 block text-sm leading-snug text-ink"
                       data-testid="source-context"
                     >
-                      {source.context}
+                      {row.context}
                     </span>
                   ) : null}
                 </button>
               </li>
             );
           })}
-          {lockedNote ? (
-            <li>
-              <p
-                className="rounded-2xl border border-ink bg-canvas px-3 py-2 text-sm font-medium text-ink"
-                data-testid="locked-out"
-              >
-                {lockedNote}
-              </p>
-            </li>
-          ) : null}
         </ul>
         <div className="col-start-2 h-full" aria-hidden="true" />
         <div className="col-start-3 flex items-start">
           <div
             ref={goalRef}
-            className={`w-full rounded-3xl border px-4 py-5 text-center ${
+            className={`w-full rounded-3xl border px-4 py-2 text-center ${
               funded ? "border-forest bg-surface" : "border-copper bg-surface"
             }`}
             data-testid="goal-node"

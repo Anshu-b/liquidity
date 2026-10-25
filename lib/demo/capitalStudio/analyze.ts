@@ -21,6 +21,9 @@ import { formatAnnualRate } from "@/components/landing/format";
 import { fundingMixTitle, plainHoldingName } from "@/components/jeronimo/state/plainCopy";
 import type { CapitalStudioRequest } from "@/lib/demo/capitalStudio/schema";
 import type {
+  StudioBorrowing,
+  StudioDiagramNode,
+  StudioInvestmentMark,
   StudioLotRow,
   StudioSource,
   StudioSourceKind,
@@ -31,10 +34,12 @@ import {
   applyRatioFloor,
   assessSafeToSpend,
   buildPortfolioBreakdown,
+  DEFAULT_COST_ASSUMPTIONS,
   enumerateFundingSources,
   estimatePropertyValue,
   optimizeFunding,
   quoteExistingDraw,
+  simpleInterestCents,
   summarizeFundingPlanSales,
   type OptimizeInput,
 } from "@/lib/finance";
@@ -95,9 +100,10 @@ export function analyzeCapitalStudio(request: CapitalStudioRequest = {}): Analyz
     policies.push(policy);
   }
   const shock = request.marketShockPct === -25;
-  const displayed = run(policies, shock);
-  const unstressed = shock ? run(policies, false) : displayed;
-  const unlocked = policies.length > 0 ? run([], shock) : displayed;
+  const excludeBorrowing = request.excludeBorrowing === true;
+  const displayed = run(policies, shock, excludeBorrowing);
+  const unstressed = shock ? run(policies, false, excludeBorrowing) : displayed;
+  const unlocked = policies.length > 0 ? run([], shock, excludeBorrowing) : displayed;
   const requestId = request.requestId ?? "capital-studio";
   return {
     ok: true,
@@ -109,6 +115,7 @@ export function analyzeCapitalStudio(request: CapitalStudioRequest = {}): Analyz
       policies,
       symbols,
       shock,
+      excludeBorrowing,
     }),
   };
 }
@@ -119,20 +126,30 @@ interface EngineRun {
   snapshot: ReturnType<typeof normalizeSnapshot>;
 }
 
-function run(policies: readonly AssetPolicy[], shock: boolean): EngineRun {
-  const input = jordanInput(policies, shock);
+function run(
+  policies: readonly AssetPolicy[],
+  shock: boolean,
+  excludeBorrowing: boolean,
+): EngineRun {
+  const input = jordanInput(policies, shock, excludeBorrowing);
   const decision = optimizeFunding(input);
   return { input, decision, snapshot: normalizeSnapshot(input) };
 }
 
-function jordanInput(policies: readonly AssetPolicy[], shock: boolean): OptimizeInput {
+function jordanInput(
+  policies: readonly AssetPolicy[],
+  shock: boolean,
+  excludeBorrowing = false,
+): OptimizeInput {
   return {
     asOfDate: jordanPersona.asOfDate,
     horizonDays: 60,
     accounts: jordanPersona.accounts,
     obligations: jordanPersona.obligations,
     inflows: jordanPersona.inflows,
-    policy: jordanPersona.policy,
+    policy: excludeBorrowing
+      ? { ...jordanPersona.policy, allowBorrowing: false }
+      : jordanPersona.policy,
     transactions: jordanPersona.transactions,
     holdings: jordanPersona.holdings,
     properties: jordanPersona.properties,
@@ -154,6 +171,7 @@ function present(input: {
   policies: readonly AssetPolicy[];
   symbols: readonly string[];
   shock: boolean;
+  excludeBorrowing: boolean;
 }): StudioView {
   const goal = purchaseGoal();
   const unstressedBySpec = new Map(
@@ -178,6 +196,30 @@ function present(input: {
     signature(input.unlocked.decision.plan) !== signature(input.displayed.decision.plan);
   const book = portfolioBook(input.policies);
   const lots = lotRows(input.displayed);
+  const investments = investmentMarks();
+  const lineAccount = jordanPersona.accounts.find((account) => account.kind === "line_of_credit");
+  const lineBalance = input.shock
+    ? collateral.capacityAfterCents
+    : (lineAccount?.availableCreditCents ?? collateral.capacityBeforeCents);
+  const diagram = diagramNodes(
+    input.shock,
+    input.excludeBorrowing,
+    input.symbols,
+    property?.equityCents ?? 0,
+    lineBalance,
+  );
+  const narrative = narrativeFor({
+    strategies,
+    shock: input.shock,
+    symbols: input.symbols,
+    excludeBorrowing: input.excludeBorrowing,
+    unlockedSpec: specIdOf(input.unlocked.decision.plan.id),
+    unlockedChanged,
+    safeToSpendCents: safe.amountCents,
+    capacityBeforeCents: collateral.capacityBeforeCents,
+    capacityAfterCents: collateral.capacityAfterCents,
+    investments,
+  });
 
   return {
     requestId: input.requestId,
@@ -187,9 +229,14 @@ function present(input: {
     goalCents: goal,
     goalDueLabel: formatScenarioDate(purchaseDue()),
     proposedNote: "Proposed funding. Nothing is sold, borrowed, or transferred.",
+    narrative,
+    approvalNote: approvalLine(strategies),
+    excludeBorrowing: input.excludeBorrowing,
+    diagram,
     snapshot: snapshotRows(
       property?.equityCents ?? null,
       input.shock,
+      collateral.capacityBeforeCents,
       collateral.capacityAfterCents,
     ),
     safeToSpendCents: safe.amountCents,
@@ -214,7 +261,8 @@ function present(input: {
       securitiesAfterCents: collateral.securitiesAfterCents,
       capacityBeforeCents: collateral.capacityBeforeCents,
       capacityAfterCents: collateral.capacityAfterCents,
-      note: stressNote(input.shock, winnerChanged, collateral, strategies),
+      investments,
+      note: stressNote(input.shock, winnerChanged, collateral, strategies, investments),
     },
     protection: {
       symbols: [...input.symbols],
@@ -285,6 +333,47 @@ function toStrategy(
     shortfallCents: shortfall,
     unchangedUnderStress: shock && unchanged,
     riskierUnderStress: shock && borrows && funded,
+    borrowing: borrows ? borrowingTerms(plan) : null,
+  };
+}
+
+/**
+ * Prices one draw the way `estimateCashCost` does: simple interest on the
+ * principal for `repaymentMonths × 30` days. It does not invent a payoff.
+ *
+ * @param plan - A candidate that draws an existing line. Interest is integer cents.
+ * @returns The term, the equation, and the repayment fact. Null when the draw
+ *   has no APR or the published interest is not the simple-interest result.
+ * Side effects: none.
+ */
+function borrowingTerms(plan: FundingPlan): StudioBorrowing | null {
+  const interest = plan.costBreakdown.loan_interest;
+  if (interest === undefined) return null;
+  const draws = plan.actions.filter(
+    (action) => action.kind === "existing_credit_line" || action.kind === "existing_heloc",
+  );
+  const principal = draws.reduce((sum, action) => sum + action.amountCents, 0);
+  const account = jordanPersona.accounts.find((row) => row.id === draws[0]?.sourceId);
+  if (principal <= 0 || account?.apr === undefined) return null;
+  const months = DEFAULT_COST_ASSUMPTIONS.defaultRepaymentMonths;
+  const days = months * DEFAULT_COST_ASSUMPTIONS.daysPerRepaymentMonth;
+  const priced = simpleInterestCents(cents(principal), annualRate(account.apr), days);
+  if (priced !== interest) return null;
+  const rateLabel = formatAnnualRate(account.apr);
+  const variable = account.creditTerms?.rateVariability === "variable";
+  const stipend = jordanPersona.inflows.find((inflow) => inflow.verified);
+  const stipendSentence = stipend
+    ? ` It does not apply the ${stipend.title.toLowerCase()} on ${formatScenarioDate(stipend.expectedOn)}.`
+    : "";
+  return {
+    principalCents: principal,
+    annualRate: account.apr,
+    days,
+    months,
+    interestCents: interest,
+    summary: `${days} days (about ${months} months). Simple interest at ${rateLabel} APR, not compound. No repayment is scheduled.`,
+    formula: `${wholeUsd(principal)} × ${rateLabel} APR × ${days}/365 = ${formatUsd(cents(interest))}. Simple interest, not compound, rounded to the cent.${variable ? ` The ${rateLabel} is the line's stated APR, held flat for this comparison. The line is variable, so this is not a locked rate.` : ""}`,
+    repayment: `The engine does not schedule a repayment of this draw.${stipendSentence} It does not use a monthly payment or a lump sum at day ${days}. Those ${days} days are only the interest window: ${months} months of ${DEFAULT_COST_ASSUMPTIONS.daysPerRepaymentMonth} days.`,
   };
 }
 
@@ -293,6 +382,7 @@ function toSource(
   lot: {
     estimatedTaxCents: number | null;
     realizedGainCents: number | null;
+    longTerm: boolean | null;
   } | null,
   shock: boolean,
   collateral: CollateralQuote,
@@ -312,8 +402,222 @@ function toSource(
     settlement: settlementLabel(action),
     taxCents: lot?.estimatedTaxCents ?? null,
     gainCents: lot?.realizedGainCents ?? null,
+    longTerm: lot?.longTerm ?? null,
     risks: risksFor(kind),
   };
+}
+
+/**
+ * @param strategies - This run, in engine order. Costs are integer cents.
+ * @returns The footer sentence. It does not say the tuition was paid.
+ * Side effects: none.
+ */
+function approvalLine(strategies: readonly StudioStrategy[]): string {
+  const funded = strategies.filter((strategy) => strategy.funded);
+  const needsApproval =
+    funded.length > 0 && funded.every((strategy) => strategy.status === "needs_approval");
+  return needsApproval
+    ? "Every plan needs approval. Nothing on this screen pays the tuition."
+    : "Nothing on this screen pays the tuition.";
+}
+
+function narrativeFor(input: {
+  strategies: readonly StudioStrategy[];
+  shock: boolean;
+  symbols: readonly string[];
+  excludeBorrowing: boolean;
+  unlockedSpec: string;
+  unlockedChanged: boolean;
+  safeToSpendCents: number | null;
+  capacityBeforeCents: number;
+  capacityAfterCents: number;
+  investments: readonly StudioInvestmentMark[];
+}): string {
+  const winner = input.strategies.find((strategy) => strategy.recommended);
+  if (!winner?.funded || winner.costCents === null) {
+    return "No mix covers the $40,000 goal with these constraints.";
+  }
+  const room = `Borrowing room ${wholeUsd(input.capacityBeforeCents)} before, ${wholeUsd(input.capacityAfterCents)} after.`;
+  const marks = markSentence(input.investments);
+  if (
+    input.shock &&
+    input.symbols.length > 0 &&
+    input.unlockedChanged &&
+    winner.specId === "existing-line" &&
+    input.unlockedSpec !== "existing-line"
+  ) {
+    const names = input.symbols.map((symbol) => plainHoldingName(symbol)).join(", ");
+    return `Protecting ${names} blocks that sale, so the plan goes back to the securities line at ${formatUsd(cents(winner.costCents))}. ${room}`;
+  }
+  if (input.shock) {
+    return `${marks} ${room}`;
+  }
+  if (input.excludeBorrowing) return borrowingOffLine(winner, input.symbols);
+  const why = whyTheLoanWins(input.strategies, input.safeToSpendCents);
+  if (why && winner.specId === "existing-line") return why;
+  return winner.tradeoff;
+}
+
+function whyTheLoanWins(
+  strategies: readonly StudioStrategy[],
+  safeToSpendCents: number | null,
+): string | null {
+  const line = strategies.find((strategy) => strategy.specId === "existing-line");
+  const sale = strategies.find((strategy) => strategy.specId === "cash-and-tax-lot-sale");
+  const blend = strategies.find((strategy) => strategy.specId === "hybrid-cash-sale-line");
+  if (!line?.funded || line.interestCents === null) return null;
+  if (!sale?.funded || sale.taxCents === null) return null;
+  if (!blend?.funded || blend.costCents === null) return null;
+  const draw = line.sources
+    .filter((source) => source.kind === "credit")
+    .reduce((sum, source) => sum + source.amountCents, 0);
+  const days =
+    DEFAULT_COST_ASSUMPTIONS.defaultRepaymentMonths *
+    DEFAULT_COST_ASSUMPTIONS.daysPerRepaymentMonth;
+  const stockSale =
+    sale.sources.length > 0 && sale.sources.every((source) => source.kind === "security");
+  const shortTerm =
+    sale.sources.length > 0 && sale.sources.every((source) => source.longTerm === false);
+  const saleWords = stockSale
+    ? shortTerm
+      ? `Selling stock would trigger ${formatUsd(cents(sale.taxCents))} in short-term capital gains tax`
+      : `Selling stock would cost ${formatUsd(cents(sale.costCents ?? sale.taxCents))}`
+    : `The next sale costs ${formatUsd(cents(sale.costCents ?? sale.taxCents))}`;
+  const cash =
+    safeToSpendCents === 0
+      ? "Checking and savings are reserves, so cash is not used."
+      : safeToSpendCents === null
+        ? "Cash above reserves was not computed."
+        : `Cash above reserves is ${wholeUsd(safeToSpendCents)}.`;
+  return `Why the loan wins: borrowing ${wholeUsd(draw)} for ${days} days costs ${formatUsd(cents(line.interestCents))} in interest. ${saleWords}, and a blend costs ${formatUsd(cents(blend.costCents))}. ${cash}`;
+}
+
+function borrowingOffLine(winner: StudioStrategy, symbols: readonly string[]): string {
+  const sold = winner.sources.filter(
+    (source) => source.kind === "security" || source.kind === "crypto",
+  );
+  const label = sold.map((source) => source.label).join(" and ") || winner.title;
+  const shortTerm = sold.length > 0 && sold.every((source) => source.longTerm === false);
+  const tax =
+    winner.taxCents === null
+      ? "Illustrative tax was not published."
+      : `Illustrative ${shortTerm ? "short-term " : ""}tax is ${formatUsd(cents(winner.taxCents))}.`;
+  const locked =
+    symbols.length > 0
+      ? ` ${symbols.map((symbol) => plainHoldingName(symbol)).join(", ")} stays protected.`
+      : "";
+  return `Borrowing is off, so the securities line is excluded.${locked} The top pick sells ${label}. ${tax}`;
+}
+
+function diagramNodes(
+  shock: boolean,
+  excludeBorrowing: boolean,
+  symbols: readonly string[],
+  equityCents: number,
+  lineCents: number,
+): StudioDiagramNode[] {
+  const marks = lotMarkCents(shock);
+  const locked = new Set(symbols.map((symbol) => symbol.toUpperCase()));
+  const nodes: StudioDiagramNode[] = [];
+  for (const account of jordanPersona.accounts) {
+    if (account.kind === "checking" && account.balanceCents !== undefined) {
+      nodes.push({
+        id: account.id,
+        label: "Checking",
+        kind: "checking",
+        balanceCents: account.balanceCents,
+        idleReason: "reserve stays put",
+        symbol: null,
+      });
+    } else if (account.kind === "savings" && account.balanceCents !== undefined) {
+      nodes.push({
+        id: account.id,
+        label: "Savings",
+        kind: "savings",
+        balanceCents: account.balanceCents,
+        idleReason: "reserve stays put",
+        symbol: null,
+      });
+    }
+  }
+  for (const holding of jordanPersona.holdings) {
+    const kind = holding.assetKind === "crypto" ? "crypto" : "security";
+    for (const lot of holding.lots) {
+      nodes.push({
+        id: lot.id,
+        label: holdingLabel(holding.symbol, kind),
+        kind,
+        balanceCents: marks.get(lot.id) ?? holding.estimatedMarketValueCents,
+        idleReason: locked.has(holding.symbol.toUpperCase()) ? "protected" : "not used",
+        symbol: holding.symbol,
+      });
+    }
+  }
+  const line = jordanPersona.accounts.find((account) => account.kind === "line_of_credit");
+  if (line) {
+    nodes.push({
+      id: line.id,
+      label: "Securities line",
+      kind: "credit",
+      balanceCents: lineCents,
+      idleReason: excludeBorrowing ? "borrowing is off" : "not used",
+      symbol: null,
+    });
+  }
+  const home = jordanPersona.properties[0];
+  if (home) {
+    nodes.push({
+      id: home.id,
+      label: "Home equity",
+      kind: "equity",
+      balanceCents: equityCents,
+      idleReason: "not used",
+      symbol: null,
+    });
+  }
+  return nodes;
+}
+
+/**
+ * Calm and shocked marks for every sellable lot.
+ *
+ * The after mark is the same haircut `listSellableLots` uses: unit price times
+ * `0.75`, rounded half away from zero, then times the lot quantity. Amounts are
+ * integer cents. A lot the engine will not sell is omitted.
+ *
+ * @returns One row per lot, in seed order.
+ * Side effects: none.
+ */
+function investmentMarks(): StudioInvestmentMark[] {
+  const before = lotMarkCents(false);
+  const after = lotMarkCents(true);
+  const rows: StudioInvestmentMark[] = [];
+  for (const holding of jordanPersona.holdings) {
+    const kind = holding.assetKind === "crypto" ? "crypto" : "security";
+    for (const lot of holding.lots) {
+      const calm = before.get(lot.id);
+      const stressed = after.get(lot.id);
+      if (calm === undefined || stressed === undefined) continue;
+      rows.push({
+        id: lot.id,
+        label: holdingLabel(holding.symbol, kind),
+        beforeCents: calm,
+        afterCents: stressed,
+      });
+    }
+  }
+  return rows;
+}
+
+function lotMarkCents(shock: boolean): Map<string, number> {
+  const listed = enumerateFundingSources(jordanInput([], shock, false));
+  const marks = new Map<string, number>();
+  for (const source of listed.sources) {
+    if (source.kind === "sell_security" || source.kind === "sell_crypto") {
+      marks.set(source.id, source.availableCents);
+    }
+  }
+  return marks;
 }
 
 /**
@@ -450,21 +754,38 @@ function stressNote(
   reranked: boolean,
   collateral: CollateralQuote,
   strategies: readonly StudioStrategy[],
+  investments: readonly StudioInvestmentMark[],
 ): string {
   const before = wholeUsd(collateral.capacityBeforeCents);
   const after = wholeUsd(collateral.capacityAfterCents);
+  const pledged = `Pledged stocks ${wholeUsd(collateral.securitiesBeforeCents)} before, ${wholeUsd(collateral.securitiesAfterCents)} after a 25% drop. Borrowing room is the lower of the credit limit and half those stocks, rounded down: ${before} before, ${after} after.`;
+  const lots = markSentence(investments);
   if (!shock) {
-    return `Today's marks are in the ranking. Borrowing room at those marks is ${before}. After a 25% drop in the pledged stocks it would be ${after}. That drop is not applied until you turn it on.`;
+    return `Today's marks are in the ranking. ${pledged} That drop is not applied until you turn it on. ${lots}`;
   }
   const borrowing = strategies.filter((strategy) => strategy.riskierUnderStress);
   const blocked = borrowing.length === 0;
   const borrowLine = blocked
     ? "No borrowing mix is in the funded set under this drop."
     : "Borrowing mixes that still fund the goal are riskier because that room is smaller. They are not marked as failed when the engine still funds them.";
-  if (reranked) {
-    return `The optimizer reranked. Under a 25% drop in sale prices, a different mix has the lowest modeled cost. Borrowing room moves from ${before} to ${after}. ${borrowLine}`;
-  }
-  return `Informational stress. The recommended mix is unchanged. Borrowing room moves from ${before} to ${after}. ${borrowLine}`;
+  const ranking = reranked
+    ? "The engine reran on these marks. Its lowest-cost mix changed."
+    : "The engine reran on these marks. Its lowest-cost mix is the same.";
+  return `${lots} ${pledged} ${ranking} ${borrowLine}`;
+}
+
+/**
+ * @param marks - Each investment's calm and shocked marks, in cents.
+ * @returns One sentence of before and after dollars. Empty when there are no lots.
+ * Side effects: none.
+ */
+function markSentence(marks: readonly StudioInvestmentMark[]): string {
+  return marks
+    .map(
+      (mark) =>
+        `${mark.label} ${wholeUsd(mark.beforeCents)} before, ${wholeUsd(mark.afterCents)} after`,
+    )
+    .join(". ");
 }
 
 function protectionMessage(
@@ -530,7 +851,7 @@ function rejectedRows(
 }
 
 function borrowingNote(collateral: CollateralQuote): string {
-  return `The securities line is priced at 9.5% simple interest for the six-month comparison. Available credit is ${wholeUsd(collateral.limitCents)}. At today's pledged-stock marks the collateral room is ${wholeUsd(collateral.capacityBeforeCents)}. After a 25% drop it is ${wholeUsd(collateral.capacityAfterCents)}. Crypto is not collateral. A draw on this screen is proposed, not funded.`;
+  return `The securities line is priced at 9.5% simple interest for the six-month comparison. Available credit is ${wholeUsd(collateral.limitCents)}. Borrowing room is the lower of that limit and half the pledged stocks, rounded down to the cent. At today's marks that room is ${wholeUsd(collateral.capacityBeforeCents)}. After a 25% drop in the pledged stocks it is ${wholeUsd(collateral.capacityAfterCents)}. Crypto is not collateral. A draw on this screen is proposed, not funded.`;
 }
 
 function concentrationNote(book: { hhi: number | null } | null): string {
@@ -659,8 +980,10 @@ function marksByAccount(shock: boolean): ReadonlyMap<string, number> {
 function snapshotRows(
   equityCents: number | null,
   shock: boolean,
+  capacityBeforeCents: number,
   borrowingRoomCents: number,
 ): StudioView["snapshot"] {
+  const calmMarks = marksByAccount(false);
   const marks = shock ? marksByAccount(true) : null;
   const rows: StudioView["snapshot"] = [];
   for (const account of jordanPersona.accounts) {
@@ -680,27 +1003,30 @@ function snapshotRows(
       });
     } else if (account.kind === "brokerage" && account.marketValueCents !== undefined) {
       const marked = marks?.get(account.id);
+      const calm = calmMarks.get(account.id) ?? account.marketValueCents;
       rows.push({
         id: account.id,
         label: "Stocks",
         amountCents: marked ?? account.marketValueCents,
-        note: marked === undefined ? "two purchases" : "after 25% drop",
+        note: marked === undefined ? "two purchases" : `was ${wholeUsd(calm)}`,
       });
     } else if (account.kind === "crypto" && account.marketValueCents !== undefined) {
       const marked = marks?.get(account.id);
+      const calm = calmMarks.get(account.id) ?? account.marketValueCents;
       rows.push({
         id: account.id,
         label: "Crypto",
         amountCents: marked ?? account.marketValueCents,
-        note: marked === undefined ? "sample prices" : "after 25% drop",
+        note: marked === undefined ? "sample prices" : `was ${wholeUsd(calm)}`,
       });
     } else if (account.kind === "line_of_credit" && account.availableCreditCents !== undefined) {
       const drawn = account.outstandingBalanceCents;
+      const drawnNote = drawn === undefined ? "Available" : `${wholeUsd(drawn)} drawn today`;
       rows.push({
         id: account.id,
         label: "Securities line",
         amountCents: shock ? borrowingRoomCents : account.availableCreditCents,
-        note: drawn === undefined ? "Available" : `${wholeUsd(drawn)} drawn today`,
+        note: shock ? `was ${wholeUsd(capacityBeforeCents)}, ${drawnNote}` : drawnNote,
       });
     }
   }

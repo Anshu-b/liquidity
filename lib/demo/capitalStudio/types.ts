@@ -13,6 +13,18 @@ export type StudioSourceKind = "checking" | "savings" | "crypto" | "security" | 
 /** How a 25% stress run compares with the same locks and today's marks. */
 export type StudioStressOutcome = "off" | "reranked" | "informational";
 
+/** One investment marked before and after the 25% price haircut. Amounts are integer cents. */
+export interface StudioInvestmentMark {
+  /** Lot id. */
+  id: string;
+  /** Plain name, such as "Tech stock, lot B (stock)". */
+  label: string;
+  /** Mark with no shock, in cents. */
+  beforeCents: number;
+  /** Mark after `applyRatio` of the unit price by `0.75`, in cents. */
+  afterCents: number;
+}
+
 /** One proposed funding slice inside a strategy. */
 export interface StudioSource {
   /** Funding action id. */
@@ -37,8 +49,10 @@ export interface StudioSource {
   settlement: string;
   /** This slice's illustrative tax, in cents. Null when the slice is not a sale. */
   taxCents: number | null;
-  /** Realized gain for this slice, in cents. Null when it is not a sale. */
+  /** Realized gain for this slice, in cents. Null when it is not a sale. Negative is a loss. */
   gainCents: number | null;
+  /** True when the sold lot is long-term. Null when this slice is not a sale. */
+  longTerm: boolean | null;
   /** Plain risk sentences. Empty when the slice adds no extra risk note. */
   risks: string[];
 }
@@ -77,6 +91,34 @@ export interface StudioStrategy {
   unchangedUnderStress: boolean;
   /** True when a funded borrowing plan is being shown under the stress. */
   riskierUnderStress: boolean;
+  /**
+   * Present when this plan draws the securities line.
+   * Interest is the engine's simple-interest cent. Null when the plan does not borrow.
+   */
+  borrowing: StudioBorrowing | null;
+}
+
+/**
+ * How a draw is priced. Amounts are integer cents. The rate is a decimal APR.
+ * `interestCents` is `simpleInterestCents(principal, annualRate, days)`.
+ */
+export interface StudioBorrowing {
+  /** Amount drawn, in cents. */
+  principalCents: number;
+  /** Decimal APR. `0.095` is 9.5%. */
+  annualRate: number;
+  /** Accrual days in the comparison window. */
+  days: number;
+  /** `days / 30` when the engine uses 30-day months. */
+  months: number;
+  /** Illustrative simple interest, in cents. Matches the plan's loan-interest line. */
+  interestCents: number;
+  /** Term, simple interest, and the repayment fact, in one or two sentences. */
+  summary: string;
+  /** The worked equation, including the rounded cent. */
+  formula: string;
+  /** What the engine does, and does not do, about paying the draw back. */
+  repayment: string;
 }
 
 /** A lot the overlay can show, whether or not this strategy sells it. */
@@ -94,6 +136,24 @@ export interface StudioLotRow {
   /** Realized gain on the sold slice. Null when it is not sold. */
   gainCents: number | null;
   longTerm: boolean | null;
+}
+
+/** One asset the diagram always draws, whether or not the selected plan uses it. */
+export interface StudioDiagramNode {
+  /** Account, lot, or property id. Matches `StudioSource.sourceId` when a plan draws it. */
+  id: string;
+  /** Plain name, such as "Checking" or "Tech stock, lot B (stock)". */
+  label: string;
+  kind: StudioSourceKind | "equity";
+  /** Asset size in integer cents. Not the flow. A flow comes from the selected plan. */
+  balanceCents: number;
+  /**
+   * Why this asset sits out when the selected plan does not draw it.
+   * Examples: "reserve stays put", "not used", "protected", "borrowing is off".
+   */
+  idleReason: string;
+  /** Holding symbol when this node is a lot. Null for cash, the line, and the home. */
+  symbol: string | null;
 }
 
 /** Condensed balance in the snapshot strip. */
@@ -117,6 +177,17 @@ export interface StudioView {
   goalDueLabel: string;
   /** Always states that the picture is a proposal. */
   proposedNote: string;
+  /**
+   * The sentence under the question. Built from this run's plans.
+   * It names the loan, the sale, or the drop the engine actually chose.
+   */
+  narrative: string;
+  /** Approval and the unpaid tuition. It does not say a plan was executed. */
+  approvalNote: string;
+  /** True when this run disallowed borrowing. */
+  excludeBorrowing: boolean;
+  /** Every asset, in diagram order. Unused nodes stay in the list. */
+  diagram: StudioDiagramNode[];
   snapshot: StudioSnapshotRow[];
   /** Protected-lane figure. Null when the engine does not publish one. */
   safeToSpendCents: number | null;
@@ -141,6 +212,8 @@ export interface StudioView {
     securitiesAfterCents: number;
     capacityBeforeCents: number;
     capacityAfterCents: number;
+    /** Every investment lot, calm mark then the 25% haircut. */
+    investments: StudioInvestmentMark[];
     note: string;
   };
   protection: {

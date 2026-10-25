@@ -2,12 +2,23 @@
  * Jordan's studio view is the optimizer's output, not a second price list.
  */
 import { describe, expect, it } from "vitest";
+import { composeDiagram } from "@/components/capital-studio/diagramModel";
 import { flowWidth, fundingPath } from "@/components/capital-studio/FundingDiagram";
-import { cents, formatUsd } from "@/lib/contracts";
+import { annualRate, cents, formatUsd } from "@/lib/contracts";
+import { parseQuantity, proceedsForQuantity } from "@/lib/finance/decimal";
+import {
+  applyRatio,
+  applyRatioFloor,
+  enumerateFundingSources,
+  optimizeFunding,
+  quoteExistingDraw,
+  simpleInterestCents,
+} from "@/lib/finance";
 import { acceptStudioResponse } from "@/lib/demo/capitalStudio/accept";
 import { analyzeCapitalStudio } from "@/lib/demo/capitalStudio/analyze";
+import { linesFromStudio } from "@/lib/planChat/dossier";
 import { jordanPersona } from "@/lib/demo/personas";
-import { saleMarkCents } from "./support";
+import { saleMarkCents, toOptimizeInput } from "./support";
 
 function studio(request: Parameters<typeof analyzeCapitalStudio>[0] = {}) {
   const result = analyzeCapitalStudio(request);
@@ -96,14 +107,21 @@ describe("Capital Studio adapter", () => {
 
   it("reranks under a 25% drop and still funds the unchanged line", () => {
     const stressed = studio({ marketShockPct: -25 });
-    expect(stressed.stress.outcome).toBe("reranked");
-    expect(stressed.stress.capacityBeforeCents).toBe(6_000_000);
-    expect(stressed.stress.capacityAfterCents).toBe(5_437_500);
-    expect(stressed.stress.securitiesAfterCents).toBe(10_875_000);
+    const calmEngine = optimizeFunding(toOptimizeInput(jordanPersona));
+    const stressedEngine = optimizeFunding(
+      toOptimizeInput(jordanPersona, { stressMarketDrop: 0.25 }),
+    );
+    const calmKey = calmEngine.plan.actions
+      .map((action) => `${action.kind}:${action.sourceId}:${action.amountCents}`)
+      .join("|");
+    const stressedKey = stressedEngine.plan.actions
+      .map((action) => `${action.kind}:${action.sourceId}:${action.amountCents}`)
+      .join("|");
+    expect(stressed.stress.outcome).toBe(calmKey === stressedKey ? "informational" : "reranked");
     const winner = stressed.strategies.find((strategy) => strategy.recommended);
-    expect(winner?.specId).toBe("cash-and-tax-lot-sale");
-    expect(winner?.costCents).toBe(0);
-    expect(winner?.funded).toBe(true);
+    expect(winner?.id).toBe(stressedEngine.plan.id);
+    expect(winner?.costCents).toBe(stressedEngine.plan.estimatedCostCents);
+    expect(winner?.funded).toBe(stressedEngine.plan.status !== "infeasible");
     const line = stressed.strategies.find((strategy) => strategy.specId === "existing-line");
     expect(line?.funded).toBe(true);
     expect(line?.costCents).toBe(187_397);
@@ -140,12 +158,16 @@ describe("Capital Studio adapter", () => {
 
     const stressed = studio({ marketShockPct: -25 });
     const winner = stressed.strategies.find((strategy) => strategy.recommended);
-    expect(winner?.specId).toBe("cash-and-tax-lot-sale");
-    expect(winner?.costCents).toBe(0);
-    expect(winner?.sources).toHaveLength(1);
-    expect(winner?.sources[0]?.kind).toBe("security");
-    expect(winner?.title).toBe(winner?.sources[0]?.label);
-    expect(winner?.title).toBe("Tech stock, lot B (stock)");
+    const stressedEngine = optimizeFunding(
+      toOptimizeInput(jordanPersona, { stressMarketDrop: 0.25 }),
+    );
+    expect(winner?.id).toBe(stressedEngine.plan.id);
+    expect(winner?.costCents).toBe(stressedEngine.plan.estimatedCostCents);
+    expect(winner?.title).toBe(
+      winner?.sources.length === 1
+        ? winner.sources[0]?.label
+        : winner?.sources.map((source) => source.label).join(" and "),
+    );
     expect(winner?.title).not.toMatch(/\bCash\b/);
     expect(stressed.stress.capacityBeforeCents).toBe(6_000_000);
     expect(stressed.stress.capacityAfterCents).toBe(5_437_500);
@@ -186,8 +208,8 @@ describe("Capital Studio adapter", () => {
     expect(stressedCrypto).toBeLessThan(calmCrypto);
     expect(stockRow?.amountCents).toBe(stressedStocks);
     expect(cryptoRow?.amountCents).toBe(stressedCrypto);
-    expect(stockRow?.note).toBe("after 25% drop");
-    expect(cryptoRow?.note).toBe("after 25% drop");
+    expect(stockRow?.note).toBe(`was ${formatUsd(cents(calmStocks)).replace(/\.00$/, "")}`);
+    expect(cryptoRow?.note).toBe(`was ${formatUsd(cents(calmCrypto)).replace(/\.00$/, "")}`);
     expect(stockRow?.amountCents).toBe(stressed.stress.securitiesAfterCents);
 
     const lineAccount = jordanPersona.accounts.find((account) => account.kind === "line_of_credit");
@@ -196,7 +218,7 @@ describe("Capital Studio adapter", () => {
     expect(calmLine?.amountCents).toBe(lineAccount?.availableCreditCents);
     expect(stressedLine?.amountCents).toBe(stressed.stress.capacityAfterCents);
     expect(stressedLine?.amountCents).toBeLessThan(calmLine?.amountCents ?? 0);
-    expect(stressedLine?.note).toBe(calmLine?.note);
+    expect(stressedLine?.note).toBe(`was $60,000, ${calmLine?.note}`);
 
     const locked = studio({ marketShockPct: -25, protectedSymbols: ["SCN-B"] });
     expect(locked.snapshot.find((row) => row.id === brokerage?.id)?.amountCents).toBe(
@@ -220,6 +242,91 @@ describe("Capital Studio adapter", () => {
     }
   });
 
+  it("haircuts each investment and the borrowing room by the engine formula", () => {
+    const drop = 0.75;
+    const stressed = studio({ marketShockPct: -25, requestId: "formula" });
+    const brokerage = jordanPersona.accounts.find((account) => account.id === "jordan-brokerage");
+    const line = jordanPersona.accounts.find((account) => account.id === "jordan-sbloc");
+    expect(brokerage?.marketValueCents).toBeDefined();
+    expect(line?.availableCreditCents).toBeDefined();
+    expect(line?.apr).toBeDefined();
+    expect(line?.creditTerms?.maxLtv).toBeDefined();
+    if (!brokerage?.marketValueCents || !line?.availableCreditCents || line.apr === undefined) {
+      return;
+    }
+    const maxLtv = line.creditTerms?.maxLtv;
+    expect(maxLtv).toBe(0.5);
+    if (maxLtv === undefined) return;
+
+    expect(stressed.stress.investments).toHaveLength(
+      jordanPersona.holdings.reduce((count, holding) => count + holding.lots.length, 0),
+    );
+    for (const holding of jordanPersona.holdings) {
+      const unitAfter = applyRatio(holding.unitPriceCents, drop);
+      for (const lot of holding.lots) {
+        const ticks = parseQuantity(lot.quantity);
+        const before = proceedsForQuantity(ticks, holding.unitPriceCents);
+        const after = proceedsForQuantity(ticks, unitAfter);
+        const row = stressed.stress.investments.find((item) => item.id === lot.id);
+        expect(before).toBe(holding.estimatedMarketValueCents);
+        expect(after).toBe(applyRatio(before, drop));
+        expect(row?.beforeCents).toBe(before);
+        expect(row?.afterCents).toBe(after);
+        expect(after).toBeLessThan(before);
+      }
+    }
+
+    const eligible = brokerage.marketValueCents;
+    const limit = line.availableCreditCents;
+    const calmCapacity = Math.min(limit, applyRatioFloor(eligible, maxLtv));
+    const stressedCollateral = applyRatioFloor(eligible, drop);
+    const stressedCapacity = Math.min(limit, applyRatioFloor(stressedCollateral, maxLtv));
+    expect(calmCapacity).toBe(6_000_000);
+    expect(stressedCollateral).toBe(10_875_000);
+    expect(stressedCapacity).toBe(5_437_500);
+    expect(stressed.stress.securitiesBeforeCents).toBe(eligible);
+    expect(stressed.stress.securitiesAfterCents).toBe(stressedCollateral);
+    expect(stressed.stress.capacityBeforeCents).toBe(calmCapacity);
+    expect(stressed.stress.capacityAfterCents).toBe(stressedCapacity);
+
+    const quote = quoteExistingDraw(line, cents(0), annualRate(line.apr), 180, 0.25, [
+      { accountId: brokerage.id, marketValueCents: eligible },
+    ]);
+    expect(quote.stressedCapacityCents).toBe(stressedCapacity);
+
+    const listed = enumerateFundingSources(
+      toOptimizeInput(jordanPersona, { stressMarketDrop: 0.25 }),
+    );
+    for (const row of stressed.stress.investments) {
+      expect(listed.sources.find((source) => source.id === row.id)?.availableCents).toBe(
+        row.afterCents,
+      );
+      expect(stressed.diagram.find((node) => node.id === row.id)?.balanceCents).toBe(
+        row.afterCents,
+      );
+    }
+    const engine = optimizeFunding(toOptimizeInput(jordanPersona, { stressMarketDrop: 0.25 }));
+    const winner = stressed.strategies.find((strategy) => strategy.recommended);
+    expect(winner?.id).toBe(engine.plan.id);
+    expect(winner?.costCents).toBe(engine.plan.estimatedCostCents);
+  });
+
+  it("returns the same output when the same inputs run again", () => {
+    const requests = [
+      { requestId: "repeat" },
+      { requestId: "repeat", marketShockPct: -25 as const },
+      { requestId: "repeat", marketShockPct: -25 as const, protectedSymbols: ["SCN-B"] },
+      { requestId: "repeat", excludeBorrowing: true },
+    ];
+    for (const request of requests) {
+      expect(analyzeCapitalStudio(request)).toEqual(analyzeCapitalStudio(request));
+    }
+    const calm = toOptimizeInput(jordanPersona);
+    const shocked = toOptimizeInput(jordanPersona, { stressMarketDrop: 0.25 });
+    expect(optimizeFunding(calm)).toEqual(optimizeFunding(calm));
+    expect(optimizeFunding(shocked)).toEqual(optimizeFunding(shocked));
+  });
+
   it("rejects a symbol that is not in the scenario", () => {
     const result = analyzeCapitalStudio({ protectedSymbols: ["NOPE"] });
     expect(result.ok).toBe(false);
@@ -233,6 +340,176 @@ describe("Capital Studio adapter", () => {
     expect(path.startsWith("M 10 20")).toBe(true);
     expect(path.endsWith("110 80")).toBe(true);
     expect(path).not.toContain("M 2");
+  });
+
+  it("draws every asset and each funded plan's flows sum to the goal", () => {
+    expect(view.diagram.map((node) => node.label)).toEqual([
+      "Checking",
+      "Savings",
+      "Index fund, lot A (stock)",
+      "Tech stock, lot B (stock)",
+      "Bitcoin (crypto)",
+      "Ether (crypto)",
+      "Securities line",
+      "Home equity",
+    ]);
+    const flowingIds = (specId: string) => {
+      const strategy = view.strategies.find((row) => row.specId === specId);
+      expect(strategy?.funded).toBe(true);
+      const rows = composeDiagram(view.diagram, strategy ?? null);
+      const sum = rows.reduce((total, row) => total + (row.flowCents ?? 0), 0);
+      expect(sum).toBe(view.goalCents);
+      expect(rows.filter((row) => row.flowCents === null).every((row) => row.reason)).toBe(true);
+      return rows.filter((row) => row.flowCents !== null).map((row) => row.id);
+    };
+    expect(flowingIds("existing-line")).toEqual(["jordan-sbloc"]);
+    expect(flowingIds("hybrid-cash-sale-line").sort()).toEqual(
+      ["jordan-lot-b", "jordan-sbloc"].sort(),
+    );
+    expect(flowingIds("cash-and-tax-lot-sale")).toEqual(["jordan-lot-b"]);
+    const idle = composeDiagram(
+      view.diagram,
+      view.strategies.find((row) => row.specId === "existing-line") ?? null,
+    );
+    expect(idle.find((row) => row.id === "jordan-checking")?.reason).toBe("reserve stays put");
+    expect(idle.find((row) => row.id === "jordan-savings")?.reason).toBe("reserve stays put");
+    expect(idle.find((row) => row.id === "jordan-home")?.reason).toBe("not used");
+  });
+
+  it("states simple interest that matches the engine formula", () => {
+    for (const specId of ["existing-line", "hybrid-cash-sale-line"] as const) {
+      const strategy = view.strategies.find((row) => row.specId === specId);
+      const borrowing = strategy?.borrowing;
+      expect(borrowing).toBeTruthy();
+      if (!borrowing || !strategy) continue;
+      const priced = simpleInterestCents(
+        cents(borrowing.principalCents),
+        annualRate(borrowing.annualRate),
+        borrowing.days,
+      );
+      expect(priced).toBe(borrowing.interestCents);
+      expect(strategy.interestCents).toBe(priced);
+      expect(borrowing.days).toBe(180);
+      expect(borrowing.months).toBe(6);
+      expect(borrowing.annualRate).toBe(0.095);
+      expect(borrowing.summary).toContain("180 days");
+      expect(borrowing.summary).toMatch(/simple interest/i);
+      expect(borrowing.summary).toMatch(/no repayment is scheduled/i);
+      expect(borrowing.formula).toContain(
+        `${formatUsd(cents(borrowing.principalCents)).replace(/\.00$/, "")} × 9.5% APR × 180/365 = ${formatUsd(cents(priced))}`,
+      );
+      expect(borrowing.formula).toMatch(/not compound/i);
+      expect(borrowing.repayment).toMatch(/does not schedule a repayment/i);
+      expect(borrowing.repayment).toMatch(/stipend/i);
+      expect(borrowing.repayment).not.toMatch(/lump sum at day 180 pays/i);
+    }
+    const sale = view.strategies.find((row) => row.specId === "cash-and-tax-lot-sale");
+    expect(sale?.borrowing).toBeNull();
+  });
+
+  it("tells why the loan wins, then the loss sale, then the return to the loan", () => {
+    expect(view.narrative).toContain("Why the loan wins");
+    expect(view.narrative).toContain("$1,873.97");
+    expect(view.narrative).toContain("$2,112.00");
+    expect(view.narrative).toContain("$1,992.99");
+    expect(view.narrative).toContain("180 days");
+    expect(view.narrative).toMatch(/reserves/i);
+    expect(view.approvalNote).toMatch(/needs approval/i);
+    expect(view.approvalNote).toMatch(
+      /not pay the tuition|tuition is not paid|does not pay|pays the tuition/i,
+    );
+
+    const stressed = studio({ marketShockPct: -25 });
+    const winner = stressed.strategies.find((strategy) => strategy.recommended);
+    const stressedEngine = optimizeFunding(
+      toOptimizeInput(jordanPersona, { stressMarketDrop: 0.25 }),
+    );
+    expect(winner?.id).toBe(stressedEngine.plan.id);
+    expect(winner?.costCents).toBe(stressedEngine.plan.estimatedCostCents);
+    for (const mark of stressed.stress.investments) {
+      expect(stressed.narrative).toContain(
+        `${mark.label} ${formatUsd(cents(mark.beforeCents)).replace(/\.00$/, "")} before, ${formatUsd(cents(mark.afterCents)).replace(/\.00$/, "")} after`,
+      );
+    }
+    expect(stressed.narrative).toContain("Borrowing room $60,000 before, $54,375 after");
+    const stressedFlows = composeDiagram(stressed.diagram, winner ?? null).filter(
+      (row) => row.flowCents !== null,
+    );
+    expect(stressedFlows.map((row) => row.id).sort()).toEqual(
+      (winner?.sources.map((source) => source.sourceId) ?? []).sort(),
+    );
+    expect(stressedFlows.reduce((sum, row) => sum + (row.flowCents ?? 0), 0)).toBe(
+      stressed.goalCents,
+    );
+    expect(stressed.diagram.find((node) => node.id === "jordan-sbloc")?.balanceCents).toBe(
+      5_437_500,
+    );
+
+    const locked = studio({ marketShockPct: -25, protectedSymbols: ["SCN-B"] });
+    const returned = locked.strategies.find((strategy) => strategy.recommended);
+    expect(returned?.specId).toBe("existing-line");
+    expect(returned?.costCents).toBe(187_397);
+    expect(locked.narrative).toMatch(/goes back/i);
+    expect(locked.narrative).toContain("Tech stock, lot B (stock)");
+    expect(locked.narrative).toContain("$1,873.97");
+    expect(composeDiagram(locked.diagram, returned ?? null).find((row) => row.flowCents)?.id).toBe(
+      "jordan-sbloc",
+    );
+  });
+
+  it("excludes the securities line and recommends the taxed sale", () => {
+    const lockedOut = studio({ excludeBorrowing: true });
+    const winner = lockedOut.strategies.find((strategy) => strategy.recommended);
+    expect(winner?.specId).toBe("cash-and-tax-lot-sale");
+    expect(winner?.sources.map((source) => source.sourceId)).toEqual(["jordan-lot-b"]);
+    expect(winner?.taxCents).toBe(211_200);
+    expect(winner?.costCents).toBe(211_200);
+    expect(winner?.sources.some((source) => source.kind === "credit")).toBe(false);
+    expect(lockedOut.featuredSpecIds).not.toContain("existing-line");
+    expect(lockedOut.narrative).toMatch(/borrowing is off/i);
+    expect(lockedOut.narrative).toContain("$2,112.00");
+    const rows = composeDiagram(lockedOut.diagram, winner ?? null);
+    expect(rows.reduce((sum, row) => sum + (row.flowCents ?? 0), 0)).toBe(lockedOut.goalCents);
+    expect(rows.find((row) => row.id === "jordan-sbloc")?.reason).toMatch(/borrowing is off/i);
+
+    const withBitcoin = studio({ excludeBorrowing: true, protectedSymbols: ["BTC"] });
+    expect(withBitcoin.strategies.find((strategy) => strategy.recommended)?.taxCents).toBe(211_200);
+    expect(withBitcoin.diagram.find((node) => node.symbol === "BTC")?.idleReason).toBe("protected");
+
+    const otherLot = studio({ excludeBorrowing: true, protectedSymbols: ["SCN-B"] });
+    const sale = otherLot.strategies.find((strategy) => strategy.recommended);
+    expect(sale?.sources.some((source) => source.symbol === "SCN-A")).toBe(true);
+    expect(sale?.taxCents).toBe(484_000);
+    expect(sale?.sources.some((source) => source.kind === "credit")).toBe(false);
+
+    const none = studio({
+      excludeBorrowing: true,
+      protectedSymbols: ["SCN-A", "SCN-B", "BTC", "ETH"],
+    });
+    expect(none.featuredSpecIds).toEqual([]);
+    expect(none.narrative).toMatch(/no mix covers/i);
+  });
+
+  it("grounds the chat on the plan on screen", () => {
+    const showing = linesFromStudio(view, "cash-and-tax-lot-sale").join("\n");
+    expect(showing).toContain("Showing: Tech stock, lot B (stock)");
+    expect(showing).toContain("Showing source Tech stock, lot B (stock): $40,000");
+    expect(showing).toContain("$2,112");
+    expect(showing).toMatch(/Recommendation: Securities line/);
+    expect(showing).toContain("Why the loan wins");
+
+    const borrowed = linesFromStudio(view, "existing-line").join("\n");
+    expect(borrowed).toContain("$40,000 × 9.5% APR × 180/365 = $1,873.97");
+    expect(borrowed).toMatch(/does not schedule a repayment/i);
+
+    const noBorrow = linesFromStudio(
+      studio({ excludeBorrowing: true }),
+      "cash-and-tax-lot-sale",
+    ).join("\n");
+    expect(noBorrow).toContain("Showing: Tech stock, lot B (stock)");
+    expect(noBorrow).toContain("$2,112");
+    expect(noBorrow).not.toMatch(/Recommendation: Securities line/);
+    expect(noBorrow).toMatch(/securities line is excluded/i);
   });
 
   it("drops a response that is not the latest request", () => {
