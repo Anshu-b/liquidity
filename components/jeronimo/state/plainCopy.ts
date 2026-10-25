@@ -87,23 +87,25 @@ export function candidateTitle(candidate: {
   label: string;
   portfolioImpact: { soldInstrumentKeys: readonly string[] };
 }): string {
-  const sold = candidate.portfolioImpact.soldInstrumentKeys.map((key) => labeledTicker(key));
+  const sold = candidate.portfolioImpact.soldInstrumentKeys.map((key) => holdingWithKind(key));
   if (sold.length > 0) return `Sell ${sold.join(" + ")}`;
   return plainSentence(candidate.label);
 }
 
 /**
- * Ticker plus holding kind, for a plan name.
+ * Ticker plus the holding kind from the Jeronimo books.
  *
- * @param key - An instrument key such as `US_EQUITY:NVDA`, or a ticker.
- * @returns `NVIDIA (stock)` when the Jeronimo books know the kind. Otherwise the plain ticker.
+ * @param key - An instrument key such as `US_EQUITY:NVDA`, or a ticker. `NVIDIA` maps back to NVDA.
+ * @returns `NVIDIA (stock)` or `ORCH (ETF)` when the books know the kind. Otherwise the plain ticker.
+ *   It does not invent a kind.
  * Side effects: none.
  */
-function labeledTicker(key: string): string {
+export function holdingWithKind(key: string): string {
   const raw = key.includes(":") ? (key.split(":").pop() ?? key) : key;
-  const name = plainTicker(raw);
+  const symbol = raw.toUpperCase() === "NVIDIA" ? "NVDA" : raw;
+  const name = plainTicker(symbol);
   const holding = jeronimoPersona.holdings.find(
-    (item) => item.symbol.toUpperCase() === raw.toUpperCase(),
+    (item) => item.symbol.toUpperCase() === symbol.toUpperCase(),
   );
   const word = holding ? HOLDING_WORD[holding.assetKind] : undefined;
   return word ? `${name} (${word})` : name;
